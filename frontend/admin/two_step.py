@@ -1,6 +1,8 @@
 """Two-step login in My Account: turn it on with an authenticator app, or turn it off."""
 
 import base64
+import threading
+import time
 
 import flet as ft
 
@@ -223,3 +225,88 @@ def two_step_row(page, dialog, api, account, *, on_changed, label_color=None):
                 color=ft.Colors.GREEN_700 if enabled else None),
         button,
     ], spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+
+def login_needs_google(response):
+    """True when the login offers Continue with Google: first (X-Two-Step: google), or after a code
+    (X-Two-Step: required, with a Google link)."""
+    if response.status_code != 401 or response.headers.get("X-Two-Step") not in {"google", "required"}:
+        return False
+    try:
+        detail = response.json().get("detail")
+    except ValueError:
+        return False
+    return isinstance(detail, dict) and bool(detail.get("google_url"))
+
+
+def open_second_step_dialog(page, dialog, step, *, code_first, send_code, check_google, on_done, poll_seconds=2, wait_minutes=10):
+    """The second login step with Continue with Google. With the authenticator on (`code_first`) the code
+    comes first and Google is the other way in; otherwise Continue with Google is the way in.
+
+    `step` is the login answer's detail (message, google_url, ticket). `send_code(code)` logs in with a
+    code; `check_google(ticket)` asks whether Google has confirmed. Both return the login payload, or a
+    message to show (check_google returns None while still waiting). `on_done(payload)` opens the workspace.
+    """
+    ui = TrackingWidgets(page)
+    message = _Notice()
+    waiting = ft.Text("", size=13, color=ui.muted_color())
+    stop = threading.Event()
+    polling = []
+
+    def close():
+        stop.set()
+        _close(page, dialog)
+
+    def done(payload):
+        close()
+        on_done(payload)
+
+    def poll():
+        deadline = time.monotonic() + wait_minutes * 60
+        while not stop.wait(poll_seconds):
+            result = check_google(step["ticket"])
+            if isinstance(result, dict):
+                return done(result)
+            if isinstance(result, str) or time.monotonic() > deadline:
+                stop.set()
+                waiting.value = ""
+                return _show(page, message, result if isinstance(result, str) else "Google sign-in took too long. Close this and log in again.")
+
+    def continue_with_google(_=None):
+        page.launch_url(step["google_url"])
+        waiting.value = "Finish signing in with Google in the new tab. This window continues by itself."
+        page.update()
+        if not polling:
+            polling.append(threading.Thread(target=poll, daemon=True))
+            polling[0].start()
+
+    google_button = (ft.TextButton("Continue with Google instead", icon=ft.Icons.LOGIN, on_click=continue_with_google) if code_first
+                     else _primary_button("Continue with Google", ft.Icons.LOGIN, continue_with_google))
+    body, actions = [], [ft.TextButton("Cancel", on_click=lambda _: close())]
+    if code_first:
+        code = ft.TextField(hint_text="123456 or a recovery code", autofocus=True, **_field_style(ui))
+
+        def log_in(_=None):
+            value = _code(code)
+            if not value:
+                _show(page, message, "Enter the 6-digit code from your authenticator app.")
+                return
+            result = send_code(value)
+            if isinstance(result, dict):
+                return done(result)
+            _show(page, message, result)
+
+        code.on_submit = log_in
+        body.append(_section(ui, ft.Icons.PIN_OUTLINED, "Code from your authenticator app", [
+            _labelled(ui, code, "6-digit code or recovery code", ft.Icons.PIN_OUTLINED, required=True),
+            ui.hint("Open your authenticator app and type the code it shows for LGU Tolosa."),
+        ]))
+        actions.append(_primary_button("Log in", ft.Icons.LOGIN, log_in))
+    body.append(_section(ui, ft.Icons.ACCOUNT_CIRCLE_OUTLINED, "Or use Google" if code_first else "Continue with Google", [
+        ui.hint("Sign in to the Google account for the email on your staff account. No code is needed."),
+        google_button,
+        waiting,
+    ]))
+    body.append(message.box)
+    _open(page, dialog, "Confirm it's you", body, actions,
+          subtitle="Your password is right. One more step to log in.", icon=ft.Icons.VERIFIED_USER_OUTLINED)

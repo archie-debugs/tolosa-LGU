@@ -140,3 +140,54 @@ def test_reset_two_step_is_offered_only_for_accounts_using_it_and_to_those_allow
     assert "Reset Two-Step" in labels({"two_step_enabled": True}, lambda user: None)
     assert "Reset Two-Step" not in labels({"two_step_enabled": False}, lambda user: None)
     assert "Reset Two-Step" not in labels({"two_step_enabled": True}, None)
+
+
+class Answer:
+    def __init__(self, header, detail):
+        self.status_code, self.headers, self.detail = 401, {"X-Two-Step": header}, detail
+
+    def json(self):
+        return {"detail": self.detail}
+
+
+GOOGLE_STEP = {"message": "Confirm it's you", "google_url": "https://accounts.google.com/o/oauth2/v2/auth?x", "ticket": "t1"}
+
+
+def test_google_is_offered_first_or_after_the_code():
+    from frontend.admin.two_step import login_needs_google
+
+    assert login_needs_google(Answer("google", GOOGLE_STEP))
+    assert login_needs_google(Answer("required", GOOGLE_STEP)) and login_needs_code(Answer("required", GOOGLE_STEP))
+    assert not login_needs_google(Answer("required", "Enter the 6-digit code from your authenticator app."))
+
+
+def test_continue_with_google_opens_google_and_logs_in_once_it_confirms():
+    import threading
+
+    from frontend.admin.two_step import open_second_step_dialog
+
+    page, dialog, opened, done = DummyPage(), ft.AlertDialog(), [], threading.Event()
+    page.launch_url = opened.append
+    answers = [None, None, {"access_token": "t"}]
+    payloads = []
+    open_second_step_dialog(page, dialog, GOOGLE_STEP, code_first=False, send_code=None,
+                            check_google=lambda ticket: answers.pop(0), poll_seconds=0.01,
+                            on_done=lambda payload: payloads.append(payload) or done.set())
+
+    assert not find(dialog.content, ft.TextField)  # no code box without the authenticator
+    press(dialog, "Continue with Google")
+    assert done.wait(2)
+    assert opened == [GOOGLE_STEP["google_url"]] and payloads == [{"access_token": "t"}] and dialog.open is False
+
+
+def test_with_the_authenticator_the_code_comes_first():
+    from frontend.admin.two_step import open_second_step_dialog
+
+    page, dialog, sent, payloads = DummyPage(), ft.AlertDialog(), [], []
+    open_second_step_dialog(page, dialog, GOOGLE_STEP, code_first=True, check_google=lambda ticket: None,
+                            send_code=lambda code: sent.append(code) or {"access_token": "t"}, on_done=payloads.append)
+
+    assert "Continue with Google instead" in [getattr(b, "text", None) for b in walk(dialog)]
+    find(dialog.content, ft.TextField)[0].value = " 123 456 "
+    press(dialog, "Log in")
+    assert sent == ["123456"] and payloads == [{"access_token": "t"}]

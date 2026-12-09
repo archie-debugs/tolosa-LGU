@@ -676,6 +676,7 @@ def reset_user_two_step(
     if not user.totp_secret:
         raise HTTPException(status_code=400, detail="This account has not set up two-step login.")
     _clear_two_step(user)
+    db.query(models.LoginTicket).filter(models.LoginTicket.user_id == user.id).delete(synchronize_session=False)
     _revoke_user_sessions(db, user.id, "two-step login reset by admin")
     record_audit_log(db, actor=current_admin.username, action="TWO_STEP_RESET", target_type="Auth", target_id=user.username,
                      details=f"{current_admin.username} reset two-step login for {user.username}", commit=False)
@@ -685,6 +686,8 @@ def reset_user_two_step(
 
 TWO_STEP_HEADER = {"X-Two-Step": "required"}
 TWO_STEP_SETUP_HEADER = {"X-Two-Step": "setup"}
+TWO_STEP_GOOGLE_HEADER = {"X-Two-Step": "google"}
+GOOGLE_ASK = "Confirm it's you: continue with the Google account for the email on your staff account."
 TWO_STEP_SETUP_ASK = ("Staff accounts must use two-step login. Scan the QR with an authenticator app, "
                       "then enter the 6-digit code it shows.")
 # Accounts that log into the staff workspace; SB Members log in with a password alone.
@@ -733,10 +736,12 @@ def _accept_code(db, user, code):
     return False
 
 
-def _check_login_code(db, user, code):
-    """The second step of login: a missing code asks for one, a wrong one counts as a failed login."""
+def _check_login_code(db, user, code, google_offer=None):
+    """The second step of login: a missing code asks for one (with Continue with Google as the other way
+    in, when offered), a wrong one counts as a failed login."""
     if not (code or "").strip():
-        raise HTTPException(status_code=401, detail=TWO_STEP_ASK, headers=TWO_STEP_HEADER)
+        detail = {"message": TWO_STEP_ASK, **google_offer} if google_offer else TWO_STEP_ASK
+        raise HTTPException(status_code=401, detail=detail, headers=TWO_STEP_HEADER)
     if not _accept_code(db, user, code):
         db.rollback()
         _record_failed_login(db, user.username, "Wrong two-step code")
@@ -869,6 +874,27 @@ def login_user(
     if pwd_context.needs_update(user.hashed_password):
         user.hashed_password = get_password_hash(password)  # saved with this login
 
+    _check_account_open(user)
+
+    recovery_codes = None
+    if user.totp_secret or two_step_required(user):
+        # Continue with Google is offered whenever the account has a real email; with the authenticator
+        # on, the code is asked first and Google is the other way in.
+        offer = None
+        if not (code or "").strip():
+            from .profile import google_login_offer  # profile imports this module
+
+            offer = google_login_offer(db, user)
+        if user.totp_secret:
+            _check_login_code(db, user, code, offer)
+        elif offer:
+            raise HTTPException(status_code=401, headers=TWO_STEP_GOOGLE_HEADER, detail={"message": GOOGLE_ASK, **offer})
+        else:
+            recovery_codes = _set_up_two_step_at_login(db, user, code)
+    return _start_session(db, user, recovery_codes)
+
+
+def _check_account_open(user):
     if getattr(user, "status", "Active") == "Pending":
         raise HTTPException(status_code=403, detail="Your account is awaiting administrator approval.")
     if getattr(user, "status", "Active") == "Rejected":
@@ -876,12 +902,30 @@ def login_user(
     if getattr(user, "status", "Active") == "Inactive" or not getattr(user, "is_active", True):
         raise HTTPException(status_code=403, detail="Your account has been deactivated.")
 
-    recovery_codes = None
-    if user.totp_secret:
-        _check_login_code(db, user, code)
-    elif two_step_required(user):
-        recovery_codes = _set_up_two_step_at_login(db, user, code)
 
+class GoogleLoginTicket(BaseModel):
+    ticket: str = ""
+
+
+@router.post("/auth/login/google")
+def finish_google_login(payload: GoogleLoginTicket, db: Session = Depends(get_db)):
+    """The login screen asks here while its user signs in to Google: 409 until Google confirms, then the session."""
+    from .profile import approved_login_ticket
+
+    found = approved_login_ticket(db, payload.ticket)
+    if found is None or found[0] is None:
+        raise HTTPException(status_code=400, detail="This sign-in has expired. Log in again.")
+    user, approved = found
+    if not approved:
+        raise HTTPException(status_code=409, detail="Waiting for Google sign-in.")
+    if login_lockout.is_username_locked(db, user.username):
+        raise HTTPException(status_code=429, detail=login_lockout.lockout_message(), headers=login_lockout.retry_after_header())
+    _check_account_open(user)
+    return _start_session(db, user)
+
+
+def _start_session(db, user, recovery_codes=None):
+    """Record the login and give the account a new session and its tokens."""
     record_audit_log(
         db,
         actor=user.username,

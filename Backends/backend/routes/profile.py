@@ -8,6 +8,7 @@ whose authorized redirect URI is GOOGLE_REDIRECT_URI (default: PUBLIC_BASE_URL +
 """
 
 import base64
+import hashlib
 import html
 import io
 import os
@@ -28,7 +29,7 @@ from ..auth_jwt import ALGORITHM, SECRET_KEY
 from ..authentication import get_current_user
 from ..core import is_temporary_email, record_audit_log
 from ..database import get_db
-from .auth import _my_account
+from .auth import _my_account, _record_failed_login
 from .documents import AVATAR_EXTENSIONS, TEMP_UPLOAD_DIR, _public_base_url, _remove_staged, _tmp_meta
 
 router = APIRouter()
@@ -39,6 +40,7 @@ GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
 STATE_MINUTES = 15
+LOGIN_TICKET_MINUTES = 10
 
 
 class AvatarUpload(BaseModel):
@@ -115,22 +117,8 @@ def start_google_verification(current_user: models.User = Depends(get_current_us
     return {"url": f"{GOOGLE_AUTH_URL}?{urlencode(query)}"}
 
 
-@router.get("/auth/google/callback", response_class=HTMLResponse)
-def finish_google_verification(code: str | None = Query(default=None), state: str | None = Query(default=None),
-                               error: str | None = Query(default=None), db: Session = Depends(get_db)):
-    """Where Google sends the browser back. Answers with a small page saying whether the email is now verified."""
-    google = _google()
-    try:
-        claims = jwt.decode(state or "", SECRET_KEY, algorithms=[ALGORITHM])
-    except jwt.InvalidTokenError:
-        return _page(False, "This verification link has expired. Go back to Settings and press Verify with Google again.")
-    if claims.get("purpose") != "verify_email" or google is None:
-        return _page(False, "This verification link isn't valid. Go back to Settings and try again.")
-    if error or not code:
-        return _page(False, "Google sign-in was cancelled. Go back to Settings to try again.")
-    user = db.query(models.User).filter(models.User.id == claims.get("uid")).first()
-    if user is None or user.email != claims.get("email"):
-        return _page(False, "Your email changed after you started. Go back to Settings and verify the new one.")
+def _google_account(google, code):
+    """The Google account that signed in, from Google's token endpoint; a str says why it couldn't be confirmed."""
     client_id, secret, redirect_uri = google
     try:
         response = requests.post(GOOGLE_TOKEN_URL, timeout=10, data={
@@ -140,10 +128,106 @@ def finish_google_verification(code: str | None = Query(default=None), state: st
         # Straight from Google's token endpoint over TLS, so its signature needs no check (OpenID Connect Core 3.1.3.7).
         account = jwt.decode(response.json()["id_token"], options={"verify_signature": False})
     except (requests.RequestException, KeyError, ValueError, jwt.InvalidTokenError):
-        return _page(False, "Google couldn't be reached to confirm your account. Try again in a moment.")
+        return "Google couldn't be reached to confirm your account. Try again in a moment."
     if (account.get("aud") != client_id or account.get("iss") not in GOOGLE_ISSUERS
             or float(account.get("exp") or 0) < datetime.now(timezone.utc).timestamp()):
-        return _page(False, "Google's answer couldn't be confirmed. Try again.")
+        return "Google's answer couldn't be confirmed. Try again."
+    return account
+
+
+def _ticket_hash(ticket: str) -> str:
+    return hashlib.sha256(ticket.encode("utf-8")).hexdigest()
+
+
+def google_login_offer(db: Session, user: models.User) -> dict | None:
+    """A Continue-with-Google second step for `user` ({"google_url", "ticket"}), or None when the account
+    has no real email or Google isn't set up. Only the login screen holds the ticket."""
+    google = _google()
+    if google is None or not user.email or is_temporary_email(user.email):
+        return None
+    now = datetime.now(timezone.utc)
+    db.query(models.LoginTicket).filter(
+        (models.LoginTicket.user_id == user.id) | (models.LoginTicket.expires_at < now)
+    ).delete(synchronize_session=False)
+    ticket, state_id = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
+    db.add(models.LoginTicket(user_id=user.id, ticket_hash=_ticket_hash(ticket), state_id=state_id,
+                              expires_at=now + timedelta(minutes=LOGIN_TICKET_MINUTES)))
+    db.commit()
+    client_id, _, redirect_uri = google
+    state = jwt.encode({"purpose": "login", "state_id": state_id, "uid": user.id, "email": user.email,
+                        "exp": now + timedelta(minutes=LOGIN_TICKET_MINUTES)}, SECRET_KEY, algorithm=ALGORITHM)
+    query = {"client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": "openid email",
+             "state": state, "login_hint": user.email, "prompt": "select_account"}
+    return {"google_url": f"{GOOGLE_AUTH_URL}?{urlencode(query)}", "ticket": ticket}
+
+
+def approved_login_ticket(db: Session, ticket: str):
+    """(user, approved) for a login screen's ticket, or None when it is unknown or expired."""
+    row = db.query(models.LoginTicket).filter(models.LoginTicket.ticket_hash == _ticket_hash(ticket or "")).first()
+    if row is None:
+        return None
+    expires = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=timezone.utc)
+    if expires < datetime.now(timezone.utc):
+        return None
+    user = db.get(models.User, row.user_id)
+    if row.approved_at is not None:
+        db.delete(row)  # one use
+        db.commit()
+        return user, True
+    return user, False
+
+
+def _finish_google_login(db, claims, code, error):
+    """Google's answer to a login's second step: approve the waiting ticket when the account matches."""
+    def page(ok, message):
+        return _html("You're signed in" if ok else "Not signed in", "#15803d" if ok else "#b91c1c", [message])
+
+    google = _google()
+    row = db.query(models.LoginTicket).filter(models.LoginTicket.state_id == claims.get("state_id")).first()
+    user = db.get(models.User, claims.get("uid"))
+    if google is None or row is None or user is None or row.user_id != user.id or user.email != claims.get("email"):
+        return page(False, "This sign-in has expired. Go back to the system and log in again.")
+    if error or not code:
+        return page(False, "Google sign-in was cancelled. Go back to the system to try again or use another way.")
+    account = _google_account(google, code)
+    if isinstance(account, str):
+        return page(False, account)
+    google_email = str(account.get("email") or "")
+    if not account.get("email_verified") or google_email.lower() != (user.email or "").lower():
+        _record_failed_login(db, user.username, f"Continue with Google used another account ({google_email or 'unknown'})")
+        return page(False, f"You signed in to Google as {google_email or 'another account'}, which isn't the email on your "
+                           "staff account. Go back and choose the right Google account.")
+    now = datetime.now(timezone.utc)
+    row.approved_at = now
+    if user.email_verified_at is None:
+        user.email_verified_at = now
+    record_audit_log(db, actor=user.username, action="GOOGLE_SECOND_STEP", target_type="Auth", target_id=user.username,
+                     details=f"Confirmed the login with Google as {google_email}", commit=False)
+    db.commit()
+    return page(True, "Go back to the system's tab: it opens your workspace in a moment. You can close this tab.")
+
+
+@router.get("/auth/google/callback", response_class=HTMLResponse)
+def finish_google_verification(code: str | None = Query(default=None), state: str | None = Query(default=None),
+                               error: str | None = Query(default=None), db: Session = Depends(get_db)):
+    """Where Google sends the browser back: verifying an email, or a login's second step."""
+    google = _google()
+    try:
+        claims = jwt.decode(state or "", SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.InvalidTokenError:
+        return _page(False, "This verification link has expired. Go back to Settings and press Verify with Google again.")
+    if claims.get("purpose") == "login":
+        return _finish_google_login(db, claims, code, error)
+    if claims.get("purpose") != "verify_email" or google is None:
+        return _page(False, "This verification link isn't valid. Go back to Settings and try again.")
+    if error or not code:
+        return _page(False, "Google sign-in was cancelled. Go back to Settings to try again.")
+    user = db.query(models.User).filter(models.User.id == claims.get("uid")).first()
+    if user is None or user.email != claims.get("email"):
+        return _page(False, "Your email changed after you started. Go back to Settings and verify the new one.")
+    account = _google_account(google, code)
+    if isinstance(account, str):
+        return _page(False, account)
     google_email = str(account.get("email") or "")
     if not account.get("email_verified") or google_email.lower() != (user.email or "").lower():
         return _page(False, f"You signed in to Google as {google_email or 'another account'}, not {user.email}. "
@@ -157,8 +241,9 @@ def finish_google_verification(code: str | None = Query(default=None), state: st
 
 PRIVACY = [
     "This system belongs to the Sangguniang Bayan of the Municipality of Tolosa and is used by its staff to track legislative documents.",
-    "When you press Verify with Google, Google tells the system the email address of the Google account you signed in with. "
-    "The system only checks that it matches the email on your profile and records the time it was verified. "
+    "When you press Verify with Google, or Continue with Google while logging in, Google tells the system the email address "
+    "of the Google account you signed in with. The system only checks that it matches the email on your profile and records "
+    "the time it was verified or used to log in. "
     "It asks for nothing else from your Google account, and keeps no Google password or token.",
     "Your name, username, email, profile picture and sign-in activity are kept to run your account and the audit log, "
     "are seen only by the system's administrators, and are never sold or shared.",
