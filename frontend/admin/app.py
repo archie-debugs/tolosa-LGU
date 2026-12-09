@@ -192,7 +192,9 @@ from frontend.admin.todays_documents import build_archived_temporary_view, build
 from frontend.admin.admin_shell import MENU_SECTION, render_shell
 from frontend.admin.change_password import open_change_password_dialog
 from frontend.admin.edit_profile import open_edit_profile_dialog as open_profile_dialog
-from frontend.admin.two_step import login_needs_code, login_needs_setup, open_required_setup_dialog, two_step_row
+from frontend.admin.two_step import (
+    login_needs_code, login_needs_google, login_needs_setup, open_required_setup_dialog, open_second_step_dialog, two_step_row,
+)
 from frontend.admin import login_view
 
 
@@ -4162,7 +4164,7 @@ def main(page: ft.Page, session=None):
                 return
 
             def send_setup_code(code):
-                """The setup dialog's code: the login payload, or what to tell the user."""
+                """A second-step dialog's code: the login payload, or what to tell the user."""
                 try:
                     res = http.post(f"{BACKEND_URL}/auth/login", data={"username": username, "password": password, "code": code},
                                     verify=False, timeout=10)
@@ -4180,11 +4182,24 @@ def main(page: ft.Page, session=None):
                     open_required_setup_dialog(page, ft.AlertDialog(), res.json()["detail"],
                                                send_code=send_setup_code, on_done=finish_login)
                     return
+                if login_needs_google(res):
+                    def check_google(ticket):
+                        try:
+                            answer = http.post(f"{BACKEND_URL}/auth/login/google", json={"ticket": ticket}, verify=False, timeout=10)
+                        except Exception:
+                            return None  # try again at the next check
+                        if answer.status_code == 409:
+                            return None
+                        return answer.json() if answer.status_code == 200 else login_detail(answer, "Log in again.")
+
+                    open_second_step_dialog(page, ft.AlertDialog(), res.json()["detail"], code_first=login_needs_code(res),
+                                            send_code=send_setup_code, check_google=check_google, on_done=finish_login)
+                    return
                 if login_needs_code(res):
                     code_field.visible = True
                     code_box.visible = True
                     code_field.value = ""
-                    login_error.value = res.json().get("detail") or "Enter the 6-digit code from your authenticator app."
+                    login_error.value = login_detail(res, "Enter the 6-digit code from your authenticator app.")
                     page.update()
                     code_field.focus()
                     return

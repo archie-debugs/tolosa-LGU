@@ -708,3 +708,21 @@ class PublicSubmission(Base):
     viewed_by = Column(String, nullable=True)
     received_at = Column(DateTime(timezone=True), nullable=True)
     received_by = Column(String, nullable=True)
+
+
+class LoginTicket(Base):
+    """A login waiting for its Continue-with-Google second step.
+
+    The login screen holds the ticket (stored here only as its sha256); Google's callback finds the
+    row by `state_id` and approves it; the login screen then trades the ticket for a session once.
+    """
+
+    __tablename__ = "login_tickets"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    ticket_hash = Column(String(64), unique=True, nullable=False)
+    state_id = Column(String(64), unique=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
