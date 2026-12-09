@@ -80,3 +80,14 @@ def test_the_tracking_page_breadcrumb_sits_under_file_a_complaint():
     crumbs = next(c for c in walk(portal) if isinstance(c, ft.Row) and any(isinstance(x, ft.Icon) and x.name == ft.Icons.CHEVRON_RIGHT for x in c.controls))
     labels = [getattr(x, "text", None) or getattr(x, "value", None) for x in crumbs.controls if not isinstance(x, ft.Icon)]
     assert labels == ["Home", "File a Complaint", "Track Complaint"]
+
+
+def test_after_sending_the_tracking_page_is_drawn_once_by_its_address():
+    page, drawn = DummyPage(), []
+    page.route, page.go = "/", lambda route: setattr(page, "route", route)
+
+    submissions.show_tracking(page, "abc", lambda *args, **kwargs: drawn.append(kwargs))
+    assert page.route == "/track/abc" and drawn == []  # frontend/app.py draws it for the new address
+
+    submissions.show_tracking(page, "abc", lambda *args, **kwargs: drawn.append(kwargs))
+    assert drawn == [{"token": "abc"}]  # already there: nothing else would redraw it
