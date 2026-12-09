@@ -42,6 +42,7 @@ DESCRIPTIONS = {
     "export_audit_logs": "Download the audit log.",
     "view_analytics": "See reports and charts.",
     "export_analytics": "Download reports.",
+    "handle_public_submissions": "See complaints and documents sent from the public site, and mark them received.",
     "view_office_documents": "See documents held by their office.",
     "search_office_documents": "Search their office's documents.",
     "view_office_document_details": "Open their office's documents.",

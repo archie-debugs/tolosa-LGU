@@ -205,6 +205,7 @@ UI_PERMISSIONS = {
     "delete_documents",
     "modify_system_settings",
     "manage_public_visibility",
+    "handle_public_submissions",
 }
 OFFICE_WORKFLOW_PERMISSIONS = {
     "view_office_documents",

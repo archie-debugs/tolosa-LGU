@@ -138,12 +138,12 @@ def build_homepage_view(page=None):
         if page is not None:
             admin_main(page)
 
-    def open_public_documents(_=None, search="", complaint=False):
+    def open_public_documents(_=None, search="", view="records"):
         if page is not None:
             try:
                 from frontend.frontend_public.public_portal import build_public_portal
                 page.clean()
-                page.add(build_public_portal(page, search=search, complaint=complaint))
+                page.add(build_public_portal(page, search=search, view=view))
                 page.update()
             except Exception:
                 pass
@@ -179,7 +179,7 @@ def build_homepage_view(page=None):
                             visual_link("Home", navy, on_click=lambda _: content_scroll.scroll_to(offset=0, duration=400), active=True),
                             visual_link("About", on_click=scroll_to("about-section")),
                             visual_link("Public Records", on_click=lambda _: open_public_documents()),
-                            visual_link("File a Complaint", on_click=lambda _: open_public_documents(complaint=True)),
+                            visual_link("File a Complaint", on_click=lambda _: open_public_documents(view="submit")),
                             visual_link("Announcements", on_click=scroll_to("announcements-section")),
                             visual_link("Contact", on_click=scroll_to("contact-section")),
                         ],
@@ -292,6 +292,23 @@ def build_homepage_view(page=None):
                             padding=ft.Padding(22, 0, 22, 0),
                         ),
                     ),
+                    *[
+                        ft.OutlinedButton(
+                            label,
+                            icon=icon,
+                            on_click=lambda _, to=to: open_public_documents(view=to),
+                            height=50,
+                            style=ft.ButtonStyle(
+                                color=label_blue,
+                                bgcolor=surface,
+                                side=ft.BorderSide(1, line),
+                                shape=ft.RoundedRectangleBorder(radius=13),
+                                padding=ft.Padding(22, 0, 22, 0),
+                            ),
+                        )
+                        for label, icon, to in (("File a Complaint", ft.Icons.REPORT_OUTLINED, "submit"),
+                                                ("Track My Submission", ft.Icons.QR_CODE_2, "track"))
+                    ],
                 ],
                 spacing=14,
                 wrap=True,
@@ -480,7 +497,8 @@ def build_homepage_view(page=None):
                                     footer_link("Home", lambda _: content_scroll.scroll_to(offset=0, duration=400)),
                                     footer_link("About", scroll_to("about-section")),
                                     footer_link("Public Documents", lambda _: open_public_documents()),
-                                    footer_link("File a Complaint", lambda _: open_public_documents(complaint=True)),
+                                    footer_link("File a Complaint", lambda _: open_public_documents(view="submit")),
+                                    footer_link("Track Submission", lambda _: open_public_documents(view="track")),
                                     footer_link("Announcements", scroll_to("announcements-section")),
                                 ],
                                 spacing=0,

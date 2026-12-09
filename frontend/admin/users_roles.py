@@ -58,6 +58,9 @@ EMPLOYEE_PERMISSION_GROUPS = {
         "View Analytics",
         "Export Analytics",
     ],
+    "Public Submissions": [
+        "Handle Public Submissions",
+    ],
 }
 
 OFFICE_EMPLOYEE_PERMISSION_GROUP = {

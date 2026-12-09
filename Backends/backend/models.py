@@ -681,3 +681,30 @@ class PriorityLookup(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True, nullable=False, index=True)
+
+
+class PublicSubmission(Base):
+    """A complaint or document sent in from the public site, without an account.
+
+    Only the sender holds `token` (in their tracking link and QR); the reference alone, without
+    the contact they gave, shows nothing.
+    """
+
+    __tablename__ = "public_submissions"
+    __table_args__ = (CheckConstraint("kind IN ('Complaint', 'Document')", name="ck_public_submissions_kind"),)
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(String, nullable=False, index=True)
+    reference = Column(String, unique=True, index=True, nullable=True)  # set from the id right after insert
+    token = Column(String(64), unique=True, index=True, nullable=False, default=lambda: secrets.token_urlsafe(32))
+    name = Column(String, nullable=False)
+    contact = Column(String, nullable=False)
+    subject = Column(String, nullable=True)
+    details = Column(Text, nullable=True)
+    original_filename = Column(String, nullable=True)
+    stored_path = Column(String, nullable=True)
+    submitted_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    viewed_at = Column(DateTime(timezone=True), nullable=True)
+    viewed_by = Column(String, nullable=True)
+    received_at = Column(DateTime(timezone=True), nullable=True)
+    received_by = Column(String, nullable=True)

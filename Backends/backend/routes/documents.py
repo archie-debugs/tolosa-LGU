@@ -71,6 +71,8 @@ MAX_FILE_SIZE = 100 * 1024 * 1024
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 STAGED_EXTENSIONS = ALLOWED_EXTENSIONS | IMAGE_EXTENSIONS
 IMAGE_MAX_SIDE = 2000  # pixels: enough to read and print a page, far smaller than a phone photo
+# Upload slots made for visitors without an account (routes/public_submissions.py).
+PUBLIC_UPLOAD_PURPOSES = {"public_submission", "qr_image"}
 
 
 def _is_image(filename: str) -> bool:
@@ -172,16 +174,18 @@ async def upload_tmp_file(tmp_name: str, request: Request, token: str | None = Q
                 raise HTTPException(status_code=401, detail="Upload token expired")
             if meta.get("consumed_at"):
                 raise HTTPException(status_code=401, detail="Upload token already used")
-            # find the user by username stored in meta
-            username = meta.get("username")
-            if username:
-                auth_user = db.query(models.User).filter(models.User.username == username).first()
-            if not auth_user:
-                raise HTTPException(status_code=401, detail="Upload token user not found")
-            ensure_active_user(auth_user)
-            # enforce permission for resolved user; a profile picture needs none (create_tmp_uploads checked its type)
-            if meta.get("purpose") != "avatar":
-                _require_upload_permission(auth_user)
+            # A public visitor's slot (routes/public_submissions.py) has no user; its token is the whole permission.
+            if meta.get("purpose") not in PUBLIC_UPLOAD_PURPOSES:
+                # find the user by username stored in meta
+                username = meta.get("username")
+                if username:
+                    auth_user = db.query(models.User).filter(models.User.username == username).first()
+                if not auth_user:
+                    raise HTTPException(status_code=401, detail="Upload token user not found")
+                ensure_active_user(auth_user)
+                # enforce permission for resolved user; a profile picture needs none (create_tmp_uploads checked its type)
+                if meta.get("purpose") != "avatar":
+                    _require_upload_permission(auth_user)
         else:
             # fallback to Authorization/JWT path
             auth_header = request.headers.get("authorization") or request.headers.get("Authorization")

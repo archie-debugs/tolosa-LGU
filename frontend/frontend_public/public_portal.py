@@ -7,7 +7,10 @@ import requests
 
 import flet as ft
 
+from types import SimpleNamespace
+
 from frontend import theme
+from frontend.frontend_public import submissions
 from frontend.navigation import pull_to_refresh
 from frontend.responsive import redraw_on_resize
 
@@ -178,9 +181,11 @@ def _reference(document) -> str:
     return ", ".join(parts)
 
 
-def build_public_portal(page: ft.Page | None = None, search: str = "", complaint: bool = False) -> ft.Column:
+def build_public_portal(page: ft.Page | None = None, search: str = "", view: str = "records", kind: str = "Complaint",
+                        token: str | None = None) -> ft.Column:
     """`search` fills the search box, for a search started on the homepage.
-    `complaint` shows the File a Complaint page instead of the records, inside the same header and footer."""
+    `view` is "records", "submit" (a `kind` of Complaint or Document) or "track" (`token`'s status, or
+    ways to find it), each inside the same header and footer (frontend_public/submissions.py)."""
     from frontend.Frontend_Homepage.page import NARROW_WIDTH, PORTAL_CLOSED, load_site
     site = load_site()
 
@@ -223,13 +228,17 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", complaint
     def to_section(section):
         return lambda _: go_home(section=section)
 
-    def open_portal(complaint_page):
-        def show(_=None):
-            if page is not None:
-                page.clean()
-                page.add(build_public_portal(page, complaint=complaint_page))
-                page.update()
-        return show
+    def show_view(to_view, **options):
+        if page is not None:
+            page.clean()
+            page.add(build_public_portal(page, view=to_view, **options))
+            page.update()
+
+    def open_portal(to_view, **options):
+        return lambda _=None: show_view(to_view, **options)
+
+    def rebuild():
+        return build_public_portal(page, search=search_field.value or "", view=view, kind=kind, token=token)
 
     def open_login(_):
         if page is not None:
@@ -247,7 +256,7 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", complaint
         except Exception:
             pass
         page.clean()
-        page.add(build_public_portal(page, search=search_field.value or "", complaint=complaint))
+        page.add(rebuild())
         page.update()
 
     def outlined_button(label, icon, on_click, height=40):
@@ -330,8 +339,8 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", complaint
                         [
                             visual_link("Home", go_home),
                             visual_link("About", to_section("about-section")),
-                            visual_link("Public Records", open_portal(False) if complaint else None, active=not complaint),
-                            visual_link("File a Complaint", None if complaint else open_portal(True), active=complaint),
+                            visual_link("Public Records", open_portal("records"), active=view == "records"),
+                            visual_link("File a Complaint", open_portal("submit"), active=view in ("submit", "track")),
                             visual_link("Announcements", to_section("announcements-section")),
                             visual_link("Contact", to_section("contact-section")),
                         ],
@@ -371,6 +380,13 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", complaint
         shadow=ft.BoxShadow(blur_radius=12, color=ft.Colors.with_opacity(0.08, "#0c4279"), offset=ft.Offset(0, 3)),
     )
 
+    title, intro = {
+        "records": ("Public Documents", "Browse and search the ordinances, resolutions and other records the Sangguniang Bayan of Tolosa has made public."),
+        "submit": ("File a Complaint" if kind == "Complaint" else "Submit a Document",
+                   "Send a complaint or a document to the Sangguniang Bayan of Tolosa. You'll get a reference number and a QR to check on it."),
+        "track": ("Track My Submission", "See whether the office has viewed and received what you sent."),
+    }[view]
+
     # A short version of the homepage's hero: the same gradient, eyebrow and heading styles.
     header = ft.Container(
         content=ft.Column(
@@ -379,18 +395,20 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", complaint
                     [
                         ft.TextButton("Home", on_click=go_home, style=ft.ButtonStyle(color=label_blue, padding=ft.Padding(0, 0, 0, 0))),
                         ft.Icon(ft.Icons.CHEVRON_RIGHT, size=16, color=muted),
-                        ft.Text("File a Complaint" if complaint else "Public Documents", size=13, color=muted),
+                        # Tracking is reached from File a Complaint, so it sits under it.
+                        *([ft.TextButton("File a Complaint", on_click=open_portal("submit"), style=ft.ButtonStyle(color=label_blue, padding=ft.Padding(0, 0, 0, 0))),
+                           ft.Icon(ft.Icons.CHEVRON_RIGHT, size=16, color=muted),
+                           ft.Text("Track Complaint", size=13, color=muted)] if view == "track" else
+                          [ft.Text(title, size=13, color=muted)]),
                     ],
                     spacing=4,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
-                eyebrow("PUBLIC CONCERNS" if complaint else "PUBLIC RECORDS"),
-                ft.Text("File a Complaint" if complaint else "Public Documents", size=28 if narrow else 34, weight=ft.FontWeight.BOLD, color=navy),
+                eyebrow("PUBLIC RECORDS" if view == "records" else "PUBLIC CONCERNS"),
+                ft.Text(title, size=28 if narrow else 34, weight=ft.FontWeight.BOLD, color=navy),
                 ft.Container(
                     ft.Text(
-                        "Tell the Sangguniang Bayan of Tolosa about a concern. We need your name and a way to reach you."
-                        if complaint else
-                        "Browse and search the ordinances, resolutions and other records the Sangguniang Bayan of Tolosa has made public.",
+                        intro,
                         size=15,
                         color=muted,
                     ),
@@ -623,7 +641,7 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", complaint
     search_button.on_click = lambda event: render_documents(event, reset_page=True)
     clear_button.on_click = clear_filters
     search_field.value = search
-    if not complaint:
+    if view == "records":
         render_documents(None, reset_page=True)
 
     # The results card's rough width (ResponsiveRow: 9/12 from 992px, 8/12 from 768px, full below).
@@ -689,42 +707,19 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", complaint
         padding=ft.Padding(side, 28, side, 48),
     )
 
-    if complaint:
-        # shortcut: placement only, the form saves nothing yet; wire Submit to a backend route when complaints are built.
-        complaint_form = card(
-            ft.Column(
-                [
-                    ft.Row(
-                        [
-                            icon_badge(ft.Icons.REPORT_OUTLINED),
-                            ft.Column(
-                                [
-                                    ft.Text("Your complaint", size=16, weight=ft.FontWeight.BOLD, color=navy),
-                                    ft.Text("Fields marked * are required.", size=12, color=muted),
-                                ],
-                                spacing=1,
-                                tight=True,
-                                expand=True,
-                            ),
-                        ],
-                        spacing=12,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    ),
-                    ft.Divider(height=8, color=line),
-                    labelled("Full name *", ft.TextField(bgcolor=surface, filled=True, **field_style)),
-                    labelled("Email or phone number *", ft.TextField(bgcolor=surface, filled=True, **field_style)),
-                    labelled("Subject", ft.TextField(bgcolor=surface, filled=True, **field_style)),
-                    labelled("Complaint details *", ft.TextField(multiline=True, min_lines=5, bgcolor=surface, filled=True, **field_style)),
-                    ft.Container(height=2),
-                    ft.Container(theme.primary_button("Submit (coming soon)", icon=ft.Icons.SEND_OUTLINED, height=44), opacity=0.5),
-                ],
-                spacing=12,
-                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            ),
-            padding=20,
+    if view != "records":
+        ui = SimpleNamespace(
+            card=card, labelled=labelled, field_style=field_style, icon_badge=icon_badge, eyebrow=eyebrow,
+            outlined_button=outlined_button, surface=surface, navy=navy, ink=ink, muted=muted, label_blue=label_blue, line=line,
         )
+        if view == "submit":
+            content = submissions.submit_body(page, ui, kind, show_view)
+        elif token:
+            content = submissions.tracking_body(page, ui, token, show_view)
+        else:
+            content = submissions.find_body(page, ui, show_view)
         body = ft.Container(
-            content=ft.Container(complaint_form, width=720),
+            content=ft.Container(content, width=1000),
             alignment=ft.Alignment(0, -1),
             bgcolor=canvas,
             padding=ft.Padding(side, 28, side, 48),
@@ -767,8 +762,9 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", complaint
                                 [
                                     footer_link("Home", go_home),
                                     footer_link("About", to_section("about-section")),
-                                    footer_link("Public Documents", open_portal(False) if complaint else lambda _: content_scroll.scroll_to(offset=0, duration=400)),
-                                    footer_link("File a Complaint", lambda _: content_scroll.scroll_to(offset=0, duration=400) if complaint else open_portal(True)()),
+                                    footer_link("Public Documents", open_portal("records")),
+                                    footer_link("File a Complaint", open_portal("submit")),
+                                    footer_link("Track Submission", open_portal("track")),
                                     footer_link("Announcements", to_section("announcements-section")),
                                 ],
                                 spacing=0,
@@ -802,14 +798,15 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", complaint
         """Pulling the top bar down reloads the page's data, like pull-to-refresh."""
         if page is not None:
             page.clean()
-            page.add(build_public_portal(page, search=search, complaint=complaint))
+            page.add(rebuild())
             page.update()
 
-    view = ft.Column(
+    portal = ft.Column(
         [pull_to_refresh(navigation, refresh), content_scroll],
         spacing=0,
         expand=True,
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
     )
-    redraw_on_resize(page, view, lambda: build_public_portal(page, search=search, complaint=complaint))
-    return view
+    if view != "submit":  # a redraw would clear what the visitor has typed
+        redraw_on_resize(page, portal, rebuild)
+    return portal
