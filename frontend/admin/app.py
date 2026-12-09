@@ -192,7 +192,7 @@ from frontend.admin.todays_documents import build_archived_temporary_view, build
 from frontend.admin.admin_shell import MENU_SECTION, render_shell
 from frontend.admin.change_password import open_change_password_dialog
 from frontend.admin.edit_profile import open_edit_profile_dialog as open_profile_dialog
-from frontend.admin.two_step import login_needs_code, two_step_row
+from frontend.admin.two_step import login_needs_code, login_needs_setup, open_required_setup_dialog, two_step_row
 from frontend.admin import login_view
 
 
@@ -4070,8 +4070,48 @@ def main(page: ft.Page, session=None):
             finally:
                 login_attempt["busy"] = False
 
-        def send_login(_):
+        def finish_login(payload):
+            """Open the workspace for a successful login's payload."""
             nonlocal current_user, current_user_role, current_user_permissions, runtime_token, refresh_token
+            runtime_token = payload.get("access_token")
+            refresh_token = payload.get("refresh_token")
+            role = (payload.get("role") or "Super Administrator").strip()
+            current_user = payload.get("username")
+            current_user_role = role
+            current_user_permissions = payload.get("permissions") or []
+            login_attempt["done"] = True
+            save_session_state()
+            if show_qr_authenticated_state():
+                return
+            if in_scan_session():
+                leave_qr_document()
+                return
+            if role == "SB Member":
+                from frontend.sb_member.app import main as sb_member_main
+                sb_member_main(page, session=payload)
+                return
+            if role == "Employee":
+                from frontend.employee.app import main as employee_main
+                employee_main(page, session=payload)
+                return
+            nav_items[:] = build_nav_items()
+            if nav_items:
+                initial_view = nav_items[0][2]()
+            else:
+                initial_view = ft.Column([ft.Text("No available modules for this account.")])
+            show_shell(initial_view, initial_selected_index=0)
+            show_retention_popup()
+            if role not in {"Super Administrator", "Employee", "SB Member"}:
+                page.snack_bar = ft.SnackBar(ft.Text("Your account is not approved for access yet."), open=True)
+                page.update()
+
+        def login_detail(res, default="Invalid credentials."):
+            if not res.headers.get("content-type", "").startswith("application/json"):
+                return default
+            detail = res.json().get("detail", default)
+            return detail.get("message", default) if isinstance(detail, dict) else detail
+
+        def send_login(_):
             username = (username_field.value or "").strip()
             password = password_field.value or ""
             login_error.value = ""
@@ -4081,11 +4121,25 @@ def main(page: ft.Page, session=None):
                 page.update()
                 return
 
+            def send_setup_code(code):
+                """The setup dialog's code: the login payload, or what to tell the user."""
+                try:
+                    res = http.post(f"{BACKEND_URL}/auth/login", data={"username": username, "password": password, "code": code},
+                                    verify=False, timeout=10)
+                except Exception as ex:
+                    return f"Connection failed: {ex}"
+                return res.json() if res.status_code == 200 else login_detail(res, "That code is not right.")
+
             try:
                 data = {"username": username, "password": password}
                 if code_field.visible:
                     data["code"] = "".join((code_field.value or "").split())
                 res = http.post(f"{BACKEND_URL}/auth/login", data=data, verify=False, timeout=10)
+                if login_needs_setup(res):
+                    # A Super Admin without two-step sets it up here, before getting a session.
+                    open_required_setup_dialog(page, ft.AlertDialog(), res.json()["detail"],
+                                               send_code=send_setup_code, on_done=finish_login)
+                    return
                 if login_needs_code(res):
                     code_field.visible = True
                     code_box.visible = True
@@ -4095,41 +4149,9 @@ def main(page: ft.Page, session=None):
                     code_field.focus()
                     return
                 if res.status_code == 200:
-                    payload = res.json()
-                    runtime_token = payload.get("access_token")
-                    refresh_token = payload.get("refresh_token")
-                    role = (payload.get("role") or "Super Administrator").strip()
-                    current_user = payload.get("username")
-                    current_user_role = role
-                    current_user_permissions = payload.get("permissions") or []
-                    login_attempt["done"] = True
-                    save_session_state()
-                    if show_qr_authenticated_state():
-                        return
-                    if in_scan_session():
-                        leave_qr_document()
-                        return
-                    if role == "SB Member":
-                        from frontend.sb_member.app import main as sb_member_main
-                        sb_member_main(page, session=payload)
-                        return
-                    if role == "Employee":
-                        from frontend.employee.app import main as employee_main
-                        employee_main(page, session=payload)
-                        return
-                    nav_items[:] = build_nav_items()
-                    if nav_items:
-                        initial_view = nav_items[0][2]()
-                    else:
-                        initial_view = ft.Column([ft.Text("No available modules for this account.")])
-                    show_shell(initial_view, initial_selected_index=0)
-                    show_retention_popup()
-                    if role not in {"Super Administrator", "Employee", "SB Member"}:
-                        page.snack_bar = ft.SnackBar(ft.Text("Your account is not approved for access yet."), open=True)
-                        page.update()
+                    finish_login(res.json())
                 else:
-                    detail = res.json().get("detail", "Invalid credentials.") if res.headers.get("content-type", "").startswith("application/json") else "Invalid credentials."
-                    login_error.value = detail
+                    login_error.value = login_detail(res)
                     page.update()
             except Exception as ex:
                 login_error.value = f"Connection failed: {ex}"

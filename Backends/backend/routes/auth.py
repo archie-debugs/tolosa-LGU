@@ -1,5 +1,6 @@
 import base64
 import io
+import os
 import re
 import uuid
 from datetime import timedelta
@@ -13,6 +14,7 @@ from ..database import get_db
 from .. import login_lockout, models, two_step
 from ..core import (
     get_password_hash,
+    pwd_context,
     verify_password,
     record_audit_log,
     get_current_admin_user,
@@ -81,12 +83,25 @@ class PasswordChange(BaseModel):
     confirm_password: str
 
 
-def validate_reset_password(password: str) -> str:
+# The passwords guessed first. Compared ignoring case.
+COMMON_PASSWORDS = {
+    "password", "password1", "password12", "password123", "passw0rd", "p@ssw0rd", "p@ssword", "12345678", "123456789",
+    "1234567890", "11111111", "00000000", "87654321", "12341234", "abcd1234", "abc12345", "qwerty12", "qwerty123",
+    "qwertyuiop", "1q2w3e4r", "asdfghjkl", "admin123", "admin1234", "administrator", "welcome1", "welcome123",
+    "letmein1", "iloveyou", "iloveyou1", "sunshine", "princess", "football", "baseball", "superman", "trustno1",
+    "changeme", "default1", "tolosa", "tolosa123", "tolosa2025", "tolosa2026", "tolosaleyte", "leyte123",
+    "sangguniang", "sangguniangbayan", "sbtolosa", "lgutolosa", "municipality", "philippines",
+}
+
+
+def validate_reset_password(password: str, username: str | None = None) -> str:
     normalized = password or ""
     if len(normalized) < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters long")
     if not normalized.strip():
         raise HTTPException(status_code=400, detail="Password cannot be blank")
+    if normalized.strip().lower() in COMMON_PASSWORDS or (username and normalized.strip().lower() == username.strip().lower()):
+        raise HTTPException(status_code=400, detail="Choose a less common password. It can't be your username or a well-known password.")
     return normalized
 
 
@@ -143,7 +158,7 @@ async def register_user(
     email = str(email or "").strip() or temporary_email(username)
     if not EMAIL_PATTERN.match(email):
         raise HTTPException(status_code=400, detail="Enter a valid email address.")
-    validate_reset_password(password)
+    validate_reset_password(password, username)
     normalized_role = normalize_user_role(role)
     if normalized_role not in {"Super Administrator", "Employee", "SB Member"}:
         raise HTTPException(status_code=400, detail="Invalid role")
@@ -503,14 +518,16 @@ def reset_user_password(
     if payload.new_password != payload.confirm_password:
         raise HTTPException(status_code=400, detail="Passwords do not match")
 
-    password = validate_reset_password(payload.new_password)
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if normalize_user_role(user.role) == "Super Administrator" and normalize_user_role(current_admin.role) != "Super Administrator":
         raise HTTPException(status_code=403, detail="Only a Super Administrator can reset a Super Administrator password")
+    password = validate_reset_password(payload.new_password, user.username)
 
     user.hashed_password = get_password_hash(password)
+    # Whoever was signed in as this account (perhaps why it was reset) is signed out.
+    _revoke_user_sessions(db, user.id, "password reset by admin")
     db.commit()
     record_audit_log(
         db,
@@ -599,7 +616,7 @@ def change_my_password(
         raise HTTPException(status_code=400, detail="Your current password is incorrect.")
     if payload.new_password != payload.confirm_password:
         raise HTTPException(status_code=400, detail="The new passwords do not match.")
-    password = validate_reset_password(payload.new_password)
+    password = validate_reset_password(payload.new_password, current_user.username)
     if verify_password(password, current_user.hashed_password):
         raise HTTPException(status_code=400, detail="Choose a password different from your current one.")
 
@@ -643,6 +660,18 @@ def unlock_user(
 
 
 TWO_STEP_HEADER = {"X-Two-Step": "required"}
+TWO_STEP_SETUP_HEADER = {"X-Two-Step": "setup"}
+TWO_STEP_SETUP_ASK = ("Super Admin accounts must use two-step login. Scan the QR with an authenticator app, "
+                      "then enter the 6-digit code it shows.")
+DUMMY_HASH = get_password_hash("not-anyone's-password")
+
+
+def two_step_required(user) -> bool:
+    """Super Admins must use two-step login, except usernames in TWO_STEP_EXEMPT_USERS."""
+    if os.getenv("REQUIRE_SUPER_ADMIN_TWO_STEP", "1").strip().lower() in {"0", "false", "no"}:
+        return False
+    exempt = {name.strip().lower() for name in os.getenv("TWO_STEP_EXEMPT_USERS", "").split(",") if name.strip()}
+    return normalize_user_role(user.role) == "Super Administrator" and user.username.lower() not in exempt
 TWO_STEP_ASK = "Enter the 6-digit code from your authenticator app."
 TWO_STEP_WRONG = "That code is not right. Check your authenticator app and try again."
 
@@ -688,6 +717,24 @@ def _check_login_code(db, user, code):
         raise HTTPException(status_code=401, detail=TWO_STEP_WRONG, headers=TWO_STEP_HEADER)
 
 
+def _set_up_two_step_at_login(db, user, code):
+    """A Super Admin without two-step sets it up before getting a session: without a code the answer
+    is the QR to scan, and the right code turns it on. Returns the new recovery codes."""
+    if not user.totp_pending_secret:
+        user.totp_pending_secret = two_step.new_secret()
+        db.commit()
+    code = (code or "").strip()
+    step = two_step.matching_step(user.totp_pending_secret, code) if code else None
+    if step is None:
+        if code:
+            _record_failed_login(db, user.username, "Wrong two-step code while setting it up")
+        raise HTTPException(status_code=401, headers=TWO_STEP_SETUP_HEADER, detail={
+            "message": TWO_STEP_WRONG if code else TWO_STEP_SETUP_ASK,
+            **_setup_details(user.totp_pending_secret, user.username),
+        })
+    return _turn_on_two_step(db, user, step)
+
+
 class TwoStepCode(BaseModel):
     code: str = ""
 
@@ -712,10 +759,27 @@ def start_two_step_setup(db: Session = Depends(get_db), current_user: models.Use
     secret = two_step.new_secret()
     user.totp_pending_secret = secret
     db.commit()
-    uri = two_step.setup_uri(secret, user.username)
+    return _setup_details(secret, user.username)
+
+
+def _setup_details(secret, username):
+    """What an authenticator app needs: the key, its otpauth link and that link as a QR picture."""
+    uri = two_step.setup_uri(secret, username)
     buffer = io.BytesIO()
     qrcode.make(uri).save(buffer, format="PNG")
     return {"secret": secret, "uri": uri, "qr_png_base64": base64.b64encode(buffer.getvalue()).decode("ascii")}
+
+
+def _turn_on_two_step(db, user, step):
+    """Make the confirmed pending secret the account's own; returns its new recovery codes (shown once)."""
+    codes, hashes = two_step.new_recovery_codes()
+    user.totp_secret, user.totp_pending_secret = user.totp_pending_secret, None
+    user.totp_last_step = step
+    user.totp_enabled_at = datetime.now(timezone.utc)
+    user.totp_recovery_codes = hashes
+    record_audit_log(db, actor=user.username, action="TWO_STEP_ENABLED", target_type="Auth", target_id=user.username,
+                     details="Two-step login turned on", commit=False)
+    return codes
 
 
 @router.post("/auth/two-step/enable")
@@ -729,14 +793,8 @@ def enable_two_step(payload: TwoStepCode, db: Session = Depends(get_db), current
     step = two_step.matching_step(user.totp_pending_secret, payload.code)
     if step is None:
         raise HTTPException(status_code=400, detail=TWO_STEP_WRONG)
-    codes, hashes = two_step.new_recovery_codes()
-    user.totp_secret, user.totp_pending_secret = user.totp_pending_secret, None
-    user.totp_last_step = step
-    user.totp_enabled_at = datetime.now(timezone.utc)
-    user.totp_recovery_codes = hashes
+    codes = _turn_on_two_step(db, user, step)
     db.commit()
-    record_audit_log(db, actor=user.username, action="TWO_STEP_ENABLED", target_type="Auth", target_id=user.username,
-                     details="Two-step login turned on")
     return {"recovery_codes": codes}
 
 
@@ -778,9 +836,12 @@ def login_user(
         raise HTTPException(status_code=429, detail=login_lockout.lockout_message(), headers=login_lockout.retry_after_header())
 
     user = db.query(models.User).filter(models.User.username == username).first()
-    if not user or not verify_password(password, user.hashed_password):
+    # An unknown username still checks a hash, so the time taken doesn't tell which usernames exist.
+    if not verify_password(password, user.hashed_password if user else DUMMY_HASH) or not user:
         _record_failed_login(db, username, "Failed login attempt")
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    if pwd_context.needs_update(user.hashed_password):
+        user.hashed_password = get_password_hash(password)  # saved with this login
 
     if getattr(user, "status", "Active") == "Pending":
         raise HTTPException(status_code=403, detail="Your account is awaiting administrator approval.")
@@ -789,8 +850,11 @@ def login_user(
     if getattr(user, "status", "Active") == "Inactive" or not getattr(user, "is_active", True):
         raise HTTPException(status_code=403, detail="Your account has been deactivated.")
 
+    recovery_codes = None
     if user.totp_secret:
         _check_login_code(db, user, code)
+    elif two_step_required(user):
+        recovery_codes = _set_up_two_step_at_login(db, user, code)
 
     record_audit_log(
         db,
@@ -833,6 +897,7 @@ def login_user(
         "access_token": access_token,
         "refresh_token": refresh_token,
         "token_type": "bearer",
+        **({"recovery_codes": recovery_codes} if recovery_codes else {}),
     }
 
 
