@@ -292,23 +292,6 @@ def build_homepage_view(page=None):
                             padding=ft.Padding(22, 0, 22, 0),
                         ),
                     ),
-                    *[
-                        ft.OutlinedButton(
-                            label,
-                            icon=icon,
-                            on_click=lambda _, to=to: open_public_documents(view=to),
-                            height=50,
-                            style=ft.ButtonStyle(
-                                color=label_blue,
-                                bgcolor=surface,
-                                side=ft.BorderSide(1, line),
-                                shape=ft.RoundedRectangleBorder(radius=13),
-                                padding=ft.Padding(22, 0, 22, 0),
-                            ),
-                        )
-                        for label, icon, to in (("File a Complaint", ft.Icons.REPORT_OUTLINED, "submit"),
-                                                ("Track My Submission", ft.Icons.QR_CODE_2, "track"))
-                    ],
                 ],
                 spacing=14,
                 wrap=True,
