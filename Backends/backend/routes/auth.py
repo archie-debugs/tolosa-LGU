@@ -273,6 +273,7 @@ def list_users(
             "sb_position": user.sb_position,
             "status": getattr(user, "status", "Active"),
             "locked": login_lockout.is_username_locked(db, user.username),
+            "two_step_enabled": bool(user.totp_secret),
             "permissions": sorted(list(normalize_permissions(getattr(user, "permissions", None)))),
             "last_login": user.last_login.isoformat() if user.last_login else None,
             "created": user.created_at.isoformat() if user.created_at else None,
@@ -659,19 +660,44 @@ def unlock_user(
     return {"message": "Login lockout cleared", "id": user.id}
 
 
+@router.post("/auth/users/{user_id}/two-step/reset")
+def reset_user_two_step(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_admin: models.User = Depends(require_user_management_permission("reset_passwords")),
+):
+    """For a lost phone: clears the account's two-step login and signs it out; it sets up a new
+    authenticator at its next login."""
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if normalize_user_role(user.role) == "Super Administrator" and normalize_user_role(current_admin.role) != "Super Administrator":
+        raise HTTPException(status_code=403, detail="Only a Super Administrator can reset a Super Administrator's two-step login")
+    if not user.totp_secret:
+        raise HTTPException(status_code=400, detail="This account has not set up two-step login.")
+    _clear_two_step(user)
+    _revoke_user_sessions(db, user.id, "two-step login reset by admin")
+    record_audit_log(db, actor=current_admin.username, action="TWO_STEP_RESET", target_type="Auth", target_id=user.username,
+                     details=f"{current_admin.username} reset two-step login for {user.username}", commit=False)
+    db.commit()
+    return {"message": "Two-step login reset", "id": user.id}
+
+
 TWO_STEP_HEADER = {"X-Two-Step": "required"}
 TWO_STEP_SETUP_HEADER = {"X-Two-Step": "setup"}
-TWO_STEP_SETUP_ASK = ("Super Admin accounts must use two-step login. Scan the QR with an authenticator app, "
+TWO_STEP_SETUP_ASK = ("Staff accounts must use two-step login. Scan the QR with an authenticator app, "
                       "then enter the 6-digit code it shows.")
+# Accounts that log into the staff workspace; SB Members log in with a password alone.
+TWO_STEP_ROLES = {"Super Administrator", "Employee"}
 DUMMY_HASH = get_password_hash("not-anyone's-password")
 
 
 def two_step_required(user) -> bool:
-    """Super Admins must use two-step login, except usernames in TWO_STEP_EXEMPT_USERS."""
-    if os.getenv("REQUIRE_SUPER_ADMIN_TWO_STEP", "1").strip().lower() in {"0", "false", "no"}:
+    """Super Admins and Employees must use two-step login, except usernames in TWO_STEP_EXEMPT_USERS."""
+    if os.getenv("REQUIRE_TWO_STEP", "1").strip().lower() in {"0", "false", "no"}:
         return False
     exempt = {name.strip().lower() for name in os.getenv("TWO_STEP_EXEMPT_USERS", "").split(",") if name.strip()}
-    return normalize_user_role(user.role) == "Super Administrator" and user.username.lower() not in exempt
+    return normalize_user_role(user.role) in TWO_STEP_ROLES and user.username.lower() not in exempt
 TWO_STEP_ASK = "Enter the 6-digit code from your authenticator app."
 TWO_STEP_WRONG = "That code is not right. Check your authenticator app and try again."
 
@@ -718,7 +744,7 @@ def _check_login_code(db, user, code):
 
 
 def _set_up_two_step_at_login(db, user, code):
-    """A Super Admin without two-step sets it up before getting a session: without a code the answer
+    """An account without two-step that must use it sets it up before getting a session: without a code the answer
     is the QR to scan, and the right code turns it on. Returns the new recovery codes."""
     if not user.totp_pending_secret:
         user.totp_pending_secret = two_step.new_secret()
