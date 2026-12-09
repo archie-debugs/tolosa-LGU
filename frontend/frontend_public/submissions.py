@@ -10,7 +10,7 @@ from datetime import datetime
 import flet as ft
 import requests
 
-from frontend import navigation, theme
+from frontend import theme
 from frontend.admin.registration import PickerFiles, upload_finished
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8001").rstrip("/")
@@ -84,8 +84,13 @@ def upload(page, files, name, purpose, then, fail):
 
 
 def show_tracking(page, token, open_view):
-    navigation.set_address(page, f"/track/{token}")
-    open_view("track", token=token)
+    """Open `token`'s tracking page at its own address. Going there draws it (frontend/app.py), so it is
+    drawn here only when the address is already that one: drawing it both ways showed it twice."""
+    route = f"/track/{token}"
+    if getattr(page, "route", None) == route or not hasattr(page, "go"):
+        open_view("track", token=token)
+    else:
+        page.go(route)
 
 
 def submit_body(page, ui, kind, open_view):
