@@ -4284,6 +4284,10 @@ def main(page: ft.Page, session=None):
             items.append((ft.Icons.PEOPLE_ALT_OUTLINED, "Users & Roles", lambda: users_page_view(), "Administration"))
             items.append((ft.Icons.SECURITY_OUTLINED, "Active Sessions", sessions_view, "Administration"))
             items.append((ft.Icons.CAMPAIGN_OUTLINED, "Announcements", announcements_view, "Administration"))
+            # shortcut: Super Administrator only and an empty screen; add a view_complaints permission when complaints are saved.
+            items.append((ft.Icons.REPORT_OUTLINED, "Complaints",
+                          lambda: surface_card(ft.Text("No complaints yet. Public complaints will appear here.", size=14)),
+                          "Administration"))
         if is_super_admin or has_permission("view_audit_logs"):
             items.append((ft.Icons.HISTORY_OUTLINED, "Audit Logs", lambda: audit_logs_view(), "Administration"))
 

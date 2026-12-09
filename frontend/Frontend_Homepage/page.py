@@ -138,12 +138,12 @@ def build_homepage_view(page=None):
         if page is not None:
             admin_main(page)
 
-    def open_public_documents(_=None, search=""):
+    def open_public_documents(_=None, search="", complaint=False):
         if page is not None:
             try:
                 from frontend.frontend_public.public_portal import build_public_portal
                 page.clean()
-                page.add(build_public_portal(page, search=search))
+                page.add(build_public_portal(page, search=search, complaint=complaint))
                 page.update()
             except Exception:
                 pass
@@ -179,6 +179,7 @@ def build_homepage_view(page=None):
                             visual_link("Home", navy, on_click=lambda _: content_scroll.scroll_to(offset=0, duration=400), active=True),
                             visual_link("About", on_click=scroll_to("about-section")),
                             visual_link("Public Records", on_click=lambda _: open_public_documents()),
+                            visual_link("File a Complaint", on_click=lambda _: open_public_documents(complaint=True)),
                             visual_link("Announcements", on_click=scroll_to("announcements-section")),
                             visual_link("Contact", on_click=scroll_to("contact-section")),
                         ],
@@ -479,6 +480,7 @@ def build_homepage_view(page=None):
                                     footer_link("Home", lambda _: content_scroll.scroll_to(offset=0, duration=400)),
                                     footer_link("About", scroll_to("about-section")),
                                     footer_link("Public Documents", lambda _: open_public_documents()),
+                                    footer_link("File a Complaint", lambda _: open_public_documents(complaint=True)),
                                     footer_link("Announcements", scroll_to("announcements-section")),
                                 ],
                                 spacing=0,
