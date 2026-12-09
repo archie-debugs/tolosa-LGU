@@ -48,6 +48,12 @@ def main(page: ft.Page):
             from frontend.admin.app import main as shared_workspace_main
             shared_workspace_main(page)
             return
+        if len(route_parts) == 3 and route_parts[1] == "track" and route_parts[2]:
+            # A public submission's tracking link or QR: its status, no account needed.
+            page.clean()
+            page.add(build_public_portal(page, view="track", token=route_parts[2]))
+            page.update()
+            return
         else:
             try:
                 page.client_storage.remove("sb_pending_qr_token")

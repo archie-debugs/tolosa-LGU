@@ -160,6 +160,7 @@ from frontend.admin.council_sessions import build_sessions_view
 from frontend.admin.documents import build_documents_view, format_date
 from frontend.admin.retention import RETENTION_KINDS, due_for_deletion, open_retention_dialog
 from frontend.admin.document_details import open_document_details
+from frontend.admin.public_submissions import build_public_submissions_view
 from frontend.admin.tracking_ui import TrackingWidgets, local_time
 from frontend.admin.screen import DESKTOP, dialog_width, is_phone, screen_size
 from frontend.admin.document_edit import open_edit_document_dialog as open_edit_dialog
@@ -4284,10 +4285,9 @@ def main(page: ft.Page, session=None):
             items.append((ft.Icons.PEOPLE_ALT_OUTLINED, "Users & Roles", lambda: users_page_view(), "Administration"))
             items.append((ft.Icons.SECURITY_OUTLINED, "Active Sessions", sessions_view, "Administration"))
             items.append((ft.Icons.CAMPAIGN_OUTLINED, "Announcements", announcements_view, "Administration"))
-            # shortcut: Super Administrator only and an empty screen; add a view_complaints permission when complaints are saved.
-            items.append((ft.Icons.REPORT_OUTLINED, "Complaints",
-                          lambda: surface_card(ft.Text("No complaints yet. Public complaints will appear here.", size=14)),
-                          "Administration"))
+        if has_permission("handle_public_submissions"):
+            items.append((ft.Icons.INBOX_OUTLINED, "Public Submissions",
+                          lambda: build_public_submissions_view(page, backend_api, surface_card), "Administration"))
         if is_super_admin or has_permission("view_audit_logs"):
             items.append((ft.Icons.HISTORY_OUTLINED, "Audit Logs", lambda: audit_logs_view(), "Administration"))
 
