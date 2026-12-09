@@ -11,7 +11,13 @@ from . import models
 from .authentication import get_current_user_for_user_management
 from .database import get_db
 
-pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
+# Current guidance for pbkdf2-sha256 is 600,000 rounds. Older, weaker hashes count as needing an
+# update and are re-hashed at the next successful login. Tests set fewer rounds to run quickly.
+PASSWORD_HASH_ROUNDS = int(os.getenv("PASSWORD_HASH_ROUNDS", "600000"))
+pwd_context = CryptContext(
+    schemes=["pbkdf2_sha256"], deprecated="auto",
+    pbkdf2_sha256__default_rounds=PASSWORD_HASH_ROUNDS, pbkdf2_sha256__min_rounds=PASSWORD_HASH_ROUNDS,
+)
 
 
 def _default_document_storage_dir() -> str:

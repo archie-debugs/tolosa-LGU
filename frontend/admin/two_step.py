@@ -83,24 +83,8 @@ def open_turn_on_dialog(page, dialog, api, *, on_done):
         _open(page, dialog, "Turn on two-step login", [problem.box], [cancel])
         return
 
-    image = (ft.Image(src_base64=setup["qr_png_base64"], width=180, height=180) if IMAGE_TAKES_BASE64
-             else ft.Image(src=base64.b64decode(setup["qr_png_base64"]), width=180, height=180))
     code = ft.TextField(hint_text="123456", autofocus=True, max_length=6, keyboard_type=ft.KeyboardType.NUMBER, **_field_style(ui))
     message = _Notice()
-
-    def show_recovery_codes(codes):
-        def finish():
-            _close(page, dialog)
-            on_done()
-
-        _open(page, dialog, "Save your recovery codes", [
-            _section(ui, ft.Icons.VPN_KEY_OUTLINED, "Recovery codes", [
-                ui.hint("Each code works once, in place of the 6-digit code, if you lose your phone. "
-                        "Write them down or print them now: they will not be shown again."),
-                _code_box(ui, codes),
-            ]),
-        ], [_primary_button("I saved them", ft.Icons.CHECK, lambda _: finish())],
-            subtitle="Two-step login is now on.", icon=ft.Icons.VERIFIED_USER_OUTLINED)
 
     def turn_on():
         value = _code(code)
@@ -112,9 +96,18 @@ def open_turn_on_dialog(page, dialog, api, *, on_done):
         except Exception as exc:
             _show(page, message, error_detail(exc)[0])
             return
-        show_recovery_codes(body.get("recovery_codes") or [])
+        _show_recovery_codes(page, dialog, body.get("recovery_codes") or [], on_done)
 
-    _open(page, dialog, "Turn on two-step login", [
+    _open(page, dialog, "Turn on two-step login", _setup_steps(ui, setup, code, message),
+          [cancel, _primary_button("Turn on", ft.Icons.SHIELD_OUTLINED, lambda _: turn_on())],
+          subtitle="Ask for a code from your phone each time you log in.", tall=True)
+
+
+def _setup_steps(ui, setup, code, message):
+    """Scan the QR (or type the key), then enter a code: the body of both setup dialogs."""
+    image = (ft.Image(src_base64=setup["qr_png_base64"], width=180, height=180) if IMAGE_TAKES_BASE64
+             else ft.Image(src=base64.b64decode(setup["qr_png_base64"]), width=180, height=180))
+    return [
         _section(ui, ft.Icons.QR_CODE_SCANNER, "1 · Scan the QR code", [
             ui.hint("Scan this with an authenticator app such as Google Authenticator or Microsoft Authenticator."),
             ft.Row([ft.Container(image, padding=8, bgcolor=ft.Colors.WHITE, border_radius=8)], alignment=ft.MainAxisAlignment.CENTER),
@@ -126,8 +119,59 @@ def open_turn_on_dialog(page, dialog, api, *, on_done):
             ui.hint("The code the app shows for this account."),
         ]),
         message.box,
-    ], [cancel, _primary_button("Turn on", ft.Icons.SHIELD_OUTLINED, lambda _: turn_on())],
-        subtitle="Ask for a code from your phone each time you log in.", tall=True)
+    ]
+
+
+def _show_recovery_codes(page, dialog, codes, then):
+    """The recovery codes, shown once; `then()` runs when they are saved."""
+    ui = TrackingWidgets(page)
+
+    def finish():
+        _close(page, dialog)
+        then()
+
+    _open(page, dialog, "Save your recovery codes", [
+        _section(ui, ft.Icons.VPN_KEY_OUTLINED, "Recovery codes", [
+            ui.hint("Each code works once, in place of the 6-digit code, if you lose your phone. "
+                    "Write them down or print them now: they will not be shown again."),
+            _code_box(ui, codes),
+        ]),
+    ], [_primary_button("I saved them", ft.Icons.CHECK, lambda _: finish())],
+        subtitle="Two-step login is now on.", icon=ft.Icons.VERIFIED_USER_OUTLINED)
+
+
+def login_needs_setup(response):
+    """True when POST /auth/login accepted a Super Admin's password but two-step must be set up first."""
+    return response.status_code == 401 and response.headers.get("X-Two-Step") == "setup"
+
+
+def open_required_setup_dialog(page, dialog, setup, *, send_code, on_done):
+    """Set up two-step login at a Super Admin's login, before any session.
+
+    `setup` is the login answer's detail (message, secret, qr_png_base64). `send_code(code)` logs in
+    again with the code and returns the login payload, or a message to show. `on_done(payload)` runs
+    once the recovery codes are saved.
+    """
+    ui = TrackingWidgets(page)
+    code = ft.TextField(hint_text="123456", autofocus=True, max_length=6, keyboard_type=ft.KeyboardType.NUMBER, **_field_style(ui))
+    message = _Notice()
+
+    def confirm():
+        value = _code(code)
+        if len(value) != 6 or not value.isdigit():
+            _show(page, message, "Enter the 6-digit code from your app.")
+            return
+        result = send_code(value)
+        if not isinstance(result, dict):
+            _show(page, message, result)
+            return
+        _show_recovery_codes(page, dialog, result.get("recovery_codes") or [], lambda: on_done(result))
+
+    code.on_submit = lambda _: confirm()
+    _open(page, dialog, "Set up two-step login", _setup_steps(ui, setup, code, message), [
+        ft.TextButton("Cancel", on_click=lambda _: _close(page, dialog)),
+        _primary_button("Turn on and log in", ft.Icons.SHIELD_OUTLINED, lambda _: confirm()),
+    ], subtitle=setup.get("message") or "Super Admin accounts must use two-step login.", tall=True)
 
 
 def open_turn_off_dialog(page, dialog, api, *, on_done):

@@ -106,3 +106,25 @@ def test_login_knows_when_the_backend_asks_for_a_code():
     assert login_needs_code(Response(401, {"X-Two-Step": "required"}))
     assert not login_needs_code(Response(401, {}))
     assert not login_needs_code(Response(200, {}))
+
+
+def test_a_super_admin_without_two_step_sets_it_up_at_login():
+    from frontend.admin.two_step import login_needs_setup, open_required_setup_dialog
+
+    class Res:
+        status_code, headers = 401, {"X-Two-Step": "setup"}
+
+    assert login_needs_setup(Res()) and not login_needs_code(Res())
+    page, dialog, sent, done = DummyPage(), ft.AlertDialog(), [], []
+    answers = ["That code is not right.", {"access_token": "t", "recovery_codes": ["ccccc-33333"]}]
+    setup = {"message": "Super Admin accounts must use two-step login.", "secret": "ABCDEFGHIJKLMNOP", "qr_png_base64": PNG}
+    open_required_setup_dialog(page, dialog, setup, send_code=lambda code: sent.append(code) or answers.pop(0), on_done=done.append)
+
+    assert "ABCDEFGHIJKLMNOP" in " ".join(texts(dialog)) and find(dialog.content, ft.Image)
+    find(dialog.content, ft.TextField)[0].value = "111111"
+    press(dialog, "Turn on and log in")
+    assert "That code is not right." in texts(dialog) and done == []
+    press(dialog, "Turn on and log in")
+    assert "ccccc-33333" in " ".join(texts(dialog))
+    press(dialog, "I saved them")
+    assert sent == ["111111", "111111"] and done == [{"access_token": "t", "recovery_codes": ["ccccc-33333"]}]
