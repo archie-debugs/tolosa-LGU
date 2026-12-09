@@ -128,3 +128,15 @@ def test_a_super_admin_without_two_step_sets_it_up_at_login():
     assert "ccccc-33333" in " ".join(texts(dialog))
     press(dialog, "I saved them")
     assert sent == ["111111", "111111"] and done == [{"access_token": "t", "recovery_codes": ["ccccc-33333"]}]
+
+
+def test_reset_two_step_is_offered_only_for_accounts_using_it_and_to_those_allowed():
+    from frontend.admin.users_roles import _user_actions_menu
+
+    def labels(user, reset):
+        menu = _user_actions_menu(user, None, None, None, None, reset_two_step=reset)
+        return [item.content.value for item in menu.items]
+
+    assert "Reset Two-Step" in labels({"two_step_enabled": True}, lambda user: None)
+    assert "Reset Two-Step" not in labels({"two_step_enabled": False}, lambda user: None)
+    assert "Reset Two-Step" not in labels({"two_step_enabled": True}, None)

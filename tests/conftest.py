@@ -37,7 +37,7 @@ else:
 os.environ["JWT_SECRET_KEY"] = "test-secret-key"
 # Quick password hashing, and Super Admins log in with a password alone unless a test turns the rule on.
 os.environ["PASSWORD_HASH_ROUNDS"] = "1000"
-os.environ["REQUIRE_SUPER_ADMIN_TWO_STEP"] = "0"
+os.environ["REQUIRE_TWO_STEP"] = "0"
 
 # Stored attachments, QR images and in-progress uploads go to a throwaway folder too, never
 # the real document storage. The paths are fixed when core is imported, so import it now.

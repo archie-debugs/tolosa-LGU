@@ -2611,6 +2611,7 @@ def main(page: ft.Page, session=None):
             lambda item=None: open_reset_password_dialog(item or visible_users[0] if visible_users else {}),
             lambda item=None: delete_user(item or visible_users[0] if visible_users else {}),
             unlock_user=unlock_user if current_user_role == "Super Administrator" else None,
+            reset_two_step=reset_two_step if has_permission("reset_passwords") else None,
             phone=is_phone(page),
         )
         office_table_holder.content = build_offices_table(
@@ -2762,6 +2763,7 @@ def main(page: ft.Page, session=None):
             view_office_users=open_view_office_users_dialog,
             office_table_holder=office_table_holder,
             unlock_user=unlock_user if current_user_role == "Super Administrator" else None,
+            reset_two_step=reset_two_step if has_permission("reset_passwords") else None,
             page_size_filter=user_page_size,
             pager=user_pager,
             count_text=user_count_text,
@@ -3520,6 +3522,44 @@ def main(page: ft.Page, session=None):
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: close_dialog(dialog)),
                 ft.Button("Delete", on_click=lambda _: confirm_delete(), bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE),
+            ],
+        )
+        page.overlay.append(dialog)
+        dialog.open = True
+        page.update()
+
+    def reset_two_step(user):
+        name = user.get("full_name") or user.get("username") or "This user"
+
+        def confirm_reset():
+            try:
+                response = http.post(f"{BACKEND_URL}/auth/users/{user.get('id')}/two-step/reset",
+                                     headers=get_admin_headers(), verify=False, timeout=15)
+                if response.status_code != 200:
+                    detail = response.text
+                    try:
+                        detail = response.json().get("detail", detail)
+                    except Exception:
+                        pass
+                    raise Exception(detail)
+                close_dialog(dialog)
+                page.snack_bar = ft.SnackBar(ft.Text(f"{name} will set up two-step login again at their next login."), open=True)
+                load_user_management_data()
+            except Exception as exc:
+                close_dialog(dialog)
+                page.snack_bar = ft.SnackBar(ft.Text(f"Unable to reset two-step login: {exc}"), open=True)
+                page.update()
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Reset Two-Step Login"),
+            content=ft.Text(
+                f"Use this when {name} lost their phone or recovery codes. They are signed out now and will "
+                "scan a new QR with their authenticator app at their next login."
+            ),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: close_dialog(dialog)),
+                ft.Button("Reset Two-Step", on_click=lambda _: confirm_reset(), bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE),
             ],
         )
         page.overlay.append(dialog)

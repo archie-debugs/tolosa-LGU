@@ -2,7 +2,7 @@ import pytest
 from passlib.hash import pbkdf2_sha256
 
 from Backends.backend import models
-from Backends.backend.core import PASSWORD_HASH_ROUNDS
+from Backends.backend.core import PASSWORD_HASH_ROUNDS, get_password_hash
 from Backends.backend.database import SessionLocal
 from Backends.backend.routes import auth as auth_routes
 from tests.test_two_step_login import audit_actions, client, clock, login, now_code  # noqa: F401  (fixtures)
@@ -15,7 +15,7 @@ def bearer(response):
 
 @pytest.fixture
 def required(monkeypatch):
-    monkeypatch.setenv("REQUIRE_SUPER_ADMIN_TWO_STEP", "1")
+    monkeypatch.setenv("REQUIRE_TWO_STEP", "1")
     monkeypatch.delenv("TWO_STEP_EXEMPT_USERS", raising=False)
 
 
@@ -89,7 +89,44 @@ def test_a_super_admin_sets_up_two_step_before_getting_a_session(client, clock, 
     assert later.status_code == 401 and later.headers["X-Two-Step"] == "required"
 
 
-def test_employees_and_exempt_super_admins_log_in_with_a_password(client, required, monkeypatch):
-    assert login(client, username="clerk").status_code == 200
+def test_employees_must_set_up_two_step_but_sb_members_and_exempt_accounts_do_not(client, required, monkeypatch):
+    with SessionLocal() as db:
+        db.add(models.User(username="member", hashed_password=get_password_hash("pw123"), role="SB Member",
+                           permissions="['view_documents']", status="Active", is_active=True))
+        db.commit()
+
+    clerk = login(client, username="clerk")
+    assert clerk.status_code == 401 and clerk.headers["X-Two-Step"] == "setup"
+    assert login(client, username="member").status_code == 200
     monkeypatch.setenv("TWO_STEP_EXEMPT_USERS", "someone, ADMIN")
     assert "recovery_codes" not in bearer(login(client)) and login(client).status_code == 200
+
+
+def test_an_admin_resets_two_step_for_a_lost_phone(client, clock, required, monkeypatch):
+    monkeypatch.setenv("TWO_STEP_EXEMPT_USERS", "admin")
+    admin = bearer(login(client))
+    secret = login(client, username="clerk").json()["detail"]["secret"]
+    clerk = bearer(login(client, username="clerk", code=now_code(secret)))
+    clock()
+    with SessionLocal() as db:
+        clerk_id = db.query(models.User).filter_by(username="clerk").one().id
+    assert next(u for u in client.get("/auth/users", headers=admin).json() if u["id"] == clerk_id)["two_step_enabled"]
+
+    reset = client.post(f"/auth/users/{clerk_id}/two-step/reset", headers=admin)
+
+    assert reset.status_code == 200, reset.text
+    assert client.get("/auth/me", headers=clerk).status_code == 401  # signed out
+    again = login(client, username="clerk")
+    assert again.headers["X-Two-Step"] == "setup" and again.json()["detail"]["secret"] != secret
+    assert client.post(f"/auth/users/{clerk_id}/two-step/reset", headers=admin).status_code == 400
+    assert "TWO_STEP_RESET" in audit_actions("clerk")
+
+
+def test_only_a_super_admin_resets_a_super_admins_two_step(client, required, monkeypatch):
+    monkeypatch.setenv("TWO_STEP_EXEMPT_USERS", "admin,clerk")
+    with SessionLocal() as db:
+        db.query(models.User).filter_by(username="clerk").one().permissions = "['view_users', 'reset_passwords']"
+        admin_id = db.query(models.User).filter_by(username="admin").one().id
+        db.commit()
+    clerk = bearer(login(client, username="clerk"))
+    assert client.post(f"/auth/users/{admin_id}/two-step/reset", headers=clerk).status_code == 403

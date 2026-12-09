@@ -208,7 +208,8 @@ def _account_status_cell(user, status):
     return ft.Row([_status_badge(status), _locked_badge()], spacing=6, tight=True)
 
 
-def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user=None):
+def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user=None,
+                       reset_two_step=None):
     items = [
         ft.PopupMenuItem(content=ft.Text("View"), on_click=lambda _, item=user: open_view_user_dialog(item)),
         ft.PopupMenuItem(content=ft.Text("Edit"), on_click=lambda _, item=user: open_edit_user_dialog(item)),
@@ -217,6 +218,9 @@ def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_
     # Unlocking is a Super Administrator action, so callers pass unlock_user only for them.
     if unlock_user is not None and user.get("locked"):
         items.append(ft.PopupMenuItem(content=ft.Text("Unlock Login"), on_click=lambda _, item=user: unlock_user(item)))
+    # For a lost phone: callers pass reset_two_step only to those who may reset passwords.
+    if reset_two_step is not None and user.get("two_step_enabled"):
+        items.append(ft.PopupMenuItem(content=ft.Text("Reset Two-Step"), on_click=lambda _, item=user: reset_two_step(item)))
     items.append(ft.PopupMenuItem(content=ft.Text("Delete"), on_click=lambda _, item=user: delete_user(item)))
     return ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip="User actions", items=items)
 
@@ -260,13 +264,15 @@ def build_users_roles_table(
     open_reset_password_dialog,
     delete_user,
     unlock_user=None,
+    reset_two_step=None,
     phone=False,
 ):
     """The user accounts as a table, or on a `phone` as one card per user."""
     if phone:
         return ft.Column(
             [
-                _user_card(user, _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user))
+                _user_card(user, _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user,
+                                                       reset_two_step))
                 for user in users_data
             ],
             spacing=8,
@@ -281,7 +287,7 @@ def build_users_roles_table(
         last_login = _format_timestamp(user.get("last_login"))
         created = _format_timestamp(user.get("created"))
         action_buttons = _user_actions_menu(
-            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user
+            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step
         )
 
         user_rows.append(
@@ -432,6 +438,7 @@ def build_users_roles_view(
     view_office_users=None,
     office_table_holder=None,
     unlock_user=None,
+    reset_two_step=None,
     page_size_filter=None,
     count_text=None,
     pager=None,
@@ -446,7 +453,7 @@ def build_users_roles_view(
         last_login = _format_timestamp(user.get("last_login"))
         created = _format_timestamp(user.get("created"))
         action_buttons = _user_actions_menu(
-            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user
+            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step
         )
 
         user_rows.append(
