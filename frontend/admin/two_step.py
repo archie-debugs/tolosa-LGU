@@ -261,12 +261,26 @@ def open_second_step_dialog(page, dialog, step, *, code_first, send_code, check_
         close()
         on_done(payload)
 
+    def done_after_close(payload):
+        """Google usually confirms while this tab is in the background, where the browser holds the
+        dialog's close until the tab is back; drawing the workspace before that leaves the dialog
+        stuck on top. So the workspace opens once the dialog reports it is gone."""
+        opened = []
+
+        def dismissed(_=None):
+            if not opened:
+                opened.append(True)
+                on_done(payload)
+
+        dialog.on_dismiss = dismissed
+        close()
+
     def poll():
         deadline = time.monotonic() + wait_minutes * 60
         while not stop.wait(poll_seconds):
             result = check_google(step["ticket"])
             if isinstance(result, dict):
-                return done(result)
+                return done_after_close(result)
             if isinstance(result, str) or time.monotonic() > deadline:
                 stop.set()
                 waiting.value = ""
