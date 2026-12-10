@@ -95,14 +95,14 @@ def test_back_closes_an_open_dialog_before_leaving_the_screen(monkeypatch):
     assert page.route == "/app/analytics"
 
 
-def test_a_reload_reopens_the_screen_in_the_address(monkeypatch):
+def test_a_typed_screen_address_opens_the_first_screen_instead(monkeypatch):
     reset_db([])
     monkeypatch.setattr(admin_app.requests, "Session", BackendSession)
     page = AppPage()
     page.route = "/app/analytics"
     admin_app.main(page, session=login(TestClient(main.app), "admin"))
-    assert page.route == "/app/analytics"
-    assert "Document Status" in shown(page) and "Total Documents" not in shown(page)
+    assert page.route == "/app/dashboard"
+    assert "Total Documents" in shown(page) and "Document Status" not in shown(page)
 
 
 class Scroll:
