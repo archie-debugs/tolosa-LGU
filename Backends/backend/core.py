@@ -44,6 +44,28 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
 
+def bulk_registration_audit(submitted: int, created: int, failures: list) -> tuple[str, str]:
+    """(action, details) for a bulk registration: a sentence a person can read, and a _FAILED action
+    when nothing was registered, so the audit log shows it as Failed."""
+    action = "BULK_DOCUMENT_REGISTRATION_FAILED" if failures and not created else "BULK_DOCUMENT_REGISTRATION"
+    text = f"Registered {created} of {submitted} document(s)."
+    if failures:
+        reasons = "; ".join(f"{(f or {}).get('filename') or 'a file'}: {(f or {}).get('reason') or 'unknown reason'}" for f in failures)
+        text += f" Not registered: {reasons}"
+    return action, text
+
+
+def describe_audit_details(action: str | None, details: str | None) -> tuple[str | None, str | None]:
+    """Older bulk-registration entries stored their details as JSON; show them as the same sentence."""
+    if (action or "") != "BULK_DOCUMENT_REGISTRATION" or not (details or "").startswith("{"):
+        return action, details
+    try:
+        data = json.loads(details)
+        return bulk_registration_audit(int(data["submitted"]), int(data["created"]), list(data.get("failures") or []))
+    except (ValueError, KeyError, TypeError):
+        return action, details
+
+
 def record_audit_log(
     db: Session,
     *,

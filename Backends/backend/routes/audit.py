@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from .. import models
 from ..authentication import get_current_user
-from ..core import LGU_TIMEZONE, require_permission
+from ..core import LGU_TIMEZONE, describe_audit_details, require_permission
 
 def _entered_datetime(value: str) -> datetime:
     """A date or time typed into a filter, read as LGU local time unless it carries a zone."""
@@ -164,9 +164,10 @@ def list_audit_logs(
             ),
             "target_type": audit_log.target_type,
             "target_id": audit_log.target_id,
-            "details": audit_log.details,
+            "details": describe_audit_details(audit_log.action, audit_log.details)[1],
             "module": audit_log.target_type,
-            "status": _derive_status_value(audit_log.action),
+            # An older bulk registration that registered nothing counts as Failed, like new ones.
+            "status": _derive_status_value(describe_audit_details(audit_log.action, audit_log.details)[0]),
             "role": None,
             "ip_address": None,
             "metadata": {},
@@ -236,6 +237,7 @@ def export_audit_logs(
     writer = csv.writer(output)
     writer.writerow(["id", "created_at", "actor", "action", "target_type", "target_id", "status", "details"])
     for item in query.order_by(models.AuditLog.created_at.desc()).all():
+        shown_action, shown_details = describe_audit_details(item.action, item.details)
         writer.writerow([
             item.id,
             item.created_at.isoformat() if item.created_at else "",
@@ -243,8 +245,8 @@ def export_audit_logs(
             item.action,
             item.target_type or "",
             item.target_id or "",
-            _derive_status_value(item.action),
-            item.details or "",
+            _derive_status_value(shown_action),
+            shown_details or "",
         ])
     return StreamingResponse(
         iter([output.getvalue()]),
