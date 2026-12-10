@@ -12,7 +12,7 @@ from sqlalchemy import Integer, String, cast, exc, exists, func, or_, select, te
 from sqlalchemy.orm import Session
 from .. import models, schemas, stages
 from ..database import get_db
-from ..core import LGU_TIMEZONE, UPLOAD_DIR, lgu_today, TEMP_UPLOAD_DIR, normalize_user_role, record_audit_log, require_permission, user_has_permission
+from ..core import LGU_TIMEZONE, UPLOAD_DIR, lgu_today, TEMP_UPLOAD_DIR, bulk_registration_audit, normalize_user_role, record_audit_log, require_permission, user_has_permission
 from ..auth_jwt import create_download_token, create_preview_token, decode_download_token, decode_preview_token
 from ..authentication import authenticate_access_token, bearer_token, ensure_active_user, get_current_user, reject_sb_members
 from .measure_stages import add_stage_change, registration_stage, stage_summary
@@ -564,14 +564,15 @@ def confirm_bulk_register_tmp(payload: dict = Body(...), db: Session = Depends(g
             failed.append({"index": idx, "tmp_name": safe_name, "filename": original_filename or f"file_{idx}", "reason": str(exc)})
 
     # audit
+    bulk_action, bulk_details = bulk_registration_audit(len(tmp_names), len(created), failed)
     try:
         record_audit_log(
             db,
             actor=getattr(current_user, "username", None),
-            action="BULK_DOCUMENT_REGISTRATION",
+            action=bulk_action,
             target_type="Document",
             target_id=None,
-            details=json.dumps({"submitted": len(tmp_names), "created": len(created), "failed": len(failed), "failures": failed}),
+            details=bulk_details,
         )
     except Exception:
         pass
@@ -740,14 +741,15 @@ def confirm_bulk_register(files: list[UploadFile] = File(...),
                 pass
 
     # record audit log for the bulk operation
+    bulk_action, bulk_details = bulk_registration_audit(len(files), len(created), failed)
     try:
         record_audit_log(
             db,
             actor=getattr(current_user, "username", None),
-            action="BULK_DOCUMENT_REGISTRATION",
+            action=bulk_action,
             target_type="Document",
             target_id=None,
-            details=json.dumps({"submitted": len(files), "created": len(created), "failed": len(failed), "failures": failed}),
+            details=bulk_details,
         )
     except Exception:
         pass
