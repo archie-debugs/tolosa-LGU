@@ -85,7 +85,7 @@ def open_turn_on_dialog(page, dialog, api, *, on_done):
         _open(page, dialog, "Turn on two-step login", [problem.box], [cancel])
         return
 
-    code = ft.TextField(hint_text="123456", autofocus=True, max_length=6, input_filter=ft.NumbersOnlyInputFilter(), keyboard_type=ft.KeyboardType.NUMBER, **_field_style(ui))
+    code = ft.TextField(hint_text="123456", autofocus=True, input_filter=ft.InputFilter(r"[0-9 ]"), keyboard_type=ft.KeyboardType.NUMBER, **_field_style(ui))
     message = _Notice()
 
     def turn_on():
@@ -155,7 +155,7 @@ def open_required_setup_dialog(page, dialog, setup, *, send_code, on_done):
     once the recovery codes are saved.
     """
     ui = TrackingWidgets(page)
-    code = ft.TextField(hint_text="123456", autofocus=True, max_length=6, input_filter=ft.NumbersOnlyInputFilter(), keyboard_type=ft.KeyboardType.NUMBER, **_field_style(ui))
+    code = ft.TextField(hint_text="123456", autofocus=True, input_filter=ft.InputFilter(r"[0-9 ]"), keyboard_type=ft.KeyboardType.NUMBER, **_field_style(ui))
     message = _Notice()
 
     def confirm():
