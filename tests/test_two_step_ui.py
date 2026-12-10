@@ -166,18 +166,23 @@ def test_continue_with_google_opens_google_and_logs_in_once_it_confirms():
 
     from frontend.admin.two_step import open_second_step_dialog
 
-    page, dialog, opened, done = DummyPage(), ft.AlertDialog(), [], threading.Event()
+    page, dialog, opened = DummyPage(), ft.AlertDialog(), []
     page.launch_url = opened.append
     answers = [None, None, {"access_token": "t"}]
     payloads = []
     open_second_step_dialog(page, dialog, GOOGLE_STEP, code_first=False, send_code=None,
-                            check_google=lambda ticket: answers.pop(0), poll_seconds=0.01,
-                            on_done=lambda payload: payloads.append(payload) or done.set())
+                            check_google=lambda ticket: answers.pop(0), poll_seconds=0.01, on_done=payloads.append)
 
     assert not find(dialog.content, ft.TextField)  # no code box without the authenticator
     press(dialog, "Continue with Google")
-    assert done.wait(2)
-    assert opened == [GOOGLE_STEP["google_url"]] and payloads == [{"access_token": "t"}] and dialog.open is False
+    for _ in range(200):
+        if dialog.open is False:
+            break
+        threading.Event().wait(0.01)
+    assert dialog.open is False and payloads == []  # the workspace waits until the browser has closed the dialog
+    dialog.on_dismiss(None)
+    dialog.on_dismiss(None)
+    assert opened == [GOOGLE_STEP["google_url"]] and payloads == [{"access_token": "t"}]
 
 
 def test_with_the_authenticator_the_code_comes_first():
