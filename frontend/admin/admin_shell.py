@@ -104,10 +104,8 @@ def render_shell(
     """
     account = account or {}
     shell_nav_items = list(nav_items)
-    # A reload of /app/<screen> opens that screen, unless the caller asked for a particular one.
-    wanted = navigation.route_screen(getattr(page, "route", None))
-    if initial_selected_index == 0 and wanted:
-        initial_selected_index = next((i for i, item in enumerate(shell_nav_items) if navigation.slug(item[1]) == wanted), 0)
+    # A typed or reloaded /app/<screen> address does not open that screen: the workspace always starts
+    # on its first screen, and screens are reached only through the menu (or Back within the session).
     selected_index = initial_selected_index
     # Phones and upright tablets get the sidebar as a drawer opened from the profile bar;
     # a phone's profile button shows only the initials.
