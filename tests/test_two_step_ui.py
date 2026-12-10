@@ -38,6 +38,8 @@ def test_turning_on_shows_the_qr_then_the_recovery_codes():
     assert find(dialog.content, ft.Image)
     assert "ABCDEFGHIJKLMNOP" in " ".join(texts(dialog))
     code = find(dialog.content, ft.TextField)[0]
+    # max_length counts every character, so spaces must be filtered out as they're typed
+    assert isinstance(code.input_filter, ft.NumbersOnlyInputFilter)
     code.value = " 123 456 "
     press(dialog, "Turn on")
 
@@ -121,6 +123,7 @@ def test_a_super_admin_without_two_step_sets_it_up_at_login():
     open_required_setup_dialog(page, dialog, setup, send_code=lambda code: sent.append(code) or answers.pop(0), on_done=done.append)
 
     assert "ABCDEFGHIJKLMNOP" in " ".join(texts(dialog)) and find(dialog.content, ft.Image)
+    assert isinstance(find(dialog.content, ft.TextField)[0].input_filter, ft.NumbersOnlyInputFilter)
     find(dialog.content, ft.TextField)[0].value = "111111"
     press(dialog, "Turn on and log in")
     assert "That code is not right." in texts(dialog) and done == []
