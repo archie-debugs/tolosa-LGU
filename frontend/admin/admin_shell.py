@@ -20,6 +20,8 @@ SIDEBAR_IMAGE = "sb_tolosa_homepage.jpg"
 SEAL_IMAGE = "sb_tolosa_seal.png"
 # How often the bell checks for new notifications while a screen stays open.
 NOTIFICATION_POLL_SECONDS = 30
+# How long the notification card takes to drop open or fold away.
+PANEL_ANIMATION_MS = 220
 
 # One background poll per browser page: {id(page): the latest shell's check}.
 _notification_polls = {}
@@ -241,7 +243,7 @@ def render_shell(
         refresh_notifications()
         build_profile_bar()
         set_drawer(False)
-        notifications_panel.visible = False
+        close_notifications_now()
 
         try:
             next_view = shell_nav_items[index][2]()
@@ -516,7 +518,35 @@ def render_shell(
     # =========================================================
 
     notification_state = {"unread": 0, "items": [], "error": None}
-    notifications_panel = ft.Container(data="notifications-panel", visible=False, padding=ft.Padding(left=12, top=8, right=12, bottom=8), border_radius=10)
+    # The panel floats over the screen as a card dropping from the bell, instead of pushing the screen down.
+    notifications_panel = ft.Container(
+        data="notifications-panel", visible=False, padding=ft.Padding(left=12, top=6, right=8, bottom=10), border_radius=14,
+        clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+        animate_opacity=ft.Animation(200, ft.AnimationCurve.EASE_OUT),
+        animate_offset=ft.Animation(PANEL_ANIMATION_MS, ft.AnimationCurve.EASE_OUT_CUBIC),
+        animate_scale=ft.Animation(PANEL_ANIMATION_MS, ft.AnimationCurve.EASE_OUT_CUBIC),
+    )
+    # A click anywhere outside the card closes it; the card's holder lets clicks through to the screen.
+    notifications_scrim = ft.Container(left=0, top=0, right=0, bottom=0, bgcolor=ft.Colors.TRANSPARENT,
+                                       on_click=lambda e: hide_notifications())
+    notifications_layer = ft.Stack(
+        [notifications_scrim,
+         ft.TransparentPointer(ft.Container(notifications_panel, alignment=ft.alignment.top_right, padding=ft.Padding(0, 50, 0, 0)),
+                               left=0, top=0, right=0, bottom=0)],
+        left=0, top=0, right=0, bottom=0, visible=False,
+    )
+    panel_moves = {"token": 0}
+
+    def place_panel(opened):
+        """The open or closed end of the card's animation: it fades, slides and grows out of the bell's corner."""
+        notifications_panel.opacity = 1 if opened else 0
+        notifications_panel.offset = ft.Offset(0, 0 if opened else -0.04)
+        notifications_panel.scale = ft.Scale(1 if opened else 0.94, alignment=ft.alignment.top_right)
+
+    def close_notifications_now():
+        """No animation: a screen change or Back just takes the card away."""
+        panel_moves["token"] += 1
+        notifications_layer.visible = notifications_panel.visible = False
     NOTIFICATION_STYLES = {
         "incoming": (ft.Icons.MOVE_TO_INBOX_OUTLINED, ft.Colors.BLUE_700),
         "incoming_overdue": (ft.Icons.WARNING_AMBER_ROUNDED, ft.Colors.RED_700),
@@ -544,11 +574,21 @@ def render_shell(
             notification_state.update(unread=0, error=str(exc) or "Something went wrong.")
 
     def hide_notifications():
-        notifications_panel.visible = False
+        panel_moves["token"] += 1
+        token = panel_moves["token"]
+        place_panel(opened=False)
         page.update()
 
+        def gone():
+            if panel_moves["token"] == token:  # not reopened meanwhile
+                notifications_layer.visible = notifications_panel.visible = False
+                page.update()
+
+        threading.Timer(PANEL_ANIMATION_MS / 1000 + 0.05, gone).start()
+
     def open_notification(item):
-        hide_notifications()
+        close_notifications_now()
+        page.update()
         notifications["open"](item)
 
     def notification_row(item):
@@ -605,18 +645,31 @@ def render_shell(
             [
                 ft.Row(
                     [
-                        ft.Text("Notifications", size=12, weight=ft.FontWeight.W_600, color=muted, expand=True),
+                        ft.Text("Notifications", size=13, weight=ft.FontWeight.BOLD, color=heading_color, expand=True),
                         ft.IconButton(ft.Icons.CLOSE, icon_size=18, tooltip="Close", on_click=lambda e: hide_notifications()),
                     ],
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
-                *rows,
+                ft.Column(rows, spacing=2, scroll=ft.ScrollMode.AUTO, expand=True),
             ],
             spacing=2,
-            tight=True,
+            expand=True,
         )
-        notifications_panel.bgcolor = ft.Colors.BLUE_GREY_900 if is_dark else ft.Colors.BLUE_GREY_50
-        notifications_panel.visible = True
+        # A phone's card spans the screen; elsewhere it is a 400 px card under the bell. Long lists scroll inside it.
+        notifications_panel.width = None if size == PHONE else 400
+        notifications_panel.height = min(460, 70 + 74 * max(1, len(rows)), max(260, (page.height or 800) - 100))
+        notifications_panel.bgcolor = ft.Colors.BLUE_GREY_900 if is_dark else ft.Colors.WHITE
+        notifications_panel.border = ft.Border(*(ft.BorderSide(1, ft.Colors.with_opacity(0.08, ft.Colors.BLACK)),) * 4)
+        notifications_panel.shadow = ft.BoxShadow(blur_radius=28, spread_radius=1, offset=ft.Offset(0, 8),
+                                                  color=ft.Colors.with_opacity(0.45 if is_dark else 0.18, ft.Colors.BLACK))
+        panel_moves["token"] += 1  # also stops a closing animation from hiding the card after a quick reopen
+        if not notifications_layer.visible:
+            # Drawn at the closed end first, then moved to the open end: the second update plays the animation.
+            place_panel(opened=False)
+            notifications_layer.visible = notifications_panel.visible = True
+            page.update()
+            time.sleep(0.04)
+        place_panel(opened=True)
         if notification_state["unread"] and not notification_state["error"]:
             try:
                 notifications["seen"]()
@@ -758,11 +811,15 @@ def render_shell(
         bgcolor=colors["canvas"],
         border=None,
         border_radius=0,
-        content=ft.Column([pull.wrap(profile_bar), notifications_panel,
-                           # Phones and tablets: pulling a screen too short to scroll refreshes it too.
-                           pull.wrap(ft.Stack([ft.Container(content_holder, left=0, top=0, right=0, bottom=0), pull.indicator],
-                                              expand=True), when=lambda: compact)],
-                          expand=True, spacing=4),
+        content=ft.Stack([
+            ft.Container(ft.Column([pull.wrap(profile_bar),
+                                    # Phones and tablets: pulling a screen too short to scroll refreshes it too.
+                                    pull.wrap(ft.Stack([ft.Container(content_holder, left=0, top=0, right=0, bottom=0), pull.indicator],
+                                                       expand=True), when=lambda: compact)],
+                                   expand=True, spacing=4),
+                         left=0, top=0, right=0, bottom=0),
+            notifications_layer,
+        ], expand=True),
     )
     scrim = ft.Container(
         left=0, top=0, right=0, bottom=0,
@@ -832,7 +889,7 @@ def render_shell(
         target = next((i for i, item in enumerate(shell_nav_items) if navigation.slug(item[1]) == navigation.route_screen(route)), None)
         if navigation.close_open_dialog(page) or drawer_open or notifications_panel.visible:
             set_drawer(False)
-            notifications_panel.visible = False
+            close_notifications_now()
             show_address(selected_index)
             page.update()
         elif target is not None:
