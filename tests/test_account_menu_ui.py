@@ -464,6 +464,23 @@ def test_opening_the_bell_lists_items_marks_them_read_and_opens_a_document():
     assert notification_panel(shell).visible is False
 
 
+def test_the_panel_floats_over_the_screen_and_folds_away_when_closed():
+    import time
+
+    shell = Shell(notifications=Notifications().config())
+    bell(shell).on_click(None)
+    panel = notification_panel(shell)
+    # Not laid out in a column with the screen, so opening it pushes nothing down.
+    assert not any(isinstance(c, ft.Column) and panel in c.controls for c in walk(shell.root))
+    assert panel.opacity == 1
+
+    close = next(c for c in walk(panel) if isinstance(c, ft.IconButton) and c.tooltip == "Close")
+    click(close)
+    assert panel.opacity == 0 and panel.visible is True  # still folding away
+    time.sleep(0.4)
+    assert panel.visible is False
+
+
 def test_nothing_to_show_and_load_errors_are_explained():
     feed = Notifications(unread=0)
     feed.items = []
