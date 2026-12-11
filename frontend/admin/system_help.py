@@ -15,11 +15,14 @@ import json
 import os
 import platform
 import subprocess
+import threading
+import time
 from datetime import datetime
 
 import flet as ft
 import requests
 
+from frontend.admin.admin_shell import PANEL_ANIMATION_MS
 from frontend.help_feedback import HELP, feedback_form
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8001").rstrip("/")
@@ -123,9 +126,16 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
     new_dot = ft.Container(width=9, height=9, border_radius=5, bgcolor=ft.Colors.RED_500, right=8, top=8,
                            visible=not getattr(page, "help_seen_new", False))
     button = ft.Stack([ft.IconButton(ft.Icons.HELP_OUTLINE, tooltip="Help (F1)", icon_color=accent, on_click=lambda _: toggle()), new_dot])
+    # It opens and closes like the notification card: it fades, slides and grows out of the top-right corner.
     drawer = ft.Container(width=420, bgcolor=surface, border=ft.Border(left=ft.BorderSide(1, line)), padding=16,
                           shadow=ft.BoxShadow(blur_radius=24, color=ft.Colors.with_opacity(0.2, ft.Colors.BLACK)),
-                          offset=ft.Offset(1.05, 0), animate_offset=ft.Animation(260, ft.AnimationCurve.EASE_OUT_CUBIC))
+                          visible=False, opacity=0, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+                          animate_opacity=ft.Animation(200, ft.AnimationCurve.EASE_OUT),
+                          animate_offset=ft.Animation(PANEL_ANIMATION_MS, ft.AnimationCurve.EASE_OUT_CUBIC),
+                          animate_scale=ft.Animation(PANEL_ANIMATION_MS, ft.AnimationCurve.EASE_OUT_CUBIC))
+    # No scrim: the screen beside the drawer stays usable. Built once, so the drawer's animation plays.
+    layer.controls = [ft.TransparentPointer(ft.Container(drawer, alignment=ft.alignment.top_right), left=0, top=0, right=0, bottom=0)]
+    moves = {"token": 0}
     # The search box lives across redraws, so typing never loses focus; only its results are rebuilt.
     search_box = ft.TextField(hint_text="Search help", prefix_icon=ft.Icons.SEARCH, dense=True)
     search_results = ft.Column(spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)
@@ -260,12 +270,39 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
         return [ft.Container(bgcolor=ft.Colors.with_opacity(0.45, ft.Colors.BLACK), left=0, top=0, right=0, bottom=0),
                 ft.Container(card, alignment=where, padding=60, left=0, top=0, right=0, bottom=0)]
 
+    def place(opened):
+        """The open or closed end of the drawer's animation."""
+        drawer.opacity = 1 if opened else 0
+        drawer.offset = ft.Offset(0 if opened else 0.04, 0)
+        drawer.scale = ft.Scale(1 if opened else 0.96, alignment=ft.alignment.top_right)
+
+    def show():
+        moves["token"] += 1  # also stops a closing animation from hiding it after a quick reopen
+        if not drawer.visible:
+            # Drawn at the closed end first, then moved to the open end: the second update plays the animation.
+            place(False)
+            drawer.visible = True
+            page.update()
+            time.sleep(0.04)
+        place(True)
+        page.update()
+
+    def hide():
+        moves["token"] += 1
+        token = moves["token"]
+        place(False)
+        page.update()
+
+        def gone():
+            if moves["token"] == token:  # not reopened meanwhile
+                drawer.visible = False
+                page.update()
+
+        threading.Timer(PANEL_ANIMATION_MS / 1000 + 0.05, gone).start()
+
     def draw():
         if state["open"]:
             fill_drawer()
-        drawer.offset = ft.Offset(0 if state["open"] else 1.05, 0)
-        # No scrim: the screen beside the drawer stays usable.
-        layer.controls = [ft.TransparentPointer(ft.Container(drawer, alignment=ft.alignment.top_right), left=0, top=0, right=0, bottom=0)]
         page.overlay[:] = [item for item in page.overlay if getattr(item, "data", None) != "help-tour"]
         if state["tour"] is not None:
             tour_box.controls = tour_controls()
@@ -277,7 +314,8 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
 
     def toggle():
         state["open"], state["article"] = not state["open"], None
-        redraw()
+        draw()
+        show() if state["open"] else hide()
 
     def close():
         if state["tour"] is not None:
@@ -295,7 +333,8 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
 
     def start_tour():
         state["open"], state["tour"] = False, 0
-        redraw()
+        draw()
+        hide()
 
     def move_tour(step):
         state["tour"] += step

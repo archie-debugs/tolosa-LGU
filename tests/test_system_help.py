@@ -33,18 +33,18 @@ def mount(screen="Documents", sent=None):
 def test_f1_opens_help_for_the_open_screen_and_esc_closes_it():
     page, help_layer = mount("Quasi-Judicial Documents")
     drawer = help_layer["layer"].controls[0].content.content
-    assert drawer.offset.x > 1  # off screen
+    assert not drawer.visible
 
     help_layer["keys"](Key("F1"))
-    assert drawer.offset.x == 0
+    assert drawer.visible and drawer.opacity == 1 and drawer.scale.scale == 1  # at the open end of its animation
     shown = texts(help_layer["layer"])
     assert "Help for Quasi-Judicial Documents" in shown and "Quasi-Judicial Documents" in shown
     assert "Show me how this screen works" in shown
 
     help_layer["keys"](Key("Escape"))
-    assert drawer.offset.x > 1
+    assert drawer.opacity == 0 and drawer.scale.scale < 1  # fading out; hidden once the animation ends
     help_layer["keys"](Key("/", ctrl=True))
-    assert drawer.offset.x == 0
+    assert drawer.visible and drawer.opacity == 1
 
 
 def test_show_me_how_walks_the_screen_one_step_at_a_time():
