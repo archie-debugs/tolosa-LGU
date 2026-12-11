@@ -1,6 +1,7 @@
 import flet as ft
 
 import frontend.admin.app  # noqa: F401  (applies the flet compatibility shims)
+from frontend.admin.documents import DROPDOWN_EVENT
 from frontend.admin.public_submissions import build_public_submissions_view
 from frontend.frontend_public import submissions
 from frontend.frontend_public.public_portal import build_public_portal
@@ -63,6 +64,38 @@ def test_staff_see_new_submissions_and_opening_one_marks_it_viewed():
     click(row)
 
     assert ("POST", "/public-submissions/3/view") in calls
+
+
+def test_staff_filter_submissions_by_type_status_year_and_search():
+    items = [
+        {**ITEM, "id": 1, "name": "Juan", "contact": "0917", "has_file": False},
+        {**ITEM, "id": 2, "reference": "DOC-000002", "kind": "Document", "subject": "Barangay letter", "name": "Ana",
+         "contact": "0918", "submitted_at": "2025-03-01T00:00:00+00:00", "viewed_at": None, "has_file": True},
+    ]
+    view = build_public_submissions_view(DummyPage(), lambda method, path, **_: {"items": items}, lambda content, **_: ft.Container(content))
+    dropdowns = {c.data: c for c in walk(view) if isinstance(c, ft.Dropdown)}
+    search = next(c for c in walk(view) if isinstance(c, ft.TextField))
+
+    def pick(name, value):
+        dropdowns[name].value = value
+        getattr(dropdowns[name], DROPDOWN_EVENT)(None)
+
+    def shown():
+        return [t for t in texts(view) if t in ("Streetlight", "Barangay letter")]
+
+    assert shown() == ["Streetlight", "Barangay letter"]  # newest first
+    pick("Type", "Document")
+    assert shown() == ["Barangay letter"]
+    pick("Type", "All")
+    pick("Status", "Viewed")
+    assert shown() == ["Streetlight"]
+    pick("Status", "All")
+    pick("From year", "2026")
+    assert shown() == ["Streetlight"]
+    pick("From year", "All")
+    search.value = "ana"
+    search.on_change(None)
+    assert shown() == ["Barangay letter"]
 
 
 def test_tracking_is_reached_from_the_complaint_page_not_the_top_bar():

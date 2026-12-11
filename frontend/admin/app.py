@@ -4340,6 +4340,11 @@ def main(page: ft.Page, session=None):
         if has_permission("view_documents"):
             items.append((ft.Icons.DESCRIPTION_OUTLINED, "Documents", lambda: documents_view(), "Documents"))
             items.extend(document_type_items("", documents_view, "Documents"))
+        if has_permission("handle_public_submissions"):
+            # Under the Documents dropdown when there is one, else its own item in the Documents section.
+            items.append((ft.Icons.INBOX_OUTLINED, "Quasi-Judicial Documents",
+                          lambda: build_public_submissions_view(page, backend_api, surface_card), "Documents",
+                          "Documents" if has_permission("view_documents") else None))
         if has_permission("set_documents_for_sb_members"):
             items.append((ft.Icons.EVENT_NOTE_OUTLINED, "Documents for SB Members", todays_documents_page, "Documents"))
         if has_permission("view_qr_tracking"):
@@ -4362,9 +4367,6 @@ def main(page: ft.Page, session=None):
             items.append((ft.Icons.PEOPLE_ALT_OUTLINED, "Users & Roles", lambda: users_page_view(), "Administration"))
             items.append((ft.Icons.SECURITY_OUTLINED, "Active Sessions", sessions_view, "Administration"))
             items.append((ft.Icons.CAMPAIGN_OUTLINED, "Announcements", announcements_view, "Administration"))
-        if has_permission("handle_public_submissions"):
-            items.append((ft.Icons.INBOX_OUTLINED, "Public Submissions",
-                          lambda: build_public_submissions_view(page, backend_api, surface_card), "Administration"))
         if is_super_admin or has_permission("view_audit_logs"):
             items.append((ft.Icons.HISTORY_OUTLINED, "Audit Logs", lambda: audit_logs_view(), "Administration"))
 
