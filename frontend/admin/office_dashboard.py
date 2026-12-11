@@ -6,6 +6,9 @@ import flet as ft
 
 from frontend.admin.tracking_ui import TrackingWidgets, document_reference, format_elapsed, format_time
 
+# The five KPI cards share a 10-column row: all five across from tablet width, two per line on a phone.
+KPI_COL = {"xs": 5, "md": 2}
+
 
 def build_office_queue_view(
     page,
@@ -40,8 +43,8 @@ def build_office_queue_view(
     header_holder = ft.Container()
     updated_text = widgets.hint("")
     notice_text = ft.Text("", size=12, visible=False)
-    kpi_row = ft.ResponsiveRow(spacing=12, run_spacing=12)
-    incoming_title, holding_title, outgoing_title = widgets.title("To receive"), widgets.title("Holding"), widgets.title("Sent, awaiting receipt")
+    kpi_row = ft.ResponsiveRow(columns=10, spacing=12, run_spacing=12)
+    incoming_title, holding_title, outgoing_title = widgets.title("To receive"), widgets.title("Hold"), widgets.title("Pending")
     passed_title = widgets.title("Passed on")
     incoming_list, holding_list, outgoing_list, passed_list, activity_list = (ft.Column(spacing=0) for _ in range(5))
     page_label = widgets.hint("")
@@ -184,7 +187,7 @@ def build_office_queue_view(
         items = holding.get("items") or []
         total = holding.get("total", len(items))
         total_pages = holding.get("total_pages") or 0
-        holding_title.value = f"Holding ({total})"
+        holding_title.value = f"Hold ({total})"
         rows = []
         for item in items:
             reference = document_reference(item)
@@ -214,7 +217,7 @@ def build_office_queue_view(
         next_button.disabled = state["page"] >= total_pages
 
     def render_outgoing(items):
-        outgoing_title.value = f"Sent, awaiting receipt ({len(items)})"
+        outgoing_title.value = f"Pending ({len(items)})"
         rows = []
         for item in items:
             controls = [
@@ -271,11 +274,11 @@ def build_office_queue_view(
         summary = payload.get("summary") or {}
         overdue_hours = payload.get("overdue_hours") or 24
         kpi_row.controls = [
-            widgets.kpi("To receive", summary.get("incoming", 0), f"{summary.get('incoming_overdue', 0)} waiting {overdue_hours}h+", ft.Icons.MOVE_TO_INBOX_OUTLINED, ft.Colors.AMBER_800),
-            widgets.kpi("Holding", summary.get("holding", 0), "In this office's custody", ft.Icons.INVENTORY_2_OUTLINED, ft.Colors.GREEN_700),
-            widgets.kpi("Sent, not received", summary.get("outgoing", 0), f"{summary.get('outgoing_overdue', 0)} waiting {overdue_hours}h+", ft.Icons.LOCAL_SHIPPING_OUTLINED, ft.Colors.BLUE_700),
-            widgets.kpi("Received today", summary.get("received_today", 0), "Receipts confirmed", ft.Icons.TASK_ALT, ft.Colors.TEAL_700),
-            widgets.kpi("Sent today", summary.get("sent_today", 0), "Handoffs started", ft.Icons.SEND_OUTLINED, ft.Colors.INDIGO_600),
+            widgets.kpi("To receive", summary.get("incoming", 0), f"{summary.get('incoming_overdue', 0)} waiting {overdue_hours}h+", ft.Icons.MOVE_TO_INBOX_OUTLINED, ft.Colors.AMBER_800, col=KPI_COL),
+            widgets.kpi("Hold", summary.get("holding", 0), "In this office's custody", ft.Icons.INVENTORY_2_OUTLINED, ft.Colors.GREEN_700, col=KPI_COL),
+            widgets.kpi("Pending", summary.get("outgoing", 0), f"Sent, not received · {summary.get('outgoing_overdue', 0)} waiting {overdue_hours}h+", ft.Icons.LOCAL_SHIPPING_OUTLINED, ft.Colors.BLUE_700, col=KPI_COL),
+            widgets.kpi("Received today", summary.get("received_today", 0), "Receipts confirmed", ft.Icons.TASK_ALT, ft.Colors.TEAL_700, col=KPI_COL),
+            widgets.kpi("Sent today", summary.get("sent_today", 0), "Handoffs started", ft.Icons.SEND_OUTLINED, ft.Colors.INDIGO_600, col=KPI_COL),
         ]
         state["incoming"] = payload.get("incoming") or []
         render_incoming(state["incoming"])
@@ -321,7 +324,11 @@ def build_office_queue_view(
 
     def explain(text):
         """A card's explanation; a phone leaves it out."""
-        return [] if widgets.phone else [widgets.hint(text)]
+        return [] if (widgets.phone or not text) else [widgets.hint(text)]
+
+    def half_card(title, text, body):
+        """A card that shares its row with another on a wide screen."""
+        return surface_card(ft.Column([title, *explain(text), body], spacing=6), padding=18)
 
     view = ft.Column(
         [
@@ -329,7 +336,16 @@ def build_office_queue_view(
             ft.Row(header_controls, spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             notice_text,
             kpi_row,
-            surface_card(ft.Column([incoming_title, *explain("Oldest first. Scan a document's QR code once it is physically in your office to receive it, or return it if it was not meant for you."), incoming_list], spacing=6), padding=18),
+            # The two short queues sit side by side so neither leaves half the width empty.
+            ft.ResponsiveRow(
+                [
+                    ft.Container(half_card(incoming_title, "Oldest first. Scan a document's QR code once it is physically in your office to receive it, or return it if it was not meant for you.", incoming_list), col={"xs": 12, "lg": 6}),
+                    ft.Container(half_card(outgoing_title, "Sent by this office, not yet received. Oldest first; cancel a handoff that went to the wrong office.", outgoing_list), col={"xs": 12, "lg": 6}),
+                ],
+                spacing=16,
+                run_spacing=16,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+            ),
             surface_card(
                 ft.Column(
                     [
@@ -345,9 +361,8 @@ def build_office_queue_view(
             ),
             ft.ResponsiveRow(
                 [
-                    ft.Container(surface_card(ft.Column([outgoing_title, *explain("Oldest first, so the longest waits are on top. Cancel a handoff that went to the wrong office."), outgoing_list], spacing=6), padding=18), col={"xs": 12, "lg": 6}),
-                    ft.Container(surface_card(ft.Column([passed_title, *explain("Received by another office. Track where each one goes next."), passed_list], spacing=6), padding=18), col={"xs": 12, "lg": 6}),
-                    ft.Container(surface_card(ft.Column([widgets.title("Recent activity"), activity_list], spacing=6), padding=18), col={"xs": 12, "lg": 6}),
+                    ft.Container(half_card(passed_title, "Received by another office. Track where each one goes next.", passed_list), col={"xs": 12, "lg": 6}),
+                    ft.Container(half_card(widgets.title("Recent activity"), None, activity_list), col={"xs": 12, "lg": 6}),
                 ],
                 spacing=16,
                 run_spacing=16,
@@ -391,9 +406,9 @@ def build_office_overview_view(page, api, surface_card, open_office):
                 [
                     count_cell(office.get("incoming", 0), "To receive", ft.Colors.AMBER_800),
                     count_divider(),
-                    count_cell(office.get("holding", 0), "Holding", ft.Colors.GREEN_700),
+                    count_cell(office.get("holding", 0), "Hold", ft.Colors.GREEN_700),
                     count_divider(),
-                    count_cell(office.get("outgoing", 0), "Sent, not received", ft.Colors.BLUE_700),
+                    count_cell(office.get("outgoing", 0), "Pending", ft.Colors.BLUE_700),
                 ],
                 spacing=0,
                 tight=True,
