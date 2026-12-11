@@ -53,6 +53,7 @@ class DocumentUpdate(BaseModel):
     status: Optional[str] = None
     priority: Optional[str] = None
     is_public: Optional[bool] = None
+    public_allowed: Optional[bool] = None
     # Setting `remarks` (or `new_remark`) adds a remark to the document's history; old ones stay.
     remarks: Optional[str] = None
     new_remark: Optional[str] = None
@@ -84,6 +85,7 @@ class DocumentResponse(BaseModel):
     status: Optional[str] = None
     priority: Optional[str] = None
     is_public: bool = False
+    public_allowed: bool = True
     remarks: Optional[str] = None
     action_required: Optional[str] = None
     author: Optional[str] = None

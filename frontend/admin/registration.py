@@ -353,6 +353,14 @@ class _Form:
         self.action_required = ft.Dropdown(data="Action required", options=[ft.dropdown.Option(name) for name in ACTIONS_REQUIRED], value="None", **style)
         self.author = ft.TextField(data="Author", hint_text="Enter author name...", **style)
         self.description = ft.TextField(data="Description", hint_text="What the document is about (optional)", multiline=True, min_lines=2, max_lines=3, **style)
+        # Switched off, the document can never be made public; left on, it is still not published.
+        self.public_allowed = ft.Switch(label="Okay for public", value=True)
+
+    def public_option(self):
+        return ft.Column([
+            self.public_allowed,
+            self.widgets.hint("Turn off to keep it out of Public Documents for good. Leaving it on does not publish it."),
+        ], spacing=2)
 
     def details_problem(self):
         """Everything but the description must be filled in."""
@@ -384,10 +392,11 @@ class _Form:
             "action_required": self.action_required.value or None,
             "author": (self.author.value or "").strip() or None,
             "description": (self.description.value or "").strip() or None,
+            "public_allowed": bool(self.public_allowed.value),
         }
 
     def lock(self, locked):
-        for control in (self.assigned_to, self.action_required, self.author, self.description):
+        for control in (self.assigned_to, self.action_required, self.author, self.description, self.public_allowed):
             control.disabled = locked
         self.document_type.lock(locked)
         self.office.disabled = locked or self.options["office_locked"]
@@ -619,7 +628,7 @@ def open_register_dialog(page, dialog, api, files, *, on_registered=None, open_d
 
     def register_without_file(values):
         set_busy(True, "Registering…")
-        data = {key: str(value) for key, value in values.items() if value is not None}
+        data = {key: (str(value).lower() if isinstance(value, bool) else str(value)) for key, value in values.items() if value is not None}
         if state["allow_duplicate"]:
             data["allow_duplicate_number"] = "true"
         try:
@@ -765,6 +774,7 @@ def open_register_dialog(page, dialog, api, files, *, on_registered=None, open_d
                 _labelled(widgets, form.author, "Author", ft.Icons.PERSON_OUTLINE, required=True, col=third),
             ], spacing=14, run_spacing=12),
             _labelled(widgets, form.description, "Description", ft.Icons.NOTES),
+            form.public_option(),
         ]),
         duplicate_box,
         progress,
@@ -1108,6 +1118,7 @@ def open_multiple_register_dialog(page, dialog, api, files, *, on_registered=Non
                 _labelled(widgets, form.author, "Author", ft.Icons.EDIT_OUTLINED, required=True, col=third),
             ], spacing=14, run_spacing=12),
             widgets.hint("Employees register into their own office." if options["office_locked"] else "The office that holds the documents first."),
+            form.public_option(),
         ]),
         _section(widgets, ft.Icons.ATTACH_FILE, "Files", [
             _upload_box(

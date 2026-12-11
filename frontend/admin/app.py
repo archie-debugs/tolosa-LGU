@@ -1948,6 +1948,8 @@ def main(page: ft.Page, session=None):
             "due_date": doc.get("due_date"),
             "current_office_id": doc.get("current_office_id"),
             "is_public": bool(doc.get("is_public", False)),
+            # Kept only when sent: an office's view lacks it, and Edit must not guess it.
+            **({"public_allowed": doc["public_allowed"] is not False} if "public_allowed" in doc else {}),
             "archived": bool(doc.get("archived", False)),
             "retain_until": doc.get("retain_until"),
         }

@@ -134,7 +134,7 @@ def press(dialog, text):
 
 
 REQUIRED = {"Referred to": "SB Secretary", "Author": "Hon. Cruz"}
-SENT = {"assigned_to": "SB Secretary", "action_required": "None", "author": "Hon. Cruz"}
+SENT = {"assigned_to": "SB Secretary", "action_required": "None", "author": "Hon. Cruz", "public_allowed": "true"}
 
 
 def fill_required(dialog):
@@ -501,3 +501,21 @@ def test_one_photo_is_not_combined_and_several_documents_point_to_register_multi
     press(dialog, "Register")
     files.on_progress("scan.jpg", 1.0, None)
     assert "combine_images" not in api.posted("/documents/bulk-register/confirm_tmp")[0]["json"]
+
+
+def test_okay_for_public_starts_on_and_switching_it_off_is_sent():
+    page, dialog, files, api, _ = open_single()
+    switch = next(c for c in walk(dialog) if isinstance(c, ft.Switch) and c.label == "Okay for public")
+    assert switch.value is True
+    switch.value = False
+    field(dialog, "Title").value = "Market code"
+    press(dialog, "Register")
+    assert api.posted("/documents/register")[0]["data"]["public_allowed"] == "false"
+
+    page, dialog, files, api, _ = open_multiple()
+    next(c for c in walk(dialog) if isinstance(c, ft.Switch) and c.label == "Okay for public").value = False
+    press(dialog, "Choose files")
+    files.on_picked([{"name": "ordinance-1.pdf", "size": 1}])
+    files.on_progress("ordinance-1.pdf", 1.0, None)
+    press(dialog, "Register 1 document")
+    assert api.posted("/documents/bulk-register/confirm_tmp")[0]["json"]["public_allowed"] is False

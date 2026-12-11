@@ -437,6 +437,7 @@ def confirm_bulk_register_tmp(payload: dict = Body(...), db: Session = Depends(g
     action_required = (payload.get("action_required") or "").strip() or None
     author = payload.get("author")
     priority = payload.get("priority") or "Medium"
+    public_allowed = payload.get("public_allowed", True) is not False
     # The single-document form sends the stage it was registered at; bulk import leaves it out.
     requested_stage = (payload.get("stage") or "").strip() or None
     if requested_stage:
@@ -526,7 +527,8 @@ def confirm_bulk_register_tmp(payload: dict = Body(...), db: Session = Depends(g
             doc = _new_registered_document(
                 db, current_user, placement,
                 title=doc_title, document_number=document_number, series_year=series_year, description=description,
-                assigned_to=assigned_to, action_required=action_required, author=author, priority=priority, **stage_fields,
+                assigned_to=assigned_to, action_required=action_required, author=author, priority=priority,
+                public_allowed=public_allowed, **stage_fields,
             )
 
             # move file from tmp to uploads
@@ -983,6 +985,7 @@ def _new_registered_document(db: Session, current_user: models.User, placement: 
         priority=(fields.get("priority") or "Medium"),
         due_date=placement.get("due_date"),
         is_public=False,
+        public_allowed=fields.get("public_allowed", True),
         date_registered=lgu_today().isoformat(),
         qr_code_value=None,
         created_by=getattr(current_user, "username", None),
@@ -1125,6 +1128,7 @@ def _serialize_document(doc: models.Document):
         "status": doc.status,
         "priority": doc.priority,
         "is_public": bool(doc.is_public),
+        "public_allowed": doc.public_allowed is not False,
         "remarks": doc.remarks,
         "remark_history": _remark_history(doc),
         "action_required": doc.action_required,
@@ -1899,6 +1903,7 @@ def list_documents(
     priority: str | None = None,
     location: str | None = Query(default=None, description="in_transit or at_office"),
     visibility: str | None = Query(default=None, description="public or private"),
+    public_allowed: bool | None = Query(default=None),
     has_attachment: bool | None = Query(default=None),
     archived_by: str | None = Query(default=None),
     archived_within_days: int | None = Query(default=None, ge=1, le=3660),
@@ -1994,6 +1999,8 @@ def list_documents(
         query = query.filter(models.Document.is_public.is_(visibility == "public"))
     elif visibility:
         raise HTTPException(status_code=400, detail="Invalid visibility: use public or private.")
+    if public_allowed is not None:
+        query = query.filter(models.Document.public_allowed.is_(public_allowed))
     if has_attachment is not None:
         query = query.filter(with_attachment if has_attachment else ~with_attachment)
     if archived_by:
@@ -2127,8 +2134,17 @@ def update_document(document_id: int, payload: schemas.DocumentUpdate, db: Sessi
         retyped = type_name != doc.document_type
         references["document_type"] = (type_name, None) if retyped else (doc.document_type, doc.document_type_id)
     previous_visibility = bool(doc.is_public)
+    if "public_allowed" in data and data["public_allowed"] is None:
+        raise HTTPException(status_code=400, detail="Okay for public is required.")
+    allowed = data.get("public_allowed", doc.public_allowed is not False)
+    if not allowed:
+        # A document not for public can never be public: switching it off makes a public one private.
+        if data.get("is_public"):
+            raise HTTPException(status_code=400, detail="This document is set as not for public, so it cannot be made public.")
     if "is_public" in data and data["is_public"] != previous_visibility:
         require_permission(current_user, "manage_public_visibility")
+    if not allowed and previous_visibility:
+        data["is_public"] = False  # no visibility permission needed: it is only ever taken off public
     # apply simple fields
     for field, value in data.items():
         if field in ("document_type", "category", "originating_office", "current_office", *SYSTEM_MANAGED_FIELDS):
@@ -2197,6 +2213,7 @@ def register_document(
     allow_duplicate_number: bool = Form(False),
     tracking_number: Optional[str] = Form(None),
     stage: Optional[str] = Form(None),
+    public_allowed: bool = Form(True),
     file: UploadFile | None = File(None),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -2255,6 +2272,7 @@ def register_document(
             db, current_user, placement,
             title=title, document_number=document_number, series_year=series_year, description=description,
             assigned_to=assigned_to, action_required=(action_required or "").strip() or None, author=author, priority=priority, stage=stage,
+            public_allowed=public_allowed,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))

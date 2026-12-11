@@ -275,6 +275,8 @@ class Document(Base):
     status = Column(String, nullable=False, default="Approved", index=True)
     priority = Column(String, nullable=False, default="Medium", index=True)
     is_public = Column(Boolean, nullable=False, default=False, index=True)
+    # Set at registration: False means the document can never be made public. True does not publish it.
+    public_allowed = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     remarks = Column(Text, nullable=True)
     # What the SB has to do with the document (For Agenda, Posting, Approval…); None when not set.
     action_required = Column(String, nullable=True)
