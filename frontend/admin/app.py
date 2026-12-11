@@ -162,7 +162,6 @@ from frontend.admin.retention import RETENTION_KINDS, due_for_deletion, open_ret
 from frontend.admin.document_details import open_document_details
 from frontend.admin.public_submissions import build_public_submissions_view
 from frontend.admin.feedback import build_feedback_view
-from frontend.help_feedback import build_feedback_page, build_help_page
 from frontend.admin.tracking_ui import TrackingWidgets, local_time
 from frontend.admin.screen import DESKTOP, dialog_width, is_phone, screen_size
 from frontend.admin.document_edit import open_edit_document_dialog as open_edit_dialog
@@ -3669,7 +3668,14 @@ def main(page: ft.Page, session=None):
                 "seen": lambda: backend_api("POST", "/notifications/seen"),
                 "open": open_notification,
             },
+            system_help={"send_feedback": send_feedback},
         )
+
+    def send_feedback(payload):
+        try:
+            return True, backend_api("POST", "/feedback", json=payload)
+        except Exception as exc:
+            return False, str(exc)
 
     def open_retention(items, **kwargs):
         open_retention_dialog(page, backend_api, items, on_changed=lambda: archived_refresh(), **kwargs)
@@ -3688,9 +3694,6 @@ def main(page: ft.Page, session=None):
         index = next((i for i, nav in enumerate(nav_items) if nav[1] == label), None)
         if index is not None:
             show_shell(nav_items[index][2](), initial_selected_index=index)
-
-    def open_feedback_screen():
-        open_screen_named("Send Feedback")
 
     def open_notification(item):
         if item.get("kind") == "feedback":
@@ -4390,8 +4393,6 @@ def main(page: ft.Page, session=None):
         items.append((ft.Icons.PERSON_OUTLINE, "My Account", lambda: account_view(), MENU_SECTION))
         if is_super_admin or is_employee():
             items.append((ft.Icons.SETTINGS_OUTLINED, "Settings", lambda: settings_view(), "Account"))
-        items.append((ft.Icons.HELP_OUTLINE, "Help", lambda: build_help_page(page, "staff", surface_card, on_feedback=open_feedback_screen), "Account"))
-        items.append((ft.Icons.RATE_REVIEW_OUTLINED, "Send Feedback", lambda: build_feedback_page(page, backend_api, surface_card, "Staff app"), "Account"))
         return items
 
     nav_items = build_nav_items()

@@ -188,12 +188,24 @@ def _field_style(widgets):
     }
 
 
+# Short answers shown from the ? beside a registration field.
+FIELD_HELP = {
+    "Referred to": "Who the document is for, e.g. SB Secretary, Vice Mayor or a committee. Shown on the list and the details.",
+    "Action required": "What the SB must do: For Agenda, Approval or Posting. Choose None when it is only for information.",
+    "Author": "The councilor or office that wrote or sent the document.",
+    "Document type": "Ordinance and Resolution follow legislative stages; a Letter Request does not.",
+    "Office": "The office that holds the document first. Employees always register into their own office.",
+}
+
+
 def _labelled(widgets, control, text, icon, required=False, col=None):
     """`control` under its name; `col` places it in a ResponsiveRow."""
     caption = ft.Row(
         [
             ft.Icon(icon, size=15, color=_accent(widgets)),
             ft.Text(text + (" *" if required else ""), size=12, weight=ft.FontWeight.W_600, color=widgets.heading_color()),
+            # A ? beside fields people ask about; hovering it explains the field.
+            *([ft.Icon(ft.Icons.HELP_OUTLINE, size=15, color=widgets.muted_color(), tooltip=FIELD_HELP[text])] if text in FIELD_HELP else []),
         ],
         spacing=6,
     )
@@ -349,7 +361,7 @@ class _Form:
             value=str(default_office) if default_office is not None else None,
             disabled=options["office_locked"], **style,
         )
-        self.assigned_to = ft.TextField(data="Referred to", hint_text="e.g. SB Secretary, Vice Mayor…", **style)
+        self.assigned_to = ft.TextField(data="Referred to", hint_text="e.g. SB Secretary, Vice Mayor…", helper_text="A person, position or committee", **style)
         self.action_required = ft.Dropdown(data="Action required", options=[ft.dropdown.Option(name) for name in ACTIONS_REQUIRED], value="None", **style)
         self.author = ft.TextField(data="Author", hint_text="Enter author name...", **style)
         self.description = ft.TextField(data="Description", hint_text="What the document is about (optional)", multiline=True, min_lines=2, max_lines=3, **style)

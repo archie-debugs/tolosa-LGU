@@ -591,7 +591,12 @@ def build_documents_view(
                 message = "No documents match your search or filters."
             else:
                 message = "Nothing is archived. Documents you archive appear here and can be restored." if archived else "No documents yet. Registered documents appear here."
-            rows_column.controls = [widgets.empty_box(message)]
+            box = widgets.empty_box(message)
+            if not filtering() and not archived and can_register and open_register:
+                # An empty list says what goes here and offers the first step.
+                box = ft.Column([box, ft.Row([ft.FilledButton("Register the first document", icon=ft.Icons.ADD, on_click=lambda _: open_register()),
+                                              widgets.hint("or use Multiple registration to add several files at once.")], spacing=12, wrap=True)], spacing=10)
+            rows_column.controls = [box]
         render_pagination()
 
     pill = ft.StadiumBorder()
