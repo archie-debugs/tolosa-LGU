@@ -118,6 +118,8 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
     state = {"open": False, "tab": "screen", "article": None, "tour": None}
 
     layer = ft.Stack([], left=0, top=0, right=0, bottom=0)
+    # The tour dims the whole window, sidebar included, so it sits on the page's overlay, not in the screen.
+    tour_box = ft.Stack([], left=0, top=0, right=0, bottom=0, data="help-tour")
     new_dot = ft.Container(width=9, height=9, border_radius=5, bgcolor=ft.Colors.RED_500, right=8, top=8,
                            visible=not getattr(page, "help_seen_new", False))
     button = ft.Stack([ft.IconButton(ft.Icons.HELP_OUTLINE, tooltip="Help (F1)", icon_color=accent, on_click=lambda _: toggle()), new_dot])
@@ -263,8 +265,11 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
             fill_drawer()
         drawer.offset = ft.Offset(0 if state["open"] else 1.05, 0)
         # No scrim: the screen beside the drawer stays usable.
-        layer.controls = [ft.TransparentPointer(ft.Container(drawer, alignment=ft.alignment.top_right), left=0, top=0, right=0, bottom=0),
-                          *(tour_controls() if state["tour"] is not None else [])]
+        layer.controls = [ft.TransparentPointer(ft.Container(drawer, alignment=ft.alignment.top_right), left=0, top=0, right=0, bottom=0)]
+        page.overlay[:] = [item for item in page.overlay if getattr(item, "data", None) != "help-tour"]
+        if state["tour"] is not None:
+            tour_box.controls = tour_controls()
+            page.overlay.append(tour_box)
 
     def redraw():
         draw()

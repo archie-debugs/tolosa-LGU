@@ -52,14 +52,16 @@ def test_show_me_how_walks_the_screen_one_step_at_a_time():
     help_layer["keys"](Key("F1"))
     click(tappable(help_layer["layer"], "Show me how this screen works"))
 
+    # The tour covers the whole window (the page's overlay), not only the screen beside the sidebar.
+    tour = lambda: next((item for item in page.overlay if getattr(item, "data", None) == "help-tour"), ft.Stack([]))
     steps = len(system_help.tour_for("Documents"))
-    assert f"Step 1 of {steps}" in texts(help_layer["layer"])
-    click(button(help_layer["layer"], "Next"))
-    assert f"Step 2 of {steps}" in texts(help_layer["layer"])
-    click(button(help_layer["layer"], "Back"))
+    assert f"Step 1 of {steps}" in texts(tour())
+    click(button(tour(), "Next"))
+    assert f"Step 2 of {steps}" in texts(tour())
+    click(button(tour(), "Back"))
     for _ in range(steps):
-        click(button(help_layer["layer"], "Done" if f"Step {steps} of {steps}" in texts(help_layer["layer"]) else "Next"))
-    assert not any(t.startswith("Step ") for t in texts(help_layer["layer"]))
+        click(button(tour(), "Done" if f"Step {steps} of {steps}" in texts(tour()) else "Next"))
+    assert not any(getattr(item, "data", None) == "help-tour" for item in page.overlay)
 
 
 def test_search_reads_an_article_inside_the_drawer():
