@@ -5,7 +5,7 @@ from frontend.admin.documents import DROPDOWN_EVENT
 from frontend.admin.public_submissions import build_public_submissions_view
 from frontend.frontend_public import submissions
 from frontend.frontend_public.public_portal import build_public_portal
-from tests.test_account_menu_ui import DummyPage, click, walk
+from tests.test_account_menu_ui import DummyPage, click, clickable, walk
 
 ITEM = {
     "reference": "CMP-000007", "kind": "Complaint", "subject": "Streetlight", "details": "The streetlight is out.",
@@ -60,10 +60,12 @@ def test_staff_see_new_submissions_and_opening_one_marks_it_viewed():
 
     view = build_public_submissions_view(DummyPage(), api, lambda content, **_: ft.Container(content))
     assert "New" in texts(view)
-    row = next(c for c in walk(view) if isinstance(c, ft.Container) and c.border_radius == 12)  # the submission's row
+    row = next(c for c in walk(view) if isinstance(c, ft.Container) and clickable(c) and "Streetlight" in texts(c)
+               and not any(isinstance(x, ft.Container) and x is not c and clickable(x) for x in walk(c)))  # the submission's row
     click(row)
 
     assert ("POST", "/public-submissions/3/view") in calls
+    assert "Mark received" in [getattr(c, "text", None) for c in walk(view)]  # its details open under it
 
 
 def test_staff_filter_submissions_by_type_status_year_and_search():
@@ -96,6 +98,10 @@ def test_staff_filter_submissions_by_type_status_year_and_search():
     search.value = "ana"
     search.on_change(None)
     assert shown() == ["Barangay letter"]
+    search.value = ""
+    tile = next(c for c in walk(view) if isinstance(c, ft.Container) and c.tooltip == "Show only: new")
+    click(tile)  # a count tile filters by its status, like on Documents
+    assert dropdowns["Status"].value == "New" and shown() == ["Barangay letter"]
 
 
 def test_tracking_is_reached_from_the_complaint_page_not_the_top_bar():
