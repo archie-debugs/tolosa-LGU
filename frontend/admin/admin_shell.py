@@ -547,6 +547,7 @@ def render_shell(
         notifications_layer.visible = notifications_panel.visible = False
     NOTIFICATION_STYLES = {
         "incoming": (ft.Icons.MOVE_TO_INBOX_OUTLINED, ft.Colors.BLUE_700),
+        "feedback": (ft.Icons.FEEDBACK_OUTLINED, ft.Colors.PURPLE_700),
         "incoming_overdue": (ft.Icons.WARNING_AMBER_ROUNDED, ft.Colors.RED_700),
         "received": (ft.Icons.TASK_ALT, ft.Colors.GREEN_700),
         "outgoing_overdue": (ft.Icons.WARNING_AMBER_ROUNDED, ft.Colors.RED_700),

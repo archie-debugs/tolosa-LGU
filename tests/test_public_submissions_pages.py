@@ -108,10 +108,18 @@ def test_tracking_is_reached_from_the_complaint_page_not_the_top_bar():
     portal = build_public_portal(DummyPage(), view="submit")
     buttons = [getattr(c, "text", None) for c in walk(portal) if isinstance(c, ft.TextButton)]
     assert "Track your submission" in buttons
-    assert "Track Submission" in buttons  # the footer's link
     top_bar = portal.controls[0]
     top_links = [getattr(c, "text", None) for c in walk(top_bar) if isinstance(c, ft.TextButton)]
-    assert "File a Complaint" in top_links and "Track Submission" not in top_links
+    assert "File a Complaint" in top_links and "Help" in top_links and "Track Submission" not in top_links
+
+
+def test_the_footers_link_only_to_help_and_feedback():
+    from frontend.Frontend_Homepage.page import build_homepage_view
+
+    for page_view in (build_homepage_view(DummyPage()), build_public_portal(DummyPage(), view="records")):
+        footer = next(c for c in walk(page_view) if isinstance(c, ft.Container) and any(
+            isinstance(x, ft.Text) and str(x.value).startswith("©") for x in walk(c)) and isinstance(c.content, ft.ResponsiveRow))
+        assert [getattr(c, "text", None) for c in walk(footer) if isinstance(c, ft.TextButton)] == ["Help", "Send Feedback"]
 
 
 def test_the_tracking_page_breadcrumb_sits_under_file_a_complaint():

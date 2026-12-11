@@ -44,7 +44,7 @@ staff_router = APIRouter(prefix="/public-submissions", tags=["public-submissions
 
 # Per visitor, per minute, in memory (per backend process), like the public QR lookups.
 # shortcut: visitors through the Tailscale Funnel may all share one address, so these are per site there; add a captcha if spam starts.
-LIMITS = {"slot": 20, "submit": 10, "track": 60}
+LIMITS = {"slot": 20, "submit": 10, "track": 60, "feedback": 5}
 _hits: dict[tuple[str, str], deque] = {}
 _hits_lock = threading.Lock()
 
@@ -124,7 +124,7 @@ def staff_view(sub: models.PublicSubmission) -> dict:
 
 class SlotRequest(BaseModel):
     filename: str = Field(..., min_length=1, max_length=255)
-    purpose: str = Field("public_submission", pattern="^(public_submission|qr_image)$")
+    purpose: str = Field("public_submission", pattern="^(public_submission|qr_image|feedback)$")
 
 
 @router.post("/upload-slot")
@@ -133,9 +133,12 @@ def create_upload_slot(payload: SlotRequest, request: Request):
     _limit(request, "slot")
     original = os.path.basename(payload.filename)
     extension = os.path.splitext(original.lower())[1]
-    allowed = IMAGE_EXTENSIONS if payload.purpose == "qr_image" else FILE_EXTENSIONS
+    allowed = FILE_EXTENSIONS if payload.purpose == "public_submission" else IMAGE_EXTENSIONS  # a QR or a screenshot is a picture
     if extension not in allowed:
-        raise HTTPException(status_code=400, detail="Use a PDF, JPG or PNG file." if payload.purpose == "public_submission" else "Use a JPG or PNG picture of the QR.")
+        raise HTTPException(status_code=400, detail={
+            "public_submission": "Use a PDF, JPG or PNG file.", "qr_image": "Use a JPG or PNG picture of the QR.",
+            "feedback": "Use a JPG or PNG screenshot.",
+        }[payload.purpose])
     os.makedirs(TEMP_UPLOAD_DIR, exist_ok=True)
     tmp_name = f"tmp_{int(time.time())}_{secrets.token_hex(8)}{extension}"
     upload_token = secrets.token_hex(16)

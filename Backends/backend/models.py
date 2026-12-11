@@ -728,3 +728,31 @@ class LoginTicket(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     expires_at = Column(DateTime(timezone=True), nullable=False)
     approved_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class Feedback(Base):
+    """A bug report, suggestion or question sent from any app; the Super Admin reads and resolves it.
+
+    A logged-in sender is known by `username` and `role`; a public visitor may leave a name and contact.
+    """
+
+    __tablename__ = "feedback"
+    __table_args__ = (
+        CheckConstraint("kind IN ('Bug', 'Suggestion', 'Question')", name="ck_feedback_kind"),
+        CheckConstraint("status IN ('New', 'Read', 'Resolved')", name="ck_feedback_status"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(String, nullable=False)
+    message = Column(Text, nullable=False)
+    screen = Column(String, nullable=True)  # where it was sent from: staff, member or public, and the screen
+    username = Column(String, nullable=True, index=True)
+    role = Column(String, nullable=True)
+    name = Column(String, nullable=True)
+    contact = Column(String, nullable=True)
+    screenshot_path = Column(String, nullable=True)
+    original_filename = Column(String, nullable=True)
+    submitted_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    status = Column(String, nullable=False, default="New", server_default="New", index=True)
+    handled_by = Column(String, nullable=True)
+    handled_at = Column(DateTime(timezone=True), nullable=True)

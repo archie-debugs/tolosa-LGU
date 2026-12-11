@@ -23,6 +23,7 @@ if not hasattr(ft, "Icons") and hasattr(ft, "icons"):
 from frontend.admin.admin_shell import MENU_SECTION, render_shell
 from frontend.admin.council_sessions import build_sessions_view
 from frontend.admin.screen import is_phone
+from frontend.help_feedback import build_feedback_page, build_help_page
 from frontend.sb_member.dashboard import build as build_dashboard
 from frontend.sb_member.upcoming import day_rows
 from frontend.theme import CANVAS, PRIMARY
@@ -318,6 +319,11 @@ def main(page: ft.Page, session=None):
                 (ft.Icons.UPCOMING_OUTLINED, "Upcoming Documents", screen("Upcoming Documents", upcoming_view), "Workspace"),
                 (ft.Icons.EVENT_AVAILABLE_OUTLINED, "Sessions", screen("Sessions", sessions_view), "Workspace"),
             ]
+        nav_items.append((ft.Icons.HELP_OUTLINE, "Help", screen("Help", lambda: build_help_page(
+            page, "member", card, on_feedback=lambda: open_screen("Send Feedback"))), "Support"))
+        # Feedback goes to the main backend, where the member's sign-in comes from.
+        nav_items.append((ft.Icons.RATE_REVIEW_OUTLINED, "Send Feedback", screen("Send Feedback", lambda: build_feedback_page(
+            page, lambda method, path, **kw: api(method, path, base_url=MAIN_BACKEND_URL, **kw), card, "SB Member app")), "Support"))
         nav_items.append((ft.Icons.ACCOUNT_CIRCLE_OUTLINED, "My Account", screen("My Account", account_view), MENU_SECTION))
         selected = next((index for index, item in enumerate(nav_items) if item[1] == current_page), 0)
         render_shell(

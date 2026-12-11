@@ -72,7 +72,7 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 STAGED_EXTENSIONS = ALLOWED_EXTENSIONS | IMAGE_EXTENSIONS
 IMAGE_MAX_SIDE = 2000  # pixels: enough to read and print a page, far smaller than a phone photo
 # Upload slots made for visitors without an account (routes/public_submissions.py).
-PUBLIC_UPLOAD_PURPOSES = {"public_submission", "qr_image"}
+PUBLIC_UPLOAD_PURPOSES = {"public_submission", "qr_image", "feedback"}
 
 
 def _is_image(filename: str) -> bool:
