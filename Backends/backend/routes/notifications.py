@@ -179,6 +179,21 @@ def _temporary_items(db, today):
     return items
 
 
+def _feedback_items(db):
+    """Feedback nobody has read yet, for the Super Admin."""
+    items = []
+    for entry in db.query(models.Feedback).filter(models.Feedback.status == "New").order_by(models.Feedback.id.desc()).limit(MAX_ITEMS):
+        sender = entry.username or entry.name or "a visitor"
+        text = entry.message if len(entry.message) <= 80 else entry.message[:77] + "..."
+        submitted = entry.submitted_at if entry.submitted_at.tzinfo else entry.submitted_at.replace(tzinfo=timezone.utc)
+        items.append({
+            "id": f"feedback:{entry.id}", "kind": "feedback", "feedback_id": entry.id, "document_id": None,
+            "tracking_number": "Feedback", "title": f"{entry.kind} from {sender}", "message": text,
+            "at": submitted.isoformat(),
+        })
+    return items
+
+
 def _system_items(db, now, today):
     items = []
     for handoff in _pending_handoffs(db):
@@ -210,6 +225,8 @@ def list_notifications(db: Session = Depends(get_db), current_user: models.User 
         items += _retention_items(db, now)
     if user_has_permission(current_user, "set_documents_for_sb_members"):
         items += _temporary_items(db, today)
+    if normalize_user_role(current_user.role) == "Super Administrator":
+        items += _feedback_items(db)
     items.sort(key=lambda item: item["at"], reverse=True)
     # Priority items come first and are never cut off by MAX_ITEMS.
     priority = [item for item in items if item.get("priority")]

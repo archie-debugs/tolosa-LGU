@@ -519,3 +519,10 @@ def test_okay_for_public_starts_on_and_switching_it_off_is_sent():
     files.on_progress("ordinance-1.pdf", 1.0, None)
     press(dialog, "Register 1 document")
     assert api.posted("/documents/bulk-register/confirm_tmp")[0]["json"]["public_allowed"] is False
+
+
+def test_fields_people_ask_about_explain_themselves():
+    page, dialog, files, api, _ = open_single()
+    tips = [c.tooltip for c in walk(dialog) if isinstance(c, ft.Icon) and c.name == ft.Icons.HELP_OUTLINE]
+    assert any(tip and tip.startswith("What the SB must do") for tip in tips)  # Action required
+    assert any(tip and tip.startswith("Who the document is for") for tip in tips)  # Referred to

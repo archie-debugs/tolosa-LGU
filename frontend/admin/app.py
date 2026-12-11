@@ -161,6 +161,7 @@ from frontend.admin.documents import build_documents_view, format_date
 from frontend.admin.retention import RETENTION_KINDS, due_for_deletion, open_retention_dialog
 from frontend.admin.document_details import open_document_details
 from frontend.admin.public_submissions import build_public_submissions_view
+from frontend.admin.feedback import build_feedback_view
 from frontend.admin.tracking_ui import TrackingWidgets, local_time
 from frontend.admin.screen import DESKTOP, dialog_width, is_phone, screen_size
 from frontend.admin.document_edit import open_edit_document_dialog as open_edit_dialog
@@ -3667,7 +3668,14 @@ def main(page: ft.Page, session=None):
                 "seen": lambda: backend_api("POST", "/notifications/seen"),
                 "open": open_notification,
             },
+            system_help={"send_feedback": send_feedback},
         )
+
+    def send_feedback(payload):
+        try:
+            return True, backend_api("POST", "/feedback", json=payload)
+        except Exception as exc:
+            return False, str(exc)
 
     def open_retention(items, **kwargs):
         open_retention_dialog(page, backend_api, items, on_changed=lambda: archived_refresh(), **kwargs)
@@ -3682,8 +3690,15 @@ def main(page: ft.Page, session=None):
             return
         open_retention(items)
 
+    def open_screen_named(label):
+        index = next((i for i, nav in enumerate(nav_items) if nav[1] == label), None)
+        if index is not None:
+            show_shell(nav_items[index][2](), initial_selected_index=index)
+
     def open_notification(item):
-        if item.get("kind") == "retention_due":
+        if item.get("kind") == "feedback":
+            open_screen_named("Feedback")
+        elif item.get("kind") == "retention_due":
             open_retention([item])
         elif item.get("kind") in RETENTION_KINDS:
             open_retention([item], title="Due for deletion soon", intro="Its retention period ends soon. Delete it now, or keep it longer.")
@@ -4371,6 +4386,8 @@ def main(page: ft.Page, session=None):
             items.append((ft.Icons.CAMPAIGN_OUTLINED, "Announcements", announcements_view, "Administration"))
         if is_super_admin or has_permission("view_audit_logs"):
             items.append((ft.Icons.HISTORY_OUTLINED, "Audit Logs", lambda: audit_logs_view(), "Administration"))
+        if is_super_admin:
+            items.append((ft.Icons.FEEDBACK_OUTLINED, "Feedback", lambda: build_feedback_view(page, backend_api, surface_card), "Administration"))
 
         # Account: My Account opens from the profile menu; Settings is pinned to the bottom of the sidebar.
         items.append((ft.Icons.PERSON_OUTLINE, "My Account", lambda: account_view(), MENU_SECTION))

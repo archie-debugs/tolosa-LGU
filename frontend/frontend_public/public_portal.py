@@ -10,6 +10,7 @@ import flet as ft
 from types import SimpleNamespace
 
 from frontend import theme
+from frontend import help_feedback
 from frontend.frontend_public import submissions
 from frontend.navigation import pull_to_refresh
 from frontend.responsive import redraw_on_resize
@@ -343,6 +344,7 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", view: str
                             visual_link("File a Complaint", open_portal("submit"), active=view in ("submit", "track")),
                             visual_link("Announcements", to_section("announcements-section")),
                             visual_link("Contact", to_section("contact-section")),
+                            visual_link("Help", open_portal("help"), active=view in ("help", "feedback")),
                         ],
                         alignment=ft.MainAxisAlignment.CENTER,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -385,6 +387,8 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", view: str
         "submit": ("File a Complaint" if kind == "Complaint" else "Submit a Document",
                    "Send a complaint or a document to the Sangguniang Bayan of Tolosa. You'll get a reference number and a QR to check on it."),
         "track": ("Track My Submission", "See whether the office has viewed and received what you sent."),
+        "help": ("Help", "How to find public records, file a complaint, and follow what you sent."),
+        "feedback": ("Send Feedback", "Tell us about a problem with this site, suggest an improvement, or ask a question."),
     }[view]
 
     # A short version of the homepage's hero: the same gradient, eyebrow and heading styles.
@@ -404,7 +408,7 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", view: str
                     spacing=4,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
-                eyebrow("PUBLIC RECORDS" if view == "records" else "PUBLIC CONCERNS"),
+                eyebrow("PUBLIC RECORDS" if view == "records" else "HELP & FEEDBACK" if view in ("help", "feedback") else "PUBLIC CONCERNS"),
                 ft.Text(title, size=28 if narrow else 34, weight=ft.FontWeight.BOLD, color=navy),
                 ft.Container(
                     ft.Text(
@@ -712,7 +716,14 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", view: str
             card=card, labelled=labelled, field_style=field_style, icon_badge=icon_badge, eyebrow=eyebrow,
             outlined_button=outlined_button, surface=surface, navy=navy, ink=ink, muted=muted, label_blue=label_blue, line=line,
         )
-        if view == "submit":
+        if view == "help":
+            content = help_feedback.help_body("public", navy, ink, muted, lambda inner: card(inner, padding=22),
+                                              on_feedback=open_portal("feedback"))
+        elif view == "feedback":
+            content = card(help_feedback.feedback_form(
+                page, lambda payload: submissions.call(page, "POST", "/public/feedback", json=payload),
+                screen="Public site", ask_contact=True, body_color=ink, muted_color=muted, field_style=field_style), padding=22)
+        elif view == "submit":
             content = submissions.submit_body(page, ui, kind, show_view)
         elif token:
             content = submissions.tracking_body(page, ui, token, show_view)
@@ -760,12 +771,8 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", view: str
                         [
                             ft.Row(
                                 [
-                                    footer_link("Home", go_home),
-                                    footer_link("About", to_section("about-section")),
-                                    footer_link("Public Documents", open_portal("records")),
-                                    footer_link("File a Complaint", open_portal("submit")),
-                                    footer_link("Track Submission", open_portal("track")),
-                                    footer_link("Announcements", to_section("announcements-section")),
+                                    footer_link("Help", open_portal("help")),
+                                    footer_link("Send Feedback", open_portal("feedback")),
                                 ],
                                 spacing=0,
                                 wrap=True,
@@ -807,6 +814,6 @@ def build_public_portal(page: ft.Page | None = None, search: str = "", view: str
         expand=True,
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
     )
-    if view != "submit":  # a redraw would clear what the visitor has typed
+    if view not in ("submit", "feedback"):  # a redraw would clear what the visitor has typed
         redraw_on_resize(page, portal, rebuild)
     return portal

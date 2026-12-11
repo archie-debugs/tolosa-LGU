@@ -182,6 +182,7 @@ def build_homepage_view(page=None):
                             visual_link("File a Complaint", on_click=lambda _: open_public_documents(view="submit")),
                             visual_link("Announcements", on_click=scroll_to("announcements-section")),
                             visual_link("Contact", on_click=scroll_to("contact-section")),
+                            visual_link("Help", on_click=lambda _: open_public_documents(view="help")),
                         ],
                         alignment=ft.MainAxisAlignment.CENTER,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -477,12 +478,8 @@ def build_homepage_view(page=None):
                         [
                             ft.Row(
                                 [
-                                    footer_link("Home", lambda _: content_scroll.scroll_to(offset=0, duration=400)),
-                                    footer_link("About", scroll_to("about-section")),
-                                    footer_link("Public Documents", lambda _: open_public_documents()),
-                                    footer_link("File a Complaint", lambda _: open_public_documents(view="submit")),
-                                    footer_link("Track Submission", lambda _: open_public_documents(view="track")),
-                                    footer_link("Announcements", scroll_to("announcements-section")),
+                                    footer_link("Help", lambda _: open_public_documents(view="help")),
+                                    footer_link("Send Feedback", lambda _: open_public_documents(view="feedback")),
                                 ],
                                 spacing=0,
                                 wrap=True,

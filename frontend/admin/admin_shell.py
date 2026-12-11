@@ -92,6 +92,7 @@ def render_shell(
     account=None,
     notifications=None,
     panel_title="Admin Panel",
+    system_help=None,
 ):
     """Draw the sidebar, the profile bar and `content_view`.
 
@@ -101,6 +102,7 @@ def render_shell(
     {"name", "role", "office", "avatar", "on_change_password", "notice"}; missing keys fall back to `current_user`.
     "avatar" is the profile picture (base64 JPEG); "notice" a control shown above every page.
     `notifications` adds a bell: {"load": () -> {"unread", "items"}, "seen": () -> None, "open": item -> None}.
+    `system_help` adds the help drawer (frontend/admin/system_help.py): {"send_feedback": payload -> (ok, body or message)}.
     """
     account = account or {}
     shell_nav_items = list(nav_items)
@@ -242,6 +244,8 @@ def render_shell(
         build_profile_bar()
         set_drawer(False)
         close_notifications_now()
+        if help_layer:
+            help_layer["screen_changed"]()
 
         try:
             next_view = shell_nav_items[index][2]()
@@ -535,6 +539,17 @@ def render_shell(
     )
     panel_moves = {"token": 0}
 
+    help_layer = None
+    if system_help:
+        from frontend.admin import system_help as help_drawer
+
+        help_layer = help_drawer.mount(
+            page, screen=lambda: shell_nav_items[selected_index][1] if shell_nav_items else "",
+            user=account.get("name") or current_user, role=account.get("role"), is_dark=is_dark,
+            send_feedback=system_help["send_feedback"],
+        )
+        page.on_keyboard_event = help_layer["keys"]
+
     def place_panel(opened):
         """The open or closed end of the card's animation: it fades, slides and grows out of the bell's corner."""
         notifications_panel.opacity = 1 if opened else 0
@@ -547,6 +562,7 @@ def render_shell(
         notifications_layer.visible = notifications_panel.visible = False
     NOTIFICATION_STYLES = {
         "incoming": (ft.Icons.MOVE_TO_INBOX_OUTLINED, ft.Colors.BLUE_700),
+        "feedback": (ft.Icons.FEEDBACK_OUTLINED, ft.Colors.PURPLE_700),
         "incoming_overdue": (ft.Icons.WARNING_AMBER_ROUNDED, ft.Colors.RED_700),
         "received": (ft.Icons.TASK_ALT, ft.Colors.GREEN_700),
         "outgoing_overdue": (ft.Icons.WARNING_AMBER_ROUNDED, ft.Colors.RED_700),
@@ -761,7 +777,8 @@ def render_shell(
             tooltip="Account",
         )
         # The bell stays beside the profile button, at the right end of the bar.
-        right = ft.Row([bell_button(), profile_menu], spacing=4, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER) if notifications else profile_menu
+        right = ft.Row([*([help_layer["button"]] if help_layer else []), *([bell_button()] if notifications else []), profile_menu],
+                       spacing=4, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
         profile_bar.content = ft.Row(
             leading + [right],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN if compact else ft.MainAxisAlignment.END,
@@ -817,6 +834,7 @@ def render_shell(
                                    expand=True, spacing=4),
                          left=0, top=0, right=0, bottom=0),
             notifications_layer,
+            *([help_layer["layer"]] if help_layer else []),
         ], expand=True),
     )
     scrim = ft.Container(

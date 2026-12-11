@@ -1,0 +1,120 @@
+import flet as ft
+
+import frontend.admin.app  # noqa: F401  (applies the flet compatibility shims)
+from frontend.admin import system_help
+from frontend.admin.admin_shell import render_shell
+from tests.test_account_menu_ui import DummyPage, click, walk
+
+
+class Key:
+    def __init__(self, key, ctrl=False):
+        self.key, self.ctrl, self.alt, self.shift = key, ctrl, False, False
+
+
+def texts(control):
+    return [str(getattr(c, "value", "")) for c in walk(control) if isinstance(c, ft.Text)]
+
+
+def tappable(root, text):
+    return next(c for c in walk(root) if isinstance(c, ft.Container) and c.ink and text in texts(c))
+
+
+def button(root, label):
+    return next(c for c in walk(root) if getattr(c, "text", None) == label)
+
+
+def mount(screen="Documents", sent=None):
+    page = DummyPage()
+    help_layer = system_help.mount(page, screen=lambda: screen, user="clerk", role="Employee", is_dark=False,
+                                   send_feedback=lambda payload: (sent.append(payload) if sent is not None else None) or (True, {}))
+    return page, help_layer
+
+
+def test_f1_opens_help_for_the_open_screen_and_esc_closes_it():
+    page, help_layer = mount("Quasi-Judicial Documents")
+    drawer = help_layer["layer"].controls[0].content.content
+    assert not drawer.visible
+
+    help_layer["keys"](Key("F1"))
+    assert drawer.visible and drawer.opacity == 1 and drawer.scale.scale == 1  # at the open end of its animation
+    shown = texts(help_layer["layer"])
+    assert "Help for Quasi-Judicial Documents" in shown and "Quasi-Judicial Documents" in shown
+    assert "Show me how this screen works" in shown
+
+    help_layer["keys"](Key("Escape"))
+    assert drawer.opacity == 0 and drawer.scale.scale < 1  # fading out; hidden once the animation ends
+    help_layer["keys"](Key("/", ctrl=True))
+    assert drawer.visible and drawer.opacity == 1
+
+
+def test_show_me_how_walks_the_screen_one_step_at_a_time():
+    page, help_layer = mount("Documents")
+    help_layer["keys"](Key("F1"))
+    click(tappable(help_layer["layer"], "Show me how this screen works"))
+
+    # The tour covers the whole window (the page's overlay), not only the screen beside the sidebar.
+    tour = lambda: next((item for item in page.overlay if getattr(item, "data", None) == "help-tour"), ft.Stack([]))
+    steps = len(system_help.tour_for("Documents"))
+    assert f"Step 1 of {steps}" in texts(tour())
+    click(button(tour(), "Next"))
+    assert f"Step 2 of {steps}" in texts(tour())
+    click(button(tour(), "Back"))
+    for _ in range(steps):
+        click(button(tour(), "Done" if f"Step {steps} of {steps}" in texts(tour()) else "Next"))
+    assert not any(getattr(item, "data", None) == "help-tour" for item in page.overlay)
+
+
+def test_search_reads_an_article_inside_the_drawer():
+    page, help_layer = mount()
+    help_layer["keys"](Key("F1"))
+    click(button(help_layer["layer"], "Search"))
+    box = next(c for c in walk(help_layer["layer"]) if isinstance(c, ft.TextField))
+    box.value = "archive"
+    box.on_change(None)
+    click(tappable(help_layer["layer"], "Archive, restore and delete"))
+    assert "Archive takes a document out of the active list; it moves to Archived Documents." in texts(help_layer["layer"])
+
+
+def test_whats_new_clears_its_dot_and_report_carries_where_you_are():
+    sent = []
+    page, help_layer = mount("Office Dashboard", sent)
+    dot = help_layer["button"].controls[1]
+    assert dot.visible
+    help_layer["keys"](Key("F1"))
+    click(button(help_layer["layer"], "What's new"))
+    assert not dot.visible
+
+    click(button(help_layer["layer"], "Report"))
+    assert "Screen: Office Dashboard" in texts(help_layer["layer"])
+    form = help_layer["layer"]
+    next(c for c in walk(form) if isinstance(c, ft.TextField)).value = "Receive does nothing"
+    click(next(c for c in walk(form) if isinstance(c, ft.FilledButton) and c.text == "Send feedback"))
+    assert sent[0]["message"] == "Receive does nothing"
+    assert sent[0]["screen"].startswith("Staff app · Office Dashboard · ")
+
+
+def test_the_staff_shell_has_the_help_button_and_follows_the_screen():
+    page = DummyPage()
+    nav = [(ft.Icons.DESCRIPTION, "Documents", lambda: ft.Text("docs"), "Documents"),
+           (ft.Icons.ARCHIVE, "Archived Documents", lambda: ft.Text("archive"), "Documents")]
+    render_shell(page, "clerk", lambda: None, nav, ft.Text("docs"), account={"name": "clerk", "role": "Employee"},
+                 system_help={"send_feedback": lambda payload: (True, {})})
+    root = page.controls[0]
+    assert any(isinstance(c, ft.IconButton) and c.tooltip == "Help (F1)" for c in walk(root))
+    page.on_keyboard_event(Key("F1"))
+    assert "Help for Documents" in texts(root)
+
+    # No help drawer where the shell is drawn without it (the SB Member app).
+    other = DummyPage()
+    render_shell(other, "member", lambda: None, nav, ft.Text("docs"), account={"name": "member", "role": "SB Member"})
+    assert not any(isinstance(c, ft.IconButton) and c.tooltip == "Help (F1)" for c in walk(other.controls[0]))
+
+
+def test_each_screen_has_its_own_tour_naming_its_features():
+    for screen in ("Dashboard", "Office Dashboard", "QR Tracking", "Archived Documents", "Quasi-Judicial Documents",
+                   "Documents for SB Members", "Members & Committees", "Sessions", "Users & Roles", "Audit Logs",
+                   "Analytics", "Settings", "Feedback"):
+        assert system_help.tour_for(screen) != system_help.TOURS["default"], screen
+    # Letter Requests have no legislative stages, so their tour doesn't offer a Stage filter.
+    assert "Stage" in system_help.tour_for("Ordinances")[2][2]
+    assert "Stage" not in system_help.tour_for("Letter Requests")[2][2]
