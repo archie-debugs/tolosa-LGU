@@ -108,3 +108,13 @@ def test_the_staff_shell_has_the_help_button_and_follows_the_screen():
     other = DummyPage()
     render_shell(other, "member", lambda: None, nav, ft.Text("docs"), account={"name": "member", "role": "SB Member"})
     assert not any(isinstance(c, ft.IconButton) and c.tooltip == "Help (F1)" for c in walk(other.controls[0]))
+
+
+def test_each_screen_has_its_own_tour_naming_its_features():
+    for screen in ("Dashboard", "Office Dashboard", "QR Tracking", "Archived Documents", "Quasi-Judicial Documents",
+                   "Documents for SB Members", "Members & Committees", "Sessions", "Users & Roles", "Audit Logs",
+                   "Analytics", "Settings", "Feedback"):
+        assert system_help.tour_for(screen) != system_help.TOURS["default"], screen
+    # Letter Requests have no legislative stages, so their tour doesn't offer a Stage filter.
+    assert "Stage" in system_help.tour_for("Ordinances")[2][2]
+    assert "Stage" not in system_help.tour_for("Letter Requests")[2][2]

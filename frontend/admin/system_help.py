@@ -48,25 +48,139 @@ WHATS_NEW = [
     ("Dec 10", "Readable audit log", "Bulk registrations show as a plain sentence instead of raw data."),
 ]
 SHORTCUTS = [("F1  or  Ctrl + /", "Open or close help"), ("Esc", "Close help or the tour"), ("Enter in a search box", "Search")]
-# "Show me how": (where the card sits, title, text) for each step.
+# "Show me how": (where the card sits, title, text) for each step, naming the screen's real buttons, tiles and filters.
+A = ft.alignment
 TOURS = {
     "default": [
-        (ft.alignment.center_left, "The menu", "Every screen you can use is on the left. Groups like Documents open to show their parts."),
-        (ft.alignment.top_right, "Bell and account", "The bell lists what needs you. Your name opens My account, Night mode and Log out."),
-        (ft.alignment.center, "This screen", "Everything for this task is here. Press ? or F1 any time for help about it."),
+        (A.center_left, "The menu", "Every screen you can use is on the left. Groups like Documents open to show their parts."),
+        (A.top_right, "Bell and account", "The bell lists what needs you. Your name opens My account, Night mode and Log out."),
+        (A.center, "This screen", "Everything for this task is here. Press ? or F1 any time for help about it."),
     ],
-    "documents": [
-        (ft.alignment.top_right, "Register", "Register one document, or several files at once with Multiple registration."),
-        (ft.alignment.top_center, "Count tiles", "Click a tile (In transit, Public, No file attached) to show only those documents."),
-        (ft.alignment.center, "Search and filters", "Search by tracking number, title or author. Filters narrow by type, status, stage, office and Public option."),
-        (ft.alignment.bottom_center, "The list", "Click a row to open the document: where it is, its history, its file and what you can do with it."),
+    "Dashboard": [
+        (A.top_center, "Documents", "Total Documents counts active and archived ones. Active Documents are still moving, Pending awaits action, "
+                                    "Completed finished their workflow, Archived are stored records."),
+        (A.center, "Users", "Total, Active, Employees and SB Members accounts. Inactive Users can't sign in until they are "
+                            "activated again in Users & Roles."),
+        (A.top_right, "The bell", "It counts what needs you: documents sent to your office, overdue handoffs and new feedback. "
+                                  "Click an item to go straight to it."),
     ],
     "Office Dashboard": [
-        (ft.alignment.top_center, "Your office's numbers", "What is waiting to be received, what you hold, and what you sent."),
-        (ft.alignment.center, "Queues", "Incoming documents wait for you to receive them; scan the QR label or open one and confirm receipt."),
-        (ft.alignment.bottom_center, "Pass it on", "Open a document you hold and press Pass on to send it to the next office."),
+        (A.top_center, "Today's numbers", "To receive, Hold, Pending, Sent today and Received today, for your office only."),
+        (A.center, "To receive", "Documents another office passed to you. Receive once the paper is in your hands; Return sends "
+                                 "it back without receiving it."),
+        (A.center, "Hold", "What your office has right now. Search by tracking number or title, then Pass on to send one to "
+                           "the next office."),
+        (A.bottom_center, "Passed on", "Sent and not yet received? Cancel handoff calls it back. Track shows where it went. "
+                                       "Super Administrators pick any office from All offices to watch it, read-only."),
+    ],
+    "QR Tracking": [
+        (A.top_center, "Scan or type", "Point the scanner at a document's QR label, or type its tracking number, and press "
+                                       "Enter: you see which office holds it and every move it made."),
+        (A.top_center, "Today's tiles", "Scans today, Sent today, Received today and Overdue. Show what is in transit lists "
+                                        "documents sent but not yet received."),
+        (A.bottom_center, "Recent activity", "Every scan, handoff and receipt, newest first. Choose how many to show; Details "
+                                             "opens the document."),
+    ],
+    "Archived": [
+        (A.top_center, "What is here", "Documents taken out of the active list. Each shows when it will be deleted, or Kept "
+                                       "permanently; Due for deletion marks the ones whose retention period has ended."),
+        (A.center, "Find one", "Search, filter by Type and year, and Sort by Recently archived or Oldest archived."),
+        (A.bottom_center, "Bring back or remove", "Tick rows and Restore selected, or open one and Restore to Documents. "
+                                                  "Keep longer or delete decides on expired ones; Delete permanently cannot be undone."),
+    ],
+    "Quasi-Judicial Documents": [
+        (A.top_center, "From the public site", "Complaints and documents people sent through the public portal, each with a "
+                                               "Reference they can track."),
+        (A.center, "Status", "Sent means nobody opened it yet, Viewed means it was opened, Received means your office "
+                             "accepted it. Opening one marks it Viewed; Mark received finishes it."),
+        (A.bottom_center, "Filters", "Type (Complaint or Document), Status, From and To year, and Sort newest or oldest. "
+                                     "Open file shows what they attached; Contact shows how to reach them."),
+    ],
+    "Documents for SB Members": [
+        (A.top_center, "Pick the day", "Previous day, Today and Next day, or Pick a date. SB Members see that day's list on that day."),
+        (A.center, "The day's documents", "Ordinances set for the day and MOAs uploaded for it. Regular documents reach SB "
+                                          "Members through a session's order of business instead."),
+        (A.bottom_center, "After the day", "An MOA moves to Archived Temporary Docs for 30 days; an ordinance does not."),
+    ],
+    "Archived Temporary Docs": [
+        (A.top_center, "Past days' MOAs", "MOAs from earlier days, kept 30 days after their day."),
+        (A.center, "Keep or delete", "Keep it 30 more days, or delete it for good. Nothing else here is deleted by hand."),
+    ],
+    "Members & Committees": [
+        (A.top_center, "Term and members", "Add term sets the SB term. Add member gives a name and Position: Vice Mayor, Regular "
+                                           "Member, SK Federation President, Liga President or IPMR."),
+        (A.center, "Nobody is deleted", "When a member leaves, Edit member and set Left on. Their past votes and attendance stay."),
+        (A.bottom_center, "Committees", "Add committee and choose its Chair. A committee that stops meeting is Deactivated, not removed."),
+    ],
+    "Sessions": [
+        (A.top_center, "Sessions in the term", "Add session as Regular or Special. A session goes Draft, then Scheduled, then Held."),
+        (A.center, "Attendance", "Mark each member Present, Absent, Excused or On leave, or Mark the rest present, then Save "
+                                 "attendance. A quorum warning shows when too few are present."),
+        (A.center, "Order of business", "Add items, set their outcome and votes. Mark as held enters each measure's stage from its outcome."),
+        (A.bottom_center, "After it is held", "Attendance and votes are corrected with a reason, and the earlier mark stays in the record."),
+    ],
+    "Users & Roles": [
+        (A.top_center, "User Accounts", "Every account with its Role (Super Administrator, Employee or SB Member), Office and "
+                                        "Status. Search and filter to find one."),
+        (A.center, "User actions", "Create User, Edit, Reset Password, Unlock Login after too many tries, Reset Two-Step, or "
+                                   "deactivate someone who left. Permissions pick exactly what an employee may do."),
+        (A.bottom_center, "Offices", "Add Office with its Office Name and Office Code. Documents move between these offices."),
+    ],
+    "Active Sessions": [
+        (A.top_center, "Signed-in sessions", "Who is signed in right now, and since when."),
+        (A.center, "Revoke", "Signs that session out at once, e.g. a lost phone or a shared computer. Refresh reloads the list."),
+    ],
+    "Audit Logs": [
+        (A.top_center, "Every action", "Who did what and when, and whether it worked: sign-ins, registrations, handoffs, edits, deletions."),
+        (A.center, "Find an entry", "Search user, action or details, set the filters, then Apply. Clear starts over."),
+        (A.top_right, "Export", "Downloads the filtered log, e.g. for an inspection."),
+    ],
+    "Analytics": [
+        (A.top_center, "The totals", "Total Documents, Pending, Completed, Average processing time from registration to "
+                                     "completion, and the Longest pending."),
+        (A.center, "The breakdowns", "By Document Type, By Category, and By Current Office: which office is holding the most right now."),
+        (A.bottom_center, "Over time", "Monthly Activity and Recently Registered. Refresh analytics loads the latest numbers."),
+    ],
+    "Announcements": [
+        (A.top_center, "Homepage announcements", "What the public homepage shows under Announcements."),
+        (A.center, "Edit the list", "Add announcement with a Title, Category and Date. Move up and Move down set the order; Remove drops one."),
+        (A.bottom_center, "Save", "Nothing reaches the homepage until you press Save announcements."),
+    ],
+    "Feedback": [
+        (A.top_center, "Tiles", "All, New, Read and Resolved. Click one to show only those."),
+        (A.center, "Read a report", "Click a row to open it; a New one becomes Read. It shows who sent it, from which screen, "
+                                    "and Open screenshot when they attached one."),
+        (A.bottom_center, "Close it", "Mark resolved when it is handled, or Reopen it. Type and Status filters narrow the list."),
+    ],
+    "Settings": [
+        (A.top_center, "My Profile", "Change picture, Edit profile, Change password, and Verify with Google for the second sign-in step."),
+        (A.center, "System Configuration", "Super Administrators set the System Name, Max Upload Size, Session Timeout, "
+                                           "Maintenance mode and Public Portal Enabled, then Save system settings."),
+        (A.center, "Document Retention", "How long each type is kept after it is archived, or Permanent. Save retention periods."),
+        (A.bottom_center, "Share and check", "Share the System: Copy link or Open QR image. System Information shows the "
+                                             "backend, database, migration version and last backup."),
     ],
 }
+TOURS["My Account"] = TOURS["Settings"][:1] + [(A.center, "Your details", "Your office and role are set by a Super Administrator "
+                                                                           "in Users & Roles; you can change your name and email.")]
+
+
+def _documents_tour(screen):
+    kind = {"Ordinances": "ordinances", "Resolutions": "resolutions", "Letter Requests": "letter requests"}.get(screen, "documents")
+    filters = "Type, Status, Office, Public option and From/To year"
+    if screen in ("Documents", "Ordinances", "Resolutions"):
+        filters = filters.replace("Status,", "Status, Stage,")
+    return [
+        (A.top_right, "Register", f"Register document adds one of the {kind}. Multiple registration adds several files at "
+                                  "once with one form. Every new one is Okay for public unless you switch it off."),
+        (A.top_center, "Count tiles", "Active documents, In transit (sent, not yet received), Public, and No file attached "
+                                      "(missing the scanned copy). Click a tile to show only those; Show all clears it."),
+        (A.center, "Search and filters", f"Search by tracking number, title or author. Filter by {filters}. Sort by newest "
+                                         "or oldest number, or recently updated. Print list prints what you see."),
+        (A.center, "Several at once", "Tick rows, or the box at the top to Select this page, then Download QR labels or Archive selected."),
+        (A.bottom_center, "Open one", "Click a row: Where it is, its stages and history, Preview PDF, Attach file or Replace file, "
+                                      "Make public or Make private, and Edit details."),
+    ]
 
 
 def _version():
@@ -101,7 +215,9 @@ def search_articles(text):
 
 
 def tour_for(screen):
-    return TOURS.get("documents" if screen in DOCUMENT_LISTS else screen, TOURS["default"])
+    if screen in DOCUMENT_LISTS:
+        return _documents_tour(screen)
+    return TOURS.get("Archived" if screen in ARCHIVED_LISTS else screen, TOURS["default"])
 
 
 def mount(page, *, screen, user, role, is_dark, send_feedback):
