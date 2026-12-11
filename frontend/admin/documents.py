@@ -151,11 +151,13 @@ def build_documents_view(
     from_year = dropdown("From year", [(ALL, "Any")])
     to_year = dropdown("To year", [(ALL, "Any")])
     archived_by_filter = dropdown("Archived by", [(ALL, "Anyone")])
+    # Whether a document may ever be made public, chosen when it was registered.
+    public_filter = dropdown("Public option", [(ALL, ALL), ("true", "Okay for public"), ("false", "Not for public")])
     sort_filter = dropdown("Sort", [(name, name) for name in sorts], value=default_sort)
     if archived:
-        filters = [type_filter, status_filter, stage_filter, office_filter, archived_by_filter, from_year, to_year]
+        filters = [type_filter, status_filter, stage_filter, office_filter, public_filter, archived_by_filter, from_year, to_year]
     else:
-        filters = [type_filter, status_filter, stage_filter, office_filter, from_year, to_year]
+        filters = [type_filter, status_filter, stage_filter, office_filter, public_filter, from_year, to_year]
     if document_type:
         filters.remove(type_filter)
     filter_boxes = {control: filter_box(control) for control in [*filters, sort_filter]}
@@ -188,7 +190,7 @@ def build_documents_view(
         if can_search and (search_field.value or "").strip():
             result["search"] = search_field.value.strip()
         if can_filter:
-            for key, control in (("document_type", type_filter), ("status", status_filter), ("current_office", office_filter), ("stage", stage_filter), ("start_date", from_year), ("end_date", to_year), ("archived_by", archived_by_filter)):
+            for key, control in (("document_type", type_filter), ("status", status_filter), ("current_office", office_filter), ("stage", stage_filter), ("public_allowed", public_filter), ("start_date", from_year), ("end_date", to_year), ("archived_by", archived_by_filter)):
                 if control.value and control.value != ALL:
                     result[key] = control.value
         quick = state["quick"]
@@ -319,6 +321,8 @@ def build_documents_view(
         chips = [widgets.chip(doc["stage"], stage_color(doc["stage"]))] if doc.get("stage") else []
         if doc.get("is_public") and not archived:
             chips.append(widgets.chip("Public", ft.Colors.GREEN_700))
+        if doc.get("public_allowed") is False:
+            chips.append(widgets.chip("Not for public", ft.Colors.BLUE_GREY_600))
         if not has_file(doc):
             chips.append(widgets.chip("No file", ft.Colors.RED_700))
         if archived and due_for_deletion(doc):
@@ -366,7 +370,7 @@ def build_documents_view(
             add("Edit details", ft.Icons.EDIT_OUTLINED, open_edit)
             # The same dialog attaches a file to a document registered without one.
             add("Replace file" if has_file(doc) else "Attach file", ft.Icons.UPLOAD_FILE, open_replace_attachment)
-            if set_visibility:
+            if set_visibility and (doc.get("is_public") or doc.get("public_allowed") is not False):
                 public = bool(doc.get("is_public"))
                 items.append(ft.PopupMenuItem(
                     content=ft.Row([ft.Icon(ft.Icons.PUBLIC_OFF if public else ft.Icons.PUBLIC, size=18), ft.Text("Make private" if public else "Make public")], spacing=10),

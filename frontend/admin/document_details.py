@@ -215,6 +215,8 @@ def open_document_details(
             chips.append(widgets.chip(document["stage"], stage_color(document["stage"])))
         if "is_public" in document:
             chips.append(widgets.chip("Public", ft.Colors.TEAL_700) if document.get("is_public") else widgets.chip("Private", ft.Colors.BLUE_GREY_600))
+        if document.get("public_allowed") is False:
+            chips.append(widgets.chip("Not for public", ft.Colors.BLUE_GREY_600))
         if document.get("status"):
             chips.append(widgets.chip(document["status"], ft.Colors.INDIGO_600))
         due = widgets.due_chip(document)
@@ -289,8 +291,10 @@ def open_document_details(
             buttons.append(ft.OutlinedButton("Preview", icon=ft.Icons.VISIBILITY_OUTLINED, on_click=lambda _: preview(summary())))
         if attachments and can_download and download and not scan:
             buttons.append(ft.OutlinedButton("Download", icon=ft.Icons.DOWNLOAD_OUTLINED, on_click=lambda _: download(summary())))
-        if can_change_visibility and "is_public" in document and not document.get("archived") and not scan:
-            public = bool(document.get("is_public"))
+        public = bool(document.get("is_public"))
+        # A document set as not for public has no Make public.
+        if (can_change_visibility and "is_public" in document and not document.get("archived") and not scan
+                and (public or document.get("public_allowed") is not False)):
             buttons.append(ft.OutlinedButton("Make private" if public else "Make public", icon=ft.Icons.PUBLIC_OFF if public else ft.Icons.PUBLIC,
                                              on_click=lambda _: set_public(not public)))
         if has_pdf and can_print and print_document and not scan:

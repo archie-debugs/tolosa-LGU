@@ -85,6 +85,33 @@ def test_list_filters_by_visibility_and_attachment():
     assert numbers(client.get("/documents", params={"has_attachment": "true"}, headers=headers).json()) == ["DOC-000001", "DOC-000002"]
 
 
+def test_a_document_not_for_public_is_filtered_and_can_never_be_made_public():
+    _, documents = setup_documents()
+    with SessionLocal() as db:
+        db.add(models.User(username="editor", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+                           permissions=str(["*"]), status="Active", is_active=True))
+        db.commit()
+    client = TestClient(main.app)
+    headers = headers_for(client, "editor")
+    public_doc = documents["DOC-000001"]
+
+    # Turning it off takes a public document off public.
+    response = client.put(f"/documents/{public_doc}", json={"public_allowed": False}, headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["public_allowed"] is False and response.json()["is_public"] is False
+    refused = client.put(f"/documents/{public_doc}", json={"is_public": True}, headers=headers)
+    assert refused.status_code == 400 and "not for public" in refused.text
+
+    assert numbers(client.get("/documents", params={"public_allowed": "false"}, headers=headers).json()) == ["DOC-000001"]
+    assert numbers(client.get("/documents", params={"public_allowed": "true"}, headers=headers).json()) == ["DOC-000002", "DOC-000003"]
+
+    # Even marked public by other means, it stays off the public site.
+    with SessionLocal() as db:
+        db.get(models.Document, public_doc).is_public = True
+        db.commit()
+    assert "Document 1" not in client.get("/public/documents").text
+
+
 def test_qr_labels_download_through_a_short_lived_link():
     _, documents = setup_documents()
     client = TestClient(main.app)

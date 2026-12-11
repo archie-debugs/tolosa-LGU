@@ -33,6 +33,7 @@ def _public_pdf(db: Session, document_id: int) -> models.Attachment | None:
         .filter(
             models.Attachment.document_id == document_id,
             models.Document.is_public.is_(True),
+        models.Document.public_allowed.is_(True),
             models.Document.archived.is_(False),
         )
         .order_by(models.Attachment.id.desc())
@@ -56,6 +57,7 @@ def list_public_documents(
     query = db.query(models.Document).filter(
         models.Document.archived.is_(False),
         models.Document.is_public.is_(True),
+        models.Document.public_allowed.is_(True),
     )
 
     if search and search.strip():
@@ -144,6 +146,7 @@ def public_stats(db: Session = Depends(get_db)):
     public_documents = db.query(models.Document).filter(
         models.Document.archived.is_(False),
         models.Document.is_public.is_(True),
+        models.Document.public_allowed.is_(True),
     )
     return {
         "public_documents": public_documents.count(),

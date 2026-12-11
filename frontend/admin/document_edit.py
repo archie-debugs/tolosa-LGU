@@ -62,6 +62,9 @@ def open_edit_document_dialog(page, dialog, api, document, *, on_saved=None, fil
     # Earlier remarks are kept and shown; whatever is typed here is added as a new one.
     new_remark = ft.TextField(data="New remark", hint_text="Leave empty to keep the remarks as they are",
                               multiline=True, min_lines=2, max_lines=3, **style)
+    # Only shown when the record carries it, so a record without it can never switch it back on.
+    knows_public = "public_allowed" in document
+    public_allowed = ft.Switch(label="Okay for public", value=document.get("public_allowed") is not False, visible=knows_public)
     message = _Notice()
     # "tmp_name": the chosen file once uploaded, reused if saving fails: a browser sends a picked file only once.
     state = {"file": None, "busy": False, "tmp_name": None}
@@ -162,6 +165,8 @@ def open_edit_document_dialog(page, dialog, api, document, *, on_saved=None, fil
             "author": (author.value or "").strip() or None,
             "new_remark": (new_remark.value or "").strip() or None,
         }
+        if knows_public and bool(public_allowed.value) != (document.get("public_allowed") is not False):
+            payload["public_allowed"] = bool(public_allowed.value)
         try:
             # The details first: if attaching then fails (say the file is a copy), saving again is safe.
             api("PUT", f"/documents/{document['id']}", json=payload)
@@ -199,6 +204,9 @@ def open_edit_document_dialog(page, dialog, api, document, *, on_saved=None, fil
                     _labelled(ui, document_type.control(), "Document type", ft.Icons.DESCRIPTION_OUTLINED, col=half),
                 ], spacing=14, run_spacing=12),
                 _labelled(ui, description, "Description", ft.Icons.NOTES),
+                public_allowed,
+                ui.hint("Off keeps it out of Public Documents for good (a public document becomes private). On does not publish it."
+                        ) if knows_public else ft.Container(),
             ]),
             _section(ui, ft.Icons.TASK_ALT, "Status", [
                 ft.ResponsiveRow([

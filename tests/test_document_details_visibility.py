@@ -47,3 +47,9 @@ def test_make_public_then_private_from_the_details():
 def test_no_visibility_button_without_the_permission_or_on_an_archived_document():
     assert button(open_details(document(), can_change_visibility=False)[0], "Make public") is None
     assert button(open_details(document(archived=True))[0], "Make public") is None
+
+
+def test_a_document_not_for_public_has_no_make_public_and_says_so():
+    dialog = open_details(document(public_allowed=False))[0]
+    assert button(dialog, "Make public") is None
+    assert "Not for public" in [c.value for c in walk(dialog.content) if isinstance(c, ft.Text)]
