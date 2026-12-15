@@ -295,7 +295,7 @@ def build_analytics_view(
             ),
             notice,
             # Keys let "Show me how" scroll to and light up these sections.
-            ft.Container(kpi_row, key="tour-analytics-totals", border_radius=16),
+            ft.Container(kpi_row, data="tour-analytics-totals", border_radius=16),
             ft.ResponsiveRow(
                 [
                     ft.Container(
@@ -312,9 +312,9 @@ def build_analytics_view(
                 vertical_alignment=ft.CrossAxisAlignment.START,
             ),
             card(ft.Column([widgets.card_title("Processing", ft.Icons.SPEED, subtitle="How quickly documents move from registration to completion."), processing_row], spacing=18)),
-            ft.Container(breakdown_row, key="tour-analytics-breakdowns", border_radius=16),
+            ft.Container(breakdown_row, data="tour-analytics-breakdowns", border_radius=16),
             ft.Container(card(ft.Column([widgets.card_title("Recently Registered", ft.Icons.HISTORY, subtitle="The latest documents added to the system."), recent_list], spacing=16)),
-                         key="tour-analytics-recent", border_radius=16),
+                         data="tour-analytics-recent", border_radius=16),
         ],
         spacing=16,
     )

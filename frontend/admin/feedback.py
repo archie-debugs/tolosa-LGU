@@ -35,8 +35,8 @@ def build_feedback_view(page, api, surface_card):
     widgets = TrackingWidgets(page)
     accent = widgets.accent()
     state = {"items": [], "open": None}
-    kpi_row = ft.ResponsiveRow(spacing=12, run_spacing=12)
-    rows = ft.Column(spacing=8)
+    kpi_row = ft.ResponsiveRow(spacing=12, run_spacing=12, data="tour-fb-tiles")
+    rows = ft.Column(spacing=8, data="tour-fb-rows")
     notice = ft.Text("", size=12, color=ft.Colors.RED_700)
     style = {"dense": True, "text_size": 14, "border_radius": 10, "border_color": widgets.line_color(),
              "focused_border_color": accent, "filled": True, "bgcolor": widgets.card_color()}
@@ -144,5 +144,5 @@ def build_feedback_view(page, api, surface_card):
     return ft.Column([
         banner,
         surface_card(kpi_row, padding=18, expand=False),
-        surface_card(ft.Column([ft.Row([kind_filter, status_filter], spacing=16, wrap=True), notice, rows], spacing=16), padding=22, expand=False),
+        surface_card(ft.Column([ft.Row([kind_filter, status_filter], spacing=16, wrap=True, data="tour-fb-filters"), notice, rows], spacing=16), padding=22, expand=False),
     ], spacing=16, expand=False, tight=True)

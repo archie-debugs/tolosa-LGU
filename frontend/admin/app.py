@@ -3946,9 +3946,9 @@ def main(page: ft.Page, session=None):
                 welcome_banner,
                 section_title(ft.Icons.DESCRIPTION_OUTLINED, "Documents", "Where every document stands right now."),
                 # Keys let "Show me how" scroll to and light up these sections.
-                ft.Container(metric_grid(summary_items), key="tour-documents", border_radius=16),
+                ft.Container(metric_grid(summary_items), data="tour-documents", border_radius=16),
                 *([section_title(ft.Icons.PEOPLE_ALT_OUTLINED, "Users", "Accounts that can sign in to the system."),
-                   ft.Container(metric_grid(user_cards), key="tour-users", border_radius=16)] if has_permission("view_users") else []),
+                   ft.Container(metric_grid(user_cards), data="tour-users", border_radius=16)] if has_permission("view_users") else []),
             ],
             spacing=16,
         )
@@ -3971,7 +3971,7 @@ def main(page: ft.Page, session=None):
     def sessions_view():
         SESSIONS_SHOWN = 20
         widgets = TrackingWidgets(page)
-        rows_column = ft.Column(spacing=12)
+        rows_column = ft.Column(spacing=12, data="tour-active-sessions")
         count_text = ft.Text("", size=13, color=widgets.body_color())
         notice = ft.Text("", size=12, color=ft.Colors.RED_700)
 

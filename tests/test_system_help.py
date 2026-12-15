@@ -116,14 +116,22 @@ def test_each_screen_has_its_own_tour_naming_its_features():
                    "Analytics", "Settings", "Feedback"):
         assert system_help.tour_for(screen) != system_help.TOURS["default"], screen
     # Letter Requests have no legislative stages, so their tour doesn't offer a Stage filter.
-    assert "Stage" in system_help.tour_for("Ordinances")[2][2]
-    assert "Stage" not in system_help.tour_for("Letter Requests")[2][2]
+    filters = lambda screen: next(text for _, title, text in system_help.tour_for(screen) if title == "Filters")
+    assert "Stage" in filters("Ordinances")
+    assert "Stage" not in filters("Letter Requests")
+
+
+def test_the_documents_tour_has_a_step_for_each_control():
+    titles = [title for _, title, _ in system_help.tour_for("Documents")]
+    for control in ("Register document", "Multiple registration", "Print list", "Count tiles", "Search", "Filters",
+                    "Clear filters", "Several at once", "Open one", "More pages"):
+        assert control in titles
 
 
 def test_tour_scrolls_to_and_spotlights_the_section_it_talks_about():
     page = DummyPage()
-    docs = ft.Container(ft.Text("docs"), key="tour-documents")
-    users = ft.Container(ft.Text("users"), key="tour-users")
+    docs = ft.Container(ft.Text("docs"), data="tour-documents")
+    users = ft.Container(ft.Text("users"), data="tour-users")
     sidebar = ft.Text("sidebar")
     scroller = ft.Column([ft.Text("banner"), docs, users])
     page.controls = [ft.Row([sidebar, scroller])]
@@ -135,10 +143,21 @@ def test_tour_scrolls_to_and_spotlights_the_section_it_talks_about():
     click(tappable(help_layer["layer"], "Show me how this screen works"))
     tour = lambda: next(item for item in page.overlay if getattr(item, "data", None) == "help-tour")
 
-    assert scrolled == ["tour-documents"] and docs.border is not None and users.border is None
-    assert sidebar.opacity == 0.15 and users.opacity == 0.15 and docs.opacity in (None, 1)
+    # The section sits in a glowing box with a new key for this step; the tour scrolls to that box.
+    box = scroller.controls[1]
+    assert box.content is docs and box.border is not None and scrolled == [box.key] and box.key.startswith("tour-step-")
+    assert sidebar.opacity == 0.15 and users.opacity == 0.15
     click(button(tour(), "Next"))
-    assert scrolled[-1] == "tour-users" and users.border is not None and docs.border is None and docs.opacity == 0.15
+    assert scroller.controls[1] is docs and docs.opacity == 0.15  # back in place, faded
+    box = scroller.controls[2]
+    assert box.content is users and box.border is not None and scrolled[-1] == box.key
 
     help_layer["keys"](Key("Escape"))  # ends the tour: the screen is back as it was
-    assert users.border is None and sidebar.opacity in (None, 1) and users.opacity in (None, 1)
+    assert scroller.controls == [scroller.controls[0], docs, users] and docs.key is None and users.key is None
+    assert sidebar.opacity in (None, 1) and users.opacity in (None, 1)
+
+
+def test_every_tour_step_points_at_a_section():
+    screens = [*system_help.TOURS, *system_help.DOCUMENT_LISTS, *system_help.ARCHIVED_LISTS]
+    for screen in screens:
+        assert len(system_help.targets_for(screen)) == len(system_help.tour_for(screen)), screen

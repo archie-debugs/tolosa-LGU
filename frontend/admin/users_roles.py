@@ -600,6 +600,8 @@ def build_users_roles_view(
         padding=20,
         expand=False,
     )
+    # What "Show me how" scrolls to and lights up.
+    filter_card.data, users_card.data = "tour-users-filters", "tour-users-accounts"
     sections = [
         widgets.banner("Users & Roles", "Manage system accounts, roles, permissions, and account status.", ft.Icons.MANAGE_ACCOUNTS),
         filter_card,
@@ -627,6 +629,7 @@ def build_users_roles_view(
                         office_table if widgets.phone else ft.Row([office_table], scroll=ft.ScrollMode.AUTO),
                     ],
                     spacing=16,
+                    data="tour-users-offices",
                 ),
                 padding=20,
                 expand=False,

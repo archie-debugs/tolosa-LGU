@@ -98,12 +98,14 @@ def build_todays_documents_view(page, api, surface_card, today=None, open_detail
 
     temporary = TemporaryDocuments(page, api, widgets, files, card_title, empty_state, open_details=open_details)
     go_to(today, update=False)
+    cards = [surface_card(date_bar, padding=ft.Padding(14, 18, 18, 18)), surface_card(temporary.day_card, padding=20),
+             surface_card(temporary.archive_card, padding=20)]
+    for card, key in zip(cards, ["tour-day-pick", "tour-day-list", "tour-day-archive"]):
+        card.data = key  # what "Show me how" scrolls to and lights up
     return ft.Column(
         [
             widgets.banner("Documents for SB Members", "Temporary ordinances and MOAs for a day. They appear right away in the SB Member app.", ft.Icons.DESCRIPTION),
-            surface_card(date_bar, padding=ft.Padding(14, 18, 18, 18)),
-            surface_card(temporary.day_card, padding=20),
-            surface_card(temporary.archive_card, padding=20),
+            *cards,
         ],
         spacing=16,
     )
@@ -164,7 +166,7 @@ def build_archived_temporary_view(page, api, surface_card, today=None, open_deta
             widgets.banner("Archived Temporary Docs", "MOAs from Documents for SB Members whose day has passed. Ordinances are not archived.",
                            ft.Icons.INVENTORY_2_OUTLINED),
             # The day card is not on this page, so its messages ("Deleted for good.") show here.
-            surface_card(ft.Column([temporary.notice_text, temporary.archive_card], spacing=12), padding=20),
+            surface_card(ft.Column([temporary.notice_text, temporary.archive_card], spacing=12, data="tour-temp-archive"), padding=20),
         ],
         spacing=16,
     )
