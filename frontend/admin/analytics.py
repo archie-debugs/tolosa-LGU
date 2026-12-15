@@ -225,7 +225,7 @@ def build_analytics_view(
 
     def render_recent(documents):
         rows = []
-        for item in documents:
+        for item in documents[:5]:  # the newest five; the backend sends ten
             status = str(item.get("status") or "-")
             meta = [part for part in (item.get("document_type"), item.get("current_office"), item.get("date_registered")) if part]
             chips = [

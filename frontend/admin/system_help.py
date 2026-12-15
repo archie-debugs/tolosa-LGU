@@ -155,7 +155,7 @@ TOURS = {
         (A.center, "Processing", "Average processing time from registration to completion, how many are Awaiting action, "
                                  "the Longest pending one, and what was Completed and Archived this month."),
         (A.center, "The breakdowns", "By Document Type, By Category, and By Current Office: which office is holding the most right now."),
-        (A.center, "Recently Registered", "The latest documents added, with each one's status, type, office and date."),
+        (A.center, "Recently Registered", "The five latest documents added, with each one's status, type, office and date."),
         (A.top_right, "Refresh", "Loads the latest numbers."),
     ],
     "Announcements": [
