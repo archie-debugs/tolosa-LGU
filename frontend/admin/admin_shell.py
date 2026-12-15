@@ -546,7 +546,7 @@ def render_shell(
         help_layer = help_drawer.mount(
             page, screen=lambda: shell_nav_items[selected_index][1] if shell_nav_items else "",
             user=account.get("name") or current_user, role=account.get("role"), is_dark=is_dark,
-            send_feedback=system_help["send_feedback"],
+            send_feedback=system_help["send_feedback"], scroller=content_scroll,
         )
         page.on_keyboard_event = help_layer["keys"]
 
@@ -777,7 +777,7 @@ def render_shell(
             tooltip="Account",
         )
         # The bell stays beside the profile button, at the right end of the bar.
-        right = ft.Row([*([help_layer["button"]] if help_layer else []), *([bell_button()] if notifications else []), profile_menu],
+        right = ft.Row([*([help_layer["button"]] if help_layer else []), *([ft.Container(bell_button(), key="tour-bell", border_radius=22)] if notifications else []), profile_menu],
                        spacing=4, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
         profile_bar.content = ft.Row(
             leading + [right],

@@ -165,6 +165,25 @@ TOURS["My Account"] = TOURS["Settings"][:1] + [(A.center, "Your details", "Your 
                                                                            "in Users & Roles; you can change your name and email.")]
 
 
+# The real section each "Show me how" step points at, by key. A screen not listed keeps the plain card.
+TOUR_TARGETS = {"Dashboard": ["tour-documents", "tour-users", "tour-bell"],
+                "Analytics": ["tour-analytics-totals", "tour-analytics-breakdowns", "tour-analytics-recent"]}
+
+
+def find_path(root, key):
+    """[root, ..., control with this key], or None. Walks .controls and .content."""
+    if getattr(root, "key", None) == key:
+        return [root]
+    kids = list(getattr(root, "controls", None) or [])
+    if isinstance(getattr(root, "content", None), ft.Control):
+        kids.append(root.content)
+    for kid in kids:
+        path = find_path(kid, key)
+        if path:
+            return [root, *path]
+    return None
+
+
 def _documents_tour(screen):
     kind = {"Ordinances": "ordinances", "Resolutions": "resolutions", "Letter Requests": "letter requests"}.get(screen, "documents")
     filters = "Type, Status, Office, Public option and From/To year"
@@ -220,7 +239,7 @@ def tour_for(screen):
     return TOURS.get("Archived" if screen in ARCHIVED_LISTS else screen, TOURS["default"])
 
 
-def mount(page, *, screen, user, role, is_dark, send_feedback):
+def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None):
     """The help layer for one drawn workspace.
 
     `screen()` names the open screen; `send_feedback(payload)` returns (True, body) or (False, message).
@@ -235,6 +254,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
     tint = ft.Colors.with_opacity(0.08, ft.Colors.BLUE_700)
     # What's new stays read for the rest of the session, across screens.
     state = {"open": False, "tab": "screen", "article": None, "tour": None}
+    fx = {"undo": [], "card": None}  # the tour's changes to the real screen, undone after each step
 
     layer = ft.Stack([], left=0, top=0, right=0, bottom=0)
     # The tour dims the whole window, sidebar included, so it sits on the page's overlay, not in the screen.
@@ -243,14 +263,15 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
                            visible=not getattr(page, "help_seen_new", False))
     button = ft.Stack([ft.IconButton(ft.Icons.HELP_OUTLINE, tooltip="Help (F1)", icon_color=accent, on_click=lambda _: toggle()), new_dot])
     # It opens and closes like the notification card: it fades, slides and grows out of the top-right corner.
-    drawer = ft.Container(width=420, bgcolor=surface, border=ft.Border(left=ft.BorderSide(1, line)), padding=16,
+    drawer = ft.Container(width=420, top=0, right=0, bottom=0, bgcolor=surface, border=ft.Border(left=ft.BorderSide(1, line)), padding=16,
                           shadow=ft.BoxShadow(blur_radius=24, color=ft.Colors.with_opacity(0.2, ft.Colors.BLACK)),
                           visible=False, opacity=0, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
                           animate_opacity=ft.Animation(200, ft.AnimationCurve.EASE_OUT),
                           animate_offset=ft.Animation(PANEL_ANIMATION_MS, ft.AnimationCurve.EASE_OUT_CUBIC),
                           animate_scale=ft.Animation(PANEL_ANIMATION_MS, ft.AnimationCurve.EASE_OUT_CUBIC))
-    # No scrim: the screen beside the drawer stays usable. Built once, so the drawer's animation plays.
-    layer.controls = [ft.TransparentPointer(ft.Container(drawer, alignment=ft.alignment.top_right), left=0, top=0, right=0, bottom=0)]
+    # No scrim: the screen beside the drawer stays usable, but the drawer itself must swallow clicks
+    # (a TransparentPointer let them reach the top-bar buttons behind it). Built once, so the animation plays.
+    layer.controls = [drawer]
     moves = {"token": 0}
     # The search box lives across redraws, so typing never loses focus; only its results are rebuilt.
     search_box = ft.TextField(hint_text="Search help", prefix_icon=ft.Icons.SEARCH, dense=True)
@@ -369,12 +390,37 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
             tab_row, ft.Divider(height=1), inner,
         ], spacing=8, expand=True)
 
-    def tour_controls():
+    # ---------- The tour: each step scrolls to the real section it talks about, lights it up and fades the rest ----------
+    GLOW = ft.Colors.AMBER_400
+    NAVY = "#0b3a78"
+
+    def keep(ctrl, *names):
+        """Remember these properties so the step's changes to the real screen can be undone."""
+        saved = {n: getattr(ctrl, n, None) for n in names}
+        fx["undo"].append(lambda: [setattr(ctrl, n, v) for n, v in saved.items()])
+
+    def clear_fx():
+        for undo in reversed(fx["undo"]):
+            undo()
+        fx["undo"].clear()
+
+    def step_info():
         steps = tour_for(screen())
         index = state["tour"]
         where, title, text = steps[index]
+        targets = TOUR_TARGETS.get(screen(), [])
+        return steps, index, where, title, text, targets[index] if index < len(targets) else None
+
+    def dots(index, count):
+        return ft.Row([ft.Container(width=22 if n == index else 8, height=8, border_radius=4,
+                                    bgcolor=GLOW if n <= index else ft.Colors.with_opacity(0.3, ft.Colors.WHITE),
+                                    animate=ft.Animation(300, ft.AnimationCurve.EASE_OUT)) for n in range(count)], spacing=5)
+
+    def tour_controls(found):
+        steps, index, where, title, text, _ = step_info()
         last = index == len(steps) - 1
         card = ft.Container(ft.Column([
+            dots(index, len(steps)),
             ft.Text(f"Step {index + 1} of {len(steps)}", size=11, color=ft.Colors.AMBER_200),
             ft.Text(title, size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
             ft.Text(text, size=13, color=ft.Colors.WHITE),
@@ -382,9 +428,51 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
                     ft.Container(expand=True),
                     *([ft.OutlinedButton("Back", on_click=lambda _: move_tour(-1), style=ft.ButtonStyle(color=ft.Colors.WHITE))] if index else []),
                     ft.FilledButton("Done" if last else "Next", on_click=lambda _: move_tour(1))]),
-        ], spacing=8, tight=True), width=340, bgcolor="#0b3a78", border_radius=14, padding=16, border=ft.border.all(2, ft.Colors.AMBER_300))
-        return [ft.Container(bgcolor=ft.Colors.with_opacity(0.45, ft.Colors.BLACK), left=0, top=0, right=0, bottom=0),
-                ft.Container(card, alignment=where, padding=60, left=0, top=0, right=0, bottom=0)]
+        ], spacing=8, tight=True), width=340, bgcolor=NAVY, border_radius=14, padding=16, border=ft.border.all(2, ft.Colors.AMBER_300),
+            shadow=ft.BoxShadow(blur_radius=30, color=ft.Colors.with_opacity(0.45, ft.Colors.BLACK)),
+            # It starts low and see-through; light_up() slides it in.
+            opacity=0, offset=ft.Offset(0, 0.15), animate_opacity=ft.Animation(250, ft.AnimationCurve.EASE_OUT),
+            animate_offset=ft.Animation(420, ft.AnimationCurve.EASE_OUT_BACK))
+        fx["card"] = card
+        # With a target the screen around it fades instead, so the target stays bright; without one, the plain shade.
+        # The bottom layer also catches clicks, so the screen can't be used mid-tour.
+        return [ft.Container(bgcolor=ft.Colors.with_opacity(0 if found else 0.45, ft.Colors.BLACK), left=0, top=0, right=0, bottom=0,
+                             on_click=lambda _: None),
+                ft.Container(card, alignment=ft.alignment.bottom_right if found else where, padding=40, left=0, top=0, right=0, bottom=0)]
+
+    def light_up(path):
+        """Phase 1 turns the animations on, phase 2 makes the changes, so every change animates."""
+        target = path[-1] if path else None
+        faded = []
+        if target is not None:
+            keep(target, "border", "shadow", "animate")
+            target.animate = ft.Animation(350, ft.AnimationCurve.EASE_IN_OUT)
+            # Everything not on the way to the target fades: sidebar, top bar, the other sections.
+            outer = [c for c in getattr(page, "controls", []) if c is not path[0]]
+            inner = [c for parent, child in zip(path, path[1:]) for c in (getattr(parent, "controls", None) or []) if c is not child]
+            for c in outer + inner:
+                keep(c, "opacity", "animate_opacity")
+                c.animate_opacity = ft.Animation(350, ft.AnimationCurve.EASE_OUT)
+                faded.append(c)
+        page.update()
+        time.sleep(0.05)
+        if target is not None:
+            target.border = ft.border.all(3, GLOW)
+            target.shadow = ft.BoxShadow(spread_radius=4, blur_radius=28, color=ft.Colors.with_opacity(0.55, GLOW))
+            for c in faded:
+                c.opacity = 0.15
+        fx["card"].opacity, fx["card"].offset = 1, ft.Offset(0, 0)
+        page.update()
+
+    def show_step():
+        clear_fx()
+        key = step_info()[5]
+        path = next((p for p in (find_path(root, key) for root in getattr(page, "controls", [])) if p), None) if key else None
+        tour_box.controls = tour_controls(path)
+        draw()
+        light_up(path)
+        if path and scroller is not None and scroller in path:
+            scroller.scroll_to(key=key, duration=700, curve=ft.AnimationCurve.EASE_IN_OUT_CUBIC)
 
     def place(opened):
         """The open or closed end of the drawer's animation."""
@@ -420,8 +508,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
         if state["open"]:
             fill_drawer()
         page.overlay[:] = [item for item in page.overlay if getattr(item, "data", None) != "help-tour"]
-        if state["tour"] is not None:
-            tour_box.controls = tour_controls()
+        if state["tour"] is not None:  # show_step() fills it
             page.overlay.append(tour_box)
 
     def redraw():
@@ -449,16 +536,17 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
 
     def start_tour():
         state["open"], state["tour"] = False, 0
-        draw()
         hide()
+        show_step()
 
     def move_tour(step):
         state["tour"] += step
         if state["tour"] >= len(tour_for(screen())):
             return end_tour()
-        redraw()
+        show_step()
 
     def end_tour():
+        clear_fx()
         state["tour"] = None
         redraw()
 
@@ -471,6 +559,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback):
 
     def screen_changed():
         # The drawer follows you to the next screen, showing that screen's help.
+        clear_fx()
         state["article"], state["tour"] = None, None
         draw()
 
