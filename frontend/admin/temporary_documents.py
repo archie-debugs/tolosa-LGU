@@ -33,7 +33,7 @@ class TemporaryDocuments:
         self.notice_text = ft.Text("", size=12)
         self.list_column = ft.Column(spacing=0)
         self.add_column = ft.Column(spacing=12)
-        self.archive_column = ft.Column(spacing=0, key="tour-temp-rows")
+        self.archive_column = ft.Column(spacing=0, data="tour-temp-rows")
         self.due_badge = ft.Row([], spacing=0)
         self.search_field = ft.TextField(
             hint_text="Search ordinances by title or number", prefix_icon=ft.Icons.SEARCH, expand=True, height=46,

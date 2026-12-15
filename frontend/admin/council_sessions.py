@@ -133,7 +133,7 @@ def build_sessions_view(page, surface_card, api, *, can_manage):
         return [
             ui.banner("Sessions", "The SB's regular and special sessions, and who attended each.", ft.Icons.EVENT_NOTE),
             message,
-            surface_card(ft.Column(key="tour-sessions-list", controls=[
+            surface_card(ft.Column(data="tour-sessions-list", controls=[
                 ui.card_title("Sessions in the term", ft.Icons.EVENT_NOTE_OUTLINED,
                               subtitle="Regular and special sessions are numbered separately within a term."),
                 ft.Row([term_choice], spacing=12, wrap=True),
@@ -240,7 +240,7 @@ def build_sessions_view(page, surface_card, api, *, can_manage):
                 "Delete", go)
 
     def keyed(control, key):
-        control.key = key  # what "Show me how" scrolls to and lights up
+        control.data = key  # what "Show me how" scrolls to and lights up
         return control
 
     def session_controls():
@@ -283,7 +283,7 @@ def build_sessions_view(page, surface_card, api, *, can_manage):
                            ft.Text(HIDDEN_DRAFT + " Press Schedule when the date is final.", size=12, color=ft.Colors.AMBER_800, expand=True)],
                           spacing=6)] if session["status"] == "Draft" and can_manage else []),
             ], spacing=12), padding=20),
-            surface_card(ft.Column(key="tour-session-attendance", controls=[
+            surface_card(ft.Column(data="tour-session-attendance", controls=[
                 ui.card_title("Attendance", ft.Icons.HOW_TO_REG_OUTLINED, subtitle=subtitle),
                 *attendance_actions,
                 ft.Column(rows or [ui.empty_box("No members were in office on this date. Check the roster under Members & Committees.")], spacing=8),

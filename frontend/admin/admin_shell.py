@@ -214,7 +214,7 @@ def render_shell(
     # =========================================================
 
     content_holder = ft.Container(
-        key="tour-screen",  # "Show me how" lights up the whole screen when a step has nothing more exact to point at
+        data="tour-screen",  # "Show me how" lights up the whole screen when a step has nothing more exact to point at
         padding=ft.Padding(left=16, top=4, right=16, bottom=16),
         bgcolor=colors["canvas"],
         border=None,
@@ -778,8 +778,8 @@ def render_shell(
             tooltip="Account",
         )
         # The bell stays beside the profile button, at the right end of the bar.
-        right = ft.Row([*([help_layer["button"]] if help_layer else []), *([ft.Container(bell_button(), key="tour-bell", border_radius=22)] if notifications else []), profile_menu],
-                       spacing=4, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER, key="tour-account")
+        right = ft.Row([*([help_layer["button"]] if help_layer else []), *([ft.Container(bell_button(), data="tour-bell", border_radius=22)] if notifications else []), profile_menu],
+                       spacing=4, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER, data="tour-account")
         profile_bar.content = ft.Row(
             leading + [right],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN if compact else ft.MainAxisAlignment.END,
@@ -793,7 +793,7 @@ def render_shell(
 
     sidebar_divider = ft.Container(height=1, bgcolor=ft.Colors.with_opacity(0.2, ft.Colors.WHITE), margin=ft.Padding(left=12, top=0, right=12, bottom=0))
     sidebar_panel = ft.Container(
-        key="tour-menu",
+        data="tour-menu",
         width=SIDEBAR_WIDTH,
         content=ft.Stack(
             [

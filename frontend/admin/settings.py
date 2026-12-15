@@ -121,7 +121,7 @@ def _settings_page(ui, subtitle, left, right):
 
 def _card(ui, title, subtitle, icon, rows):
     return ft.Container(
-        key=tour_key(title),  # what "Show me how" scrolls to and lights up
+        data=tour_key(title),  # what "Show me how" scrolls to and lights up
         content=ft.Column([ui.card_title(title, icon, subtitle=subtitle), ft.Divider(height=1, color=ui.line_color()), *rows], spacing=14),
         padding=20,
         bgcolor=ui.card_color(),
@@ -304,7 +304,7 @@ def _profile_card(ui, profile, edit_profile, note=None, account=None):
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
     )
     return ft.Container(
-        key=tour_key("My Profile"),
+        data=tour_key("My Profile"),
         content=ft.Column([
             ui.card_title("My Profile", ft.Icons.PERSON_OUTLINE, subtitle="Your account information."),
             ft.Divider(height=1, color=ui.line_color()),

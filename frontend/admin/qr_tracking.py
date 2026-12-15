@@ -40,7 +40,7 @@ def build_qr_tracking_view(page, api, surface_card, open_details=None):
 
     updated_text = ft.Text("", size=11, color=muted_color())
     error_text = ft.Text("", size=12, color=ft.Colors.RED_700, visible=False)
-    kpi_row = ft.ResponsiveRow(spacing=12, run_spacing=12, key="tour-qr-tiles")
+    kpi_row = ft.ResponsiveRow(spacing=12, run_spacing=12, data="tour-qr-tiles")
     transit_title = ft.Text("In transit", size=17, weight=ft.FontWeight.BOLD, color=link_color())
     transit_header = ft.Container()
     transit_list = ft.Column(spacing=0)
@@ -264,7 +264,7 @@ def build_qr_tracking_view(page, api, surface_card, open_details=None):
             surface_card(
                 ft.Column(
                     [
-                        ft.Row([scan_box, track_button], spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER, key="tour-qr-scan"),
+                        ft.Row([scan_box, track_button], spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER, data="tour-qr-scan"),
                         trail_panel,
                     ],
                     spacing=14,
@@ -297,7 +297,7 @@ def build_qr_tracking_view(page, api, surface_card, open_details=None):
                             padding=20,
                         ),
                         col={"xs": 12, "xl": 5},
-                        key="tour-qr-activity",
+                        data="tour-qr-activity",
                     ),
                 ],
                 spacing=16,

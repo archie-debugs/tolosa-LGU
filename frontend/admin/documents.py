@@ -141,6 +141,7 @@ def build_documents_view(
         on_change=lambda _: load(page_number=1),
         on_submit=lambda _: load(page_number=1),
         visible=can_search,
+        data="tour-doc-search",
         **{**field_style, "content_padding": ft.Padding(14, 14, 14, 14)},
     )
     type_filter = dropdown("Type", [(ALL, ALL)])
@@ -166,8 +167,8 @@ def build_documents_view(
     notice_text = ft.Text("", size=12, visible=False)
     result_text = widgets.hint("")
     selection_bar = ft.Container(visible=False)
-    rows_column = ft.Column(spacing=0, key="tour-doc-rows")
-    pagination = ft.Row(spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True)
+    rows_column = ft.Column(spacing=0, data="tour-doc-rows")
+    pagination = ft.Row(spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True, data="tour-doc-pages")
 
     def show_notice(message, error=False):
         notice_text.value = message
@@ -603,18 +604,18 @@ def build_documents_view(
     header_actions = []
     if can_register and open_register and not archived:
         header_actions.append(ft.FilledButton(
-            "Register document", icon=ft.Icons.ADD, on_click=lambda _: open_register(), height=44, key="tour-doc-register",
+            "Register document", icon=ft.Icons.ADD, on_click=lambda _: open_register(), height=44, data="tour-doc-register",
             style=ft.ButtonStyle(shape=pill, bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE, padding=ft.Padding(18, 0, 18, 0)),
         ))
     if can_import and open_bulk_register and not archived:
         header_actions.append(ft.OutlinedButton(
-            "Multiple registration", icon=ft.Icons.UPLOAD_FILE, on_click=lambda _: open_bulk_register(), height=44,
+            "Multiple registration", icon=ft.Icons.UPLOAD_FILE, on_click=lambda _: open_bulk_register(), height=44, data="tour-doc-bulk",
             style=ft.ButtonStyle(shape=pill, bgcolor=ft.Colors.WHITE, color=ft.Colors.BLUE_800, side=ft.BorderSide(1, ft.Colors.WHITE), padding=ft.Padding(18, 0, 18, 0)),
         ))
 
     if can_print and print_list and not archived:
         header_actions.append(ft.OutlinedButton(
-            "Print list", icon=ft.Icons.PRINT_OUTLINED, on_click=lambda _: print_list(), height=44,
+            "Print list", icon=ft.Icons.PRINT_OUTLINED, on_click=lambda _: print_list(), height=44, data="tour-doc-print",
             style=ft.ButtonStyle(shape=pill, bgcolor=ft.Colors.WHITE, color=ft.Colors.BLUE_800, side=ft.BorderSide(1, ft.Colors.WHITE), padding=ft.Padding(18, 0, 18, 0)),
         ))
 
@@ -633,7 +634,7 @@ def build_documents_view(
             widgets.banner("Documents", "Every active legislative document, where it is, and what you can do with it.", ft.Icons.INVENTORY_2, actions=header_actions)
         )
     kpi_card = surface_card(kpi_row, padding=10 if phone else 18, expand=False)
-    kpi_card.key = "tour-doc-tiles"
+    kpi_card.data = "tour-doc-tiles"
     list_card = surface_card(
         ft.Column(
             [
@@ -641,15 +642,16 @@ def build_documents_view(
                     [
                         search_field,
                         # A phone keeps the search box wide with an icon-only button.
-                        ft.IconButton(ft.Icons.FILTER_ALT_OFF_OUTLINED, icon_color=accent, tooltip="Clear filters", on_click=clear_filters)
+                        ft.IconButton(ft.Icons.FILTER_ALT_OFF_OUTLINED, icon_color=accent, tooltip="Clear filters", on_click=clear_filters,
+                                      data="tour-doc-clear")
                         if phone else
-                        ft.TextButton("Clear filters", icon=ft.Icons.FILTER_ALT_OUTLINED, on_click=clear_filters, style=ft.ButtonStyle(color=accent)),
+                        ft.TextButton("Clear filters", icon=ft.Icons.FILTER_ALT_OUTLINED, on_click=clear_filters, style=ft.ButtonStyle(color=accent),
+                                      data="tour-doc-clear"),
                     ],
                     spacing=12,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    key="tour-doc-search",
                 ),
-                ft.Row(filter_controls, spacing=16, run_spacing=12, wrap=True),
+                ft.Row(filter_controls, spacing=16, run_spacing=12, wrap=True, data="tour-doc-filters"),
                 selection_bar,
                 ft.Row([result_text, notice_text], spacing=12, wrap=True),
                 rows_column,

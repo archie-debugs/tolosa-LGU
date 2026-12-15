@@ -67,7 +67,7 @@ def build_audit_logs_view(
         ft.Row([widgets.labelled(search_field), apply_button, clear_button], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER)
     )
 
-    filters_card = ft.Container(key="tour-audit-filters",
+    filters_card = ft.Container(data="tour-audit-filters",
         content=ft.Column(
             [
                 search_row,
@@ -93,7 +93,7 @@ def build_audit_logs_view(
     )
 
     results_card = ft.Container(
-        key="tour-audit-results",
+        data="tour-audit-results",
         content=ft.Column(
             [
                 widgets.card_title("Activity", ft.Icons.TABLE_ROWS_OUTLINED, subtitle="Newest first. Select a row to see its full details."),
@@ -111,7 +111,7 @@ def build_audit_logs_view(
     )
 
     export_button = ft.FilledButton(
-        "Export", icon=ft.Icons.DOWNLOAD, on_click=export, height=44, key="tour-audit-export",
+        "Export", icon=ft.Icons.DOWNLOAD, on_click=export, height=44, data="tour-audit-export",
         style=ft.ButtonStyle(shape=ft.StadiumBorder(), bgcolor=ft.Colors.WHITE, color=ft.Colors.BLUE_800, padding=ft.Padding(18, 0, 18, 0)),
     )
     return ft.Column(

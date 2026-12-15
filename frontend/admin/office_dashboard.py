@@ -43,7 +43,7 @@ def build_office_queue_view(
     header_holder = ft.Container()
     updated_text = widgets.hint("")
     notice_text = ft.Text("", size=12, visible=False)
-    kpi_row = ft.ResponsiveRow(columns=10, spacing=12, run_spacing=12, key="tour-office-kpis")
+    kpi_row = ft.ResponsiveRow(columns=10, spacing=12, run_spacing=12, data="tour-office-kpis")
     incoming_title, holding_title, outgoing_title = widgets.title("To receive"), widgets.title("Hold"), widgets.title("Pending")
     passed_title = widgets.title("Passed on")
     incoming_list, holding_list, outgoing_list, passed_list, activity_list = (ft.Column(spacing=0) for _ in range(5))
@@ -339,14 +339,14 @@ def build_office_queue_view(
             # The two short queues sit side by side so neither leaves half the width empty.
             ft.ResponsiveRow(
                 [
-                    ft.Container(half_card(incoming_title, "Oldest first. Scan a document's QR code once it is physically in your office to receive it, or return it if it was not meant for you.", incoming_list), col={"xs": 12, "lg": 6}, key="tour-office-incoming"),
+                    ft.Container(half_card(incoming_title, "Oldest first. Scan a document's QR code once it is physically in your office to receive it, or return it if it was not meant for you.", incoming_list), col={"xs": 12, "lg": 6}, data="tour-office-incoming"),
                     ft.Container(half_card(outgoing_title, "Sent by this office, not yet received. Oldest first; cancel a handoff that went to the wrong office.", outgoing_list), col={"xs": 12, "lg": 6}),
                 ],
                 spacing=16,
                 run_spacing=16,
                 vertical_alignment=ft.CrossAxisAlignment.START,
             ),
-            ft.Container(key="tour-office-hold", content=surface_card(
+            ft.Container(data="tour-office-hold", content=surface_card(
                 ft.Column(
                     [
                         holding_title,
@@ -361,7 +361,7 @@ def build_office_queue_view(
             )),
             ft.ResponsiveRow(
                 [
-                    ft.Container(half_card(passed_title, "Received by another office. Track where each one goes next.", passed_list), col={"xs": 12, "lg": 6}, key="tour-office-passed"),
+                    ft.Container(half_card(passed_title, "Received by another office. Track where each one goes next.", passed_list), col={"xs": 12, "lg": 6}, data="tour-office-passed"),
                     ft.Container(half_card(widgets.title("Recent activity"), None, activity_list), col={"xs": 12, "lg": 6}),
                 ],
                 spacing=16,
