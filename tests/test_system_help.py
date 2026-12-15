@@ -161,3 +161,20 @@ def test_every_tour_step_points_at_a_section():
     screens = [*system_help.TOURS, *system_help.DOCUMENT_LISTS, *system_help.ARCHIVED_LISTS]
     for screen in screens:
         assert len(system_help.targets_for(screen)) == len(system_help.tour_for(screen)), screen
+
+
+def test_the_office_dashboard_tour_follows_whether_an_office_is_open():
+    page = DummyPage()
+    offices = ft.Column([ft.Container(ft.Text("o1"), data="tour-offices-first")], data="tour-offices-list")
+    page.controls = [ft.Column([offices])]
+    help_layer = system_help.mount(page, screen=lambda: "Office Dashboard", user="u", role="r", is_dark=False, send_feedback=None)
+    help_layer["keys"](Key("F1"))
+    click(tappable(help_layer["layer"], "Show me how this screen works"))
+    tour = lambda: next(item for item in page.overlay if getattr(item, "data", None) == "help-tour")
+    assert "Every office" in texts(tour()) and "Step 1 of 3" in texts(tour())
+    help_layer["keys"](Key("Escape"))
+
+    page.controls = [ft.Column([ft.ResponsiveRow([], data="tour-office-kpis")])]  # an office is open
+    help_layer["keys"](Key("F1"))
+    click(tappable(help_layer["layer"], "Show me how this screen works"))
+    assert "Today's numbers" in texts(tour()) and "Step 1 of 4" in texts(tour())

@@ -378,7 +378,7 @@ def build_office_overview_view(page, api, surface_card, open_office):
     """Every active office's workload, for the Super Administrator. `open_office(office)` opens one."""
     widgets = TrackingWidgets(page)
     notice_text = ft.Text("", size=12, color=ft.Colors.RED_700, visible=False)
-    rows_column = ft.Column(spacing=12)
+    rows_column = ft.Column(spacing=12, data="tour-offices-list")
     tint = widgets.tone("#F7FAFE", "#1B2430")
     count_tint = widgets.tone("#EDF3FC", "#22303D")
 
@@ -489,6 +489,7 @@ def build_office_overview_view(page, api, surface_card, open_office):
                 page.update()
             return
         rows_column.controls = [office_row(office) for office in payload.get("items") or []] or [widgets.empty("No active offices found.")]
+        rows_column.controls[0].data = rows_column.controls[0].data or "tour-offices-first"  # what "Show me how" points at
         if update:
             page.update()
 
@@ -497,7 +498,8 @@ def build_office_overview_view(page, api, surface_card, open_office):
         [
             widgets.banner(
                 "Office Dashboard", "Every active office's workload. Select an office to see its queue.", ft.Icons.ACCOUNT_BALANCE,
-                corner=ft.IconButton(ft.Icons.REFRESH, icon_color=ft.Colors.WHITE, tooltip="Refresh", on_click=lambda _: load()),
+                corner=ft.IconButton(ft.Icons.REFRESH, icon_color=ft.Colors.WHITE, tooltip="Refresh", on_click=lambda _: load(),
+                                     data="tour-offices-refresh"),
             ),
             notice_text,
             surface_card(rows_column, padding=18),
