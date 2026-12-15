@@ -148,10 +148,15 @@ TOURS = {
         (A.top_right, "Export", "Downloads the filtered log, e.g. for an inspection."),
     ],
     "Analytics": [
-        (A.top_center, "The totals", "Total Documents, Pending, Completed, Average processing time from registration to "
-                                     "completion, and the Longest pending."),
+        (A.top_center, "The totals", "Total Documents, Active, Pending, Completed, Archived and Added This Month. Click "
+                                     "Total Documents or Archived to open that list."),
+        (A.center, "Document Status", "Every document by its current status, with how many have each one."),
+        (A.center, "Monthly Activity", "How many documents were registered each month; the latest month is highlighted."),
+        (A.center, "Processing", "Average processing time from registration to completion, how many are Awaiting action, "
+                                 "the Longest pending one, and what was Completed and Archived this month."),
         (A.center, "The breakdowns", "By Document Type, By Category, and By Current Office: which office is holding the most right now."),
-        (A.bottom_center, "Over time", "Monthly Activity and Recently Registered. Refresh analytics loads the latest numbers."),
+        (A.center, "Recently Registered", "The latest documents added, with each one's status, type, office and date."),
+        (A.top_right, "Refresh", "Loads the latest numbers."),
     ],
     "Announcements": [
         (A.top_center, "Homepage announcements", "What the public homepage shows under Announcements."),
@@ -196,7 +201,8 @@ TOUR_TARGETS = {
     "Users & Roles": ["tour-users-accounts", "tour-users-accounts", "tour-users-offices"],
     "Active Sessions": ["tour-active-sessions", "tour-active-sessions"],
     "Audit Logs": ["tour-audit-results", "tour-audit-filters", "tour-audit-export"],
-    "Analytics": ["tour-analytics-totals", "tour-analytics-breakdowns", "tour-analytics-recent"],
+    "Analytics": ["tour-analytics-totals", "tour-analytics-status", "tour-analytics-monthly", "tour-analytics-processing",
+                  "tour-analytics-breakdowns", "tour-analytics-recent", "tour-analytics-refresh"],
     "Announcements": ["tour-ann-list", "tour-ann-add", "tour-ann-save"],
     "Feedback": ["tour-fb-tiles", "tour-fb-rows", "tour-fb-filters"],
     "Settings": ["tour-settings-my-profile", "tour-settings-system-configuration", "tour-settings-document-retention",
