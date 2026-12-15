@@ -50,6 +50,7 @@ WHATS_NEW = [
 SHORTCUTS = [("F1  or  Ctrl + /", "Open or close help"), ("Esc", "Close help or the tour"), ("Enter in a search box", "Search")]
 # "Show me how": (where the card sits, title, text) for each step, naming the screen's real buttons, tiles and filters.
 A = ft.alignment
+ALL_OFFICES = "Office Dashboard · All offices"
 TOURS = {
     "default": [
         (A.center_left, "The menu", "Every screen you can use is on the left. Groups like Documents open to show their parts."),
@@ -65,13 +66,21 @@ TOURS = {
                                   "Click an item to go straight to it."),
     ],
     "Office Dashboard": [
-        (A.top_center, "Today's numbers", "To receive, Hold, Pending, Sent today and Received today, for your office only."),
+        (A.top_center, "Today's numbers", "To receive, Hold, Pending, Sent today and Received today, for this office only."),
         (A.center, "To receive", "Documents another office passed to you. Receive once the paper is in your hands; Return sends "
                                  "it back without receiving it."),
         (A.center, "Hold", "What your office has right now. Search by tracking number or title, then Pass on to send one to "
                            "the next office."),
         (A.bottom_center, "Passed on", "Sent and not yet received? Cancel handoff calls it back. Track shows where it went. "
                                        "Super Administrators pick any office from All offices to watch it, read-only."),
+    ],
+    # The Office Dashboard before an office is picked: the Super Administrator's list of every office.
+    ALL_OFFICES: [
+        (A.center, "Every office", "Each active office with its counts: To receive (passed to it, not yet received), Hold "
+                                   "(it has now) and Pending (it sent, not yet received). A red chip marks ones overdue to receive."),
+        (A.center, "Open an office", "Click an office to see its queue: what it has to receive, holds and passed on. "
+                                     "All offices brings you back to this list."),
+        (A.top_right, "Refresh", "Loads the latest counts for every office."),
     ],
     "QR Tracking": [
         (A.top_center, "Scan or type", "Point the scanner at a document's QR label, or type its tracking number, and press "
@@ -176,6 +185,7 @@ TOUR_TARGETS = {
     "default": ["tour-menu", "tour-account", "tour-screen"],
     "Dashboard": ["tour-documents", "tour-users", "tour-bell"],
     "Office Dashboard": ["tour-office-kpis", "tour-office-incoming", "tour-office-hold", "tour-office-passed"],
+    ALL_OFFICES: ["tour-offices-list", "tour-offices-first", "tour-offices-refresh"],
     "QR Tracking": ["tour-qr-scan", "tour-qr-tiles", "tour-qr-activity"],
     "Archived": ["tour-doc-rows", "tour-doc-search", "tour-doc-filters", "tour-doc-clear", "tour-doc-rows", "tour-doc-pages"],
     "Quasi-Judicial Documents": ["tour-qj-rows", "tour-qj-tiles", "tour-qj-filters"],
@@ -447,11 +457,18 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None):
             undo()
         fx["undo"].clear()
 
+    def tour_screen():
+        """The open screen, telling the Office Dashboard's list of every office apart from one office's queue."""
+        name = screen()
+        if name == "Office Dashboard" and any(find_path(root, "tour-offices-list") for root in getattr(page, "controls", [])):
+            return ALL_OFFICES
+        return name
+
     def step_info():
-        steps = tour_for(screen())
+        steps = tour_for(tour_screen())
         index = state["tour"]
         where, title, text = steps[index]
-        targets = targets_for(screen())
+        targets = targets_for(tour_screen())
         return steps, index, where, title, text, targets[index] if index < len(targets) else "tour-screen"
 
     def dots(index, count):
@@ -607,7 +624,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None):
 
     def move_tour(step):
         state["tour"] += step
-        if state["tour"] >= len(tour_for(screen())):
+        if state["tour"] >= len(tour_for(tour_screen())):
             return end_tour()
         show_step()
 
