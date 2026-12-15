@@ -32,7 +32,7 @@ def mount(screen="Documents", sent=None):
 
 def test_f1_opens_help_for_the_open_screen_and_esc_closes_it():
     page, help_layer = mount("Quasi-Judicial Documents")
-    drawer = help_layer["layer"].controls[0].content.content
+    drawer = help_layer["layer"].controls[0]
     assert not drawer.visible
 
     help_layer["keys"](Key("F1"))
@@ -118,3 +118,27 @@ def test_each_screen_has_its_own_tour_naming_its_features():
     # Letter Requests have no legislative stages, so their tour doesn't offer a Stage filter.
     assert "Stage" in system_help.tour_for("Ordinances")[2][2]
     assert "Stage" not in system_help.tour_for("Letter Requests")[2][2]
+
+
+def test_tour_scrolls_to_and_spotlights_the_section_it_talks_about():
+    page = DummyPage()
+    docs = ft.Container(ft.Text("docs"), key="tour-documents")
+    users = ft.Container(ft.Text("users"), key="tour-users")
+    sidebar = ft.Text("sidebar")
+    scroller = ft.Column([ft.Text("banner"), docs, users])
+    page.controls = [ft.Row([sidebar, scroller])]
+    scrolled = []
+    scroller.scroll_to = lambda **kw: scrolled.append(kw["key"])
+    help_layer = system_help.mount(page, screen=lambda: "Dashboard", user="u", role="r", is_dark=False,
+                                   send_feedback=None, scroller=scroller)
+    help_layer["keys"](Key("F1"))
+    click(tappable(help_layer["layer"], "Show me how this screen works"))
+    tour = lambda: next(item for item in page.overlay if getattr(item, "data", None) == "help-tour")
+
+    assert scrolled == ["tour-documents"] and docs.border is not None and users.border is None
+    assert sidebar.opacity == 0.15 and users.opacity == 0.15 and docs.opacity in (None, 1)
+    click(button(tour(), "Next"))
+    assert scrolled[-1] == "tour-users" and users.border is not None and docs.border is None and docs.opacity == 0.15
+
+    help_layer["keys"](Key("Escape"))  # ends the tour: the screen is back as it was
+    assert users.border is None and sidebar.opacity in (None, 1) and users.opacity in (None, 1)

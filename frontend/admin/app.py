@@ -3945,9 +3945,10 @@ def main(page: ft.Page, session=None):
             [
                 welcome_banner,
                 section_title(ft.Icons.DESCRIPTION_OUTLINED, "Documents", "Where every document stands right now."),
-                metric_grid(summary_items),
+                # Keys let "Show me how" scroll to and light up these sections.
+                ft.Container(metric_grid(summary_items), key="tour-documents", border_radius=16),
                 *([section_title(ft.Icons.PEOPLE_ALT_OUTLINED, "Users", "Accounts that can sign in to the system."),
-                   metric_grid(user_cards)] if has_permission("view_users") else []),
+                   ft.Container(metric_grid(user_cards), key="tour-users", border_radius=16)] if has_permission("view_users") else []),
             ],
             spacing=16,
         )
