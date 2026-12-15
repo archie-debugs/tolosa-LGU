@@ -38,7 +38,7 @@ def build_public_submissions_view(page, api, surface_card):
     accent = widgets.accent()
     state = {"items": [], "open": None}
     kpi_row = ft.ResponsiveRow(spacing=12, run_spacing=12)
-    rows = ft.Column(spacing=0)
+    rows = ft.Column(spacing=0, key="tour-qj-rows")
     notice = ft.Text("", size=12, color=ft.Colors.RED_700)
     result_text = widgets.hint("")
 
@@ -253,6 +253,7 @@ def build_public_submissions_view(page, api, surface_card):
     banner = widgets.banner("Quasi-Judicial Documents", "Complaints and documents sent from the public site. Opening one tells the sender it was viewed.",
                             ft.Icons.GAVEL, corner=refresh_button)
     kpi_card = surface_card(kpi_row, padding=10 if phone else 18, expand=False)
+    kpi_card.key = "tour-qj-tiles"
     list_card = surface_card(
         ft.Column(
             [
@@ -266,7 +267,7 @@ def build_public_submissions_view(page, api, surface_card):
                     spacing=12,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
-                ft.Row([filter_box(control) for control in [*filters, sort_filter]], spacing=16, run_spacing=12, wrap=True),
+                ft.Row([filter_box(control) for control in [*filters, sort_filter]], spacing=16, run_spacing=12, wrap=True, key="tour-qj-filters"),
                 ft.Row([result_text, notice], spacing=12, wrap=True),
                 rows,
             ],

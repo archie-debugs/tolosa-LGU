@@ -80,7 +80,7 @@ def build_members_committees_view(page, surface_card, api, *, can_manage):
     message = ft.Text("", size=12, visible=False)
     term_choice = ft.Dropdown(label="Term", width=320, options=[], **{DROPDOWN_EVENT: lambda _: select_term(term_choice.value)})
     term_dates = ui.hint("")
-    members_area = ft.Column(spacing=8)
+    members_area = ft.Column(spacing=8, key="tour-council-members")
     committees_area = ft.Column(spacing=8)
 
     def show(text, ok=True):
@@ -304,8 +304,8 @@ def build_members_committees_view(page, surface_card, api, *, can_manage):
     load()
     render()
 
-    def manage(*buttons):
-        return ft.Row(list(buttons), spacing=8, wrap=True, visible=can_manage)
+    def manage(*buttons, key=None):
+        return ft.Row(list(buttons), spacing=8, wrap=True, visible=can_manage, key=key)
 
     return ft.Column([
         ui.banner("Members & Committees", "The SB term, its members, and the standing committees.", ft.Icons.GROUPS),
@@ -317,10 +317,11 @@ def build_members_committees_view(page, surface_card, api, *, can_manage):
                 ft.OutlinedButton("Add term", icon=ft.Icons.ADD, on_click=lambda _: open_term()),
                 ft.OutlinedButton("Edit term", icon=ft.Icons.EDIT_OUTLINED, on_click=lambda _: open_term(term()) if term() else None),
                 ft.ElevatedButton("Add member", icon=ft.Icons.PERSON_ADD_ALT, on_click=lambda _: open_member()),
+                key="tour-council-term",
             ),
             members_area,
         ], spacing=14), padding=20),
-        surface_card(ft.Column([
+        surface_card(ft.Column(key="tour-council-committees", controls=[
             ui.card_title("Committees", ft.Icons.GROUPS_OUTLINED, subtitle="Committees are deactivated, not deleted, since measures are referred to them."),
             manage(ft.ElevatedButton("Add committee", icon=ft.Icons.ADD, on_click=lambda _: open_committee())),
             committees_area,

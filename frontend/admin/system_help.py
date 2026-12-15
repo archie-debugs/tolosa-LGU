@@ -165,13 +165,36 @@ TOURS["My Account"] = TOURS["Settings"][:1] + [(A.center, "Your details", "Your 
                                                                            "in Users & Roles; you can change your name and email.")]
 
 
-# The real section each "Show me how" step points at, by key. A screen not listed keeps the plain card.
-TOUR_TARGETS = {"Dashboard": ["tour-documents", "tour-users", "tour-bell"],
-                "Analytics": ["tour-analytics-totals", "tour-analytics-breakdowns", "tour-analytics-recent"]}
+# The real section each "Show me how" step points at, by key, set where the screen builds it.
+# A step with no key here, or whose section isn't on screen right now, lights up the whole screen ("tour-screen").
+_DOCUMENT_TARGETS = ["tour-doc-register", "tour-doc-tiles", "tour-doc-search", "tour-doc-rows", "tour-doc-rows"]
+TOUR_TARGETS = {
+    "default": ["tour-menu", "tour-account", "tour-screen"],
+    "Dashboard": ["tour-documents", "tour-users", "tour-bell"],
+    "Office Dashboard": ["tour-office-kpis", "tour-office-incoming", "tour-office-hold", "tour-office-passed"],
+    "QR Tracking": ["tour-qr-scan", "tour-qr-tiles", "tour-qr-activity"],
+    "Archived": ["tour-doc-rows", "tour-doc-search", "tour-doc-rows"],
+    "Quasi-Judicial Documents": ["tour-qj-rows", "tour-qj-tiles", "tour-qj-filters"],
+    "Documents for SB Members": ["tour-day-pick", "tour-day-list", "tour-day-archive"],
+    "Archived Temporary Docs": ["tour-temp-archive", "tour-temp-rows"],
+    "Members & Committees": ["tour-council-term", "tour-council-members", "tour-council-committees"],
+    "Sessions": ["tour-sessions-list", "tour-session-attendance", "tour-session-business", "tour-session-attendance"],
+    "Users & Roles": ["tour-users-accounts", "tour-users-accounts", "tour-users-offices"],
+    "Active Sessions": ["tour-active-sessions", "tour-active-sessions"],
+    "Audit Logs": ["tour-audit-results", "tour-audit-filters", "tour-audit-export"],
+    "Analytics": ["tour-analytics-totals", "tour-analytics-breakdowns", "tour-analytics-recent"],
+    "Announcements": ["tour-ann-list", "tour-ann-add", "tour-ann-save"],
+    "Feedback": ["tour-fb-tiles", "tour-fb-rows", "tour-fb-filters"],
+    "Settings": ["tour-settings-my-profile", "tour-settings-system-configuration", "tour-settings-document-retention",
+                 "tour-settings-share-the-system"],
+    "My Account": ["tour-settings-my-profile", "tour-settings-my-profile"],
+}
 
 
 def find_path(root, key):
-    """[root, ..., control with this key], or None. Walks .controls and .content."""
+    """[root, ..., control with this key], or None. Walks .controls and .content, skipping hidden controls."""
+    if getattr(root, "visible", True) is False:
+        return None
     if getattr(root, "key", None) == key:
         return [root]
     kids = list(getattr(root, "controls", None) or [])
@@ -231,6 +254,12 @@ def search_articles(text):
     if not text:
         return []
     return [a for a in ARTICLES if text in a["title"].lower() or any(text in step.lower() for step in a["steps"])]
+
+
+def targets_for(screen):
+    if screen in DOCUMENT_LISTS:
+        return _DOCUMENT_TARGETS
+    return TOUR_TARGETS.get("Archived" if screen in ARCHIVED_LISTS else screen, TOUR_TARGETS["default"])
 
 
 def tour_for(screen):
@@ -408,8 +437,8 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None):
         steps = tour_for(screen())
         index = state["tour"]
         where, title, text = steps[index]
-        targets = TOUR_TARGETS.get(screen(), [])
-        return steps, index, where, title, text, targets[index] if index < len(targets) else None
+        targets = targets_for(screen())
+        return steps, index, where, title, text, targets[index] if index < len(targets) else "tour-screen"
 
     def dots(index, count):
         return ft.Row([ft.Container(width=22 if n == index else 8, height=8, border_radius=4,
@@ -444,6 +473,17 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None):
         """Phase 1 turns the animations on, phase 2 makes the changes, so every change animates."""
         target = path[-1] if path else None
         faded = []
+        if target is not None and not isinstance(target, ft.Container) and len(path) > 1:
+            # A button or a row can't glow: it sits in a glowing box for this step only.
+            parent, box = path[-2], ft.Container(target, border_radius=12, col=getattr(target, "col", None), expand=getattr(target, "expand", None))
+            if target in (getattr(parent, "controls", None) or []):
+                at = parent.controls.index(target)
+                parent.controls[at] = box
+                fx["undo"].append(lambda: parent.controls.__setitem__(at, target))
+            elif getattr(parent, "content", None) is target:
+                parent.content = box
+                fx["undo"].append(lambda: setattr(parent, "content", target))
+            path, target = [*path[:-1], box], box
         if target is not None:
             keep(target, "border", "shadow", "animate")
             target.animate = ft.Animation(350, ft.AnimationCurve.EASE_IN_OUT)
@@ -467,7 +507,12 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None):
     def show_step():
         clear_fx()
         key = step_info()[5]
-        path = next((p for p in (find_path(root, key) for root in getattr(page, "controls", [])) if p), None) if key else None
+        path = None
+        for wanted in (key, "tour-screen"):  # not on screen right now (e.g. a session isn't open): the whole screen
+            path = next((p for p in (find_path(root, wanted) for root in getattr(page, "controls", [])) if p), None)
+            if path:
+                key = wanted
+                break
         tour_box.controls = tour_controls(path)
         draw()
         light_up(path)

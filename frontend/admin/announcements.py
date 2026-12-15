@@ -18,11 +18,11 @@ def build_announcements_view(page, surface_card, api):
     entries = []  # one dict of TextFields per announcement
     rows = ft.Column(spacing=16)
     add_button = ft.OutlinedButton(
-        "Add announcement", icon=ft.Icons.ADD, on_click=lambda _: add(), height=44,
+        "Add announcement", icon=ft.Icons.ADD, on_click=lambda _: add(), height=44, key="tour-ann-add",
         style=ft.ButtonStyle(shape=ft.StadiumBorder(), color=ui.accent(), side=ft.BorderSide(1, ui.accent()), padding=ft.Padding(18, 0, 18, 0)),
     )
     save_button = ft.ElevatedButton(
-        "Save announcements", icon=ft.Icons.SAVE, on_click=lambda _: save(), height=44,
+        "Save announcements", icon=ft.Icons.SAVE, on_click=lambda _: save(), height=44, key="tour-ann-save",
         style=ft.ButtonStyle(shape=ft.StadiumBorder(), bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE, padding=ft.Padding(18, 0, 18, 0)),
     )
     style = {
@@ -129,7 +129,7 @@ def build_announcements_view(page, surface_card, api):
     render()
     return ft.Column([
         ui.banner("Announcements", f"What the public homepage shows under Announcements, in this order (up to {MAX_ANNOUNCEMENTS}).", ft.Icons.CAMPAIGN),
-        surface_card(ft.Column([
+        surface_card(ft.Column(key="tour-ann-list", controls=[
             ui.card_title("Homepage announcements", ft.Icons.CAMPAIGN_OUTLINED, subtitle="Shown on the public homepage from top to bottom. Save to publish your changes."),
             rows,
             message,

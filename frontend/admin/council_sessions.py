@@ -133,7 +133,7 @@ def build_sessions_view(page, surface_card, api, *, can_manage):
         return [
             ui.banner("Sessions", "The SB's regular and special sessions, and who attended each.", ft.Icons.EVENT_NOTE),
             message,
-            surface_card(ft.Column([
+            surface_card(ft.Column(key="tour-sessions-list", controls=[
                 ui.card_title("Sessions in the term", ft.Icons.EVENT_NOTE_OUTLINED,
                               subtitle="Regular and special sessions are numbered separately within a term."),
                 ft.Row([term_choice], spacing=12, wrap=True),
@@ -239,6 +239,10 @@ def build_sessions_view(page, surface_card, api, *, can_manage):
         confirm("Delete this draft?", [ft.Text(f"The {session['title']} of {_date_text(session['held_on'])} and its attendance will be removed.")],
                 "Delete", go)
 
+    def keyed(control, key):
+        control.key = key  # what "Show me how" scrolls to and lights up
+        return control
+
     def session_controls():
         session = state["session"]
         held = session["status"] == "Held"
@@ -279,12 +283,13 @@ def build_sessions_view(page, surface_card, api, *, can_manage):
                            ft.Text(HIDDEN_DRAFT + " Press Schedule when the date is final.", size=12, color=ft.Colors.AMBER_800, expand=True)],
                           spacing=6)] if session["status"] == "Draft" and can_manage else []),
             ], spacing=12), padding=20),
-            surface_card(ft.Column([
+            surface_card(ft.Column(key="tour-session-attendance", controls=[
                 ui.card_title("Attendance", ft.Icons.HOW_TO_REG_OUTLINED, subtitle=subtitle),
                 *attendance_actions,
                 ft.Column(rows or [ui.empty_box("No members were in office on this date. Check the roster under Members & Committees.")], spacing=8),
             ], spacing=14), padding=20),
-            *([build_business_card(page, ui, surface_card, business_helpers, can_manage=can_manage)] if state["business"] else []),
+            *([keyed(build_business_card(page, ui, surface_card, business_helpers, can_manage=can_manage), "tour-session-business")]
+              if state["business"] else []),
         ]
 
     business_helpers = {"state": state, "call": lambda *args, **kwargs: call(*args, **kwargs),

@@ -3971,7 +3971,7 @@ def main(page: ft.Page, session=None):
     def sessions_view():
         SESSIONS_SHOWN = 20
         widgets = TrackingWidgets(page)
-        rows_column = ft.Column(spacing=12)
+        rows_column = ft.Column(spacing=12, key="tour-active-sessions")
         count_text = ft.Text("", size=13, color=widgets.body_color())
         notice = ft.Text("", size=12, color=ft.Colors.RED_700)
 

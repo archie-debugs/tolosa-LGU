@@ -142,3 +142,9 @@ def test_tour_scrolls_to_and_spotlights_the_section_it_talks_about():
 
     help_layer["keys"](Key("Escape"))  # ends the tour: the screen is back as it was
     assert users.border is None and sidebar.opacity in (None, 1) and users.opacity in (None, 1)
+
+
+def test_every_tour_step_points_at_a_section():
+    screens = [*system_help.TOURS, *system_help.DOCUMENT_LISTS, *system_help.ARCHIVED_LISTS]
+    for screen in screens:
+        assert len(system_help.targets_for(screen)) == len(system_help.tour_for(screen)), screen

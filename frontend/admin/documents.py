@@ -166,7 +166,7 @@ def build_documents_view(
     notice_text = ft.Text("", size=12, visible=False)
     result_text = widgets.hint("")
     selection_bar = ft.Container(visible=False)
-    rows_column = ft.Column(spacing=0)
+    rows_column = ft.Column(spacing=0, key="tour-doc-rows")
     pagination = ft.Row(spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER, wrap=True)
 
     def show_notice(message, error=False):
@@ -603,7 +603,7 @@ def build_documents_view(
     header_actions = []
     if can_register and open_register and not archived:
         header_actions.append(ft.FilledButton(
-            "Register document", icon=ft.Icons.ADD, on_click=lambda _: open_register(), height=44,
+            "Register document", icon=ft.Icons.ADD, on_click=lambda _: open_register(), height=44, key="tour-doc-register",
             style=ft.ButtonStyle(shape=pill, bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE, padding=ft.Padding(18, 0, 18, 0)),
         ))
     if can_import and open_bulk_register and not archived:
@@ -633,6 +633,7 @@ def build_documents_view(
             widgets.banner("Documents", "Every active legislative document, where it is, and what you can do with it.", ft.Icons.INVENTORY_2, actions=header_actions)
         )
     kpi_card = surface_card(kpi_row, padding=10 if phone else 18, expand=False)
+    kpi_card.key = "tour-doc-tiles"
     list_card = surface_card(
         ft.Column(
             [
@@ -646,6 +647,7 @@ def build_documents_view(
                     ],
                     spacing=12,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    key="tour-doc-search",
                 ),
                 ft.Row(filter_controls, spacing=16, run_spacing=12, wrap=True),
                 selection_bar,
