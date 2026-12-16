@@ -184,3 +184,23 @@ def test_managers_are_told_a_draft_is_hidden_from_sb_members_until_scheduled():
     page, view = build(FakeApi(session=detail("Draft")))
     open_first_session(view)
     assert any("SB Members don't see it yet. Press Schedule" in text for text in texts(view))
+
+
+def test_the_sessions_tour_explains_the_list_first_and_an_open_session_after():
+    from frontend.admin import system_help
+
+    def tags(view):
+        return {c.data for c in walk(view) if isinstance(getattr(c, "data", None), str)}
+
+    page, view = build(FakeApi())
+    titles = [title for _, title, _ in system_help.tour_for("Sessions")]
+    assert titles[0] == "Sessions in the term" and "Open one" in titles
+    assert set(system_help.targets_for("Sessions")) <= tags(view)
+    assert len(titles) == len(system_help.targets_for("Sessions"))
+
+    open_first_session(view)
+    opened = system_help.tour_for(system_help.ONE_SESSION)
+    assert "Attendance" in [title for _, title, _ in opened]
+    assert "tour-sessions-list" not in tags(view)  # what tells the help an open session apart from the list
+    assert set(system_help.targets_for(system_help.ONE_SESSION)) <= tags(view)
+    assert len(opened) == len(system_help.targets_for(system_help.ONE_SESSION))
