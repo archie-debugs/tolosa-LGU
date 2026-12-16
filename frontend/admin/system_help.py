@@ -185,14 +185,14 @@ TOURS["My Account"] = TOURS["Settings"][:1] + [(A.center, "Your details", "Your 
 # The real section each "Show me how" step points at: the `data` tag set where the screen builds it.
 # A step with no tag here, or whose section isn't on screen right now, lights up the whole screen ("tour-screen").
 _DOCUMENT_TARGETS = ["tour-doc-register", "tour-doc-bulk", "tour-doc-print", "tour-doc-tiles", "tour-doc-search",
-                     "tour-doc-filters", "tour-doc-clear", "tour-doc-rows", "tour-doc-rows", "tour-doc-pages"]
+                     "tour-doc-filters", "tour-doc-clear", "tour-doc-rows", "tour-doc-first", "tour-doc-pages"]
 TOUR_TARGETS = {
     "default": ["tour-menu", "tour-account", "tour-screen"],
     "Dashboard": ["tour-documents", "tour-users", "tour-bell"],
     "Office Dashboard": ["tour-office-kpis", "tour-office-incoming", "tour-office-hold", "tour-office-passed"],
     ALL_OFFICES: ["tour-offices-list", "tour-offices-first", "tour-offices-refresh"],
     "QR Tracking": ["tour-qr-scan", "tour-qr-tiles", "tour-qr-activity"],
-    "Archived": ["tour-doc-rows", "tour-doc-search", "tour-doc-filters", "tour-doc-clear", "tour-doc-rows", "tour-doc-pages"],
+    "Archived": ["tour-doc-rows", "tour-doc-search", "tour-doc-filters", "tour-doc-clear", "tour-doc-first", "tour-doc-pages"],
     "Quasi-Judicial Documents": ["tour-qj-rows", "tour-qj-tiles", "tour-qj-filters"],
     "Documents for SB Members": ["tour-day-pick", "tour-day-list", "tour-day-archive"],
     "Archived Temporary Docs": ["tour-temp-archive", "tour-temp-rows"],

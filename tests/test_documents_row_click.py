@@ -96,3 +96,12 @@ def test_a_document_without_a_file_offers_attach_file_where_one_with_a_file_offe
         menu = next(c for c in walk(view) if isinstance(c, ft.PopupMenuButton))
         labels = [t.value for item in menu.items for t in walk(item.content) if isinstance(t, ft.Text)]
         assert label in labels and {"Attach file", "Replace file"} - {label} & set(labels) == set()
+
+
+def test_open_one_tour_step_points_at_the_first_row_not_the_whole_list():
+    from frontend.admin.system_help import find_path
+    for width in (1600, 400):
+        view, _, _ = build(width)
+        row = find_path(view, "tour-doc-first")[-1]
+        title = next(c for c in walk(view) if isinstance(c, ft.Text) and c.value == ITEM["title"])
+        assert title in walk(row) and find_path(row, "tour-doc-rows") is None
