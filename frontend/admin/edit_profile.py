@@ -8,6 +8,18 @@ from frontend.admin.registration import (
 from frontend.admin.tracking_ui import TrackingWidgets
 
 
+def profile_changes(profile, name, email):
+    """({"full_name", "email"} to PUT to /auth/me, or None, and the error to show)."""
+    full_name = (name or "").strip()
+    # Left empty, a temporary email stays until the user types their own.
+    address = (email or "").strip() or (profile.get("email") if profile.get("email_temporary") else "")
+    if not full_name:
+        return None, "Full name is required."
+    if not address:
+        return None, "Email is required."
+    return {"full_name": full_name, "email": address}, ""
+
+
 def open_edit_profile_dialog(page, dialog, api, profile, *, on_saved=None):
     """Fill `dialog` with the profile form and open it.
 
@@ -31,17 +43,12 @@ def open_edit_profile_dialog(page, dialog, api, profile, *, on_saved=None):
         page.update()
 
     def save():
-        full_name = (name.value or "").strip()
-        # Left empty, a temporary email stays until the user types their own.
-        address = (email.value or "").strip() or (profile.get("email") if temporary else "")
-        if not full_name:
-            show_error("Full name is required.")
-            return
-        if not address:
-            show_error("Email is required.")
+        changes, problem = profile_changes(profile, name.value, email.value)
+        if problem:
+            show_error(problem)
             return
         try:
-            account = api("PUT", "/auth/me", json={"full_name": full_name, "email": address})
+            account = api("PUT", "/auth/me", json=changes)
         except Exception as exc:
             show_error(error_detail(exc)[0])
             return
