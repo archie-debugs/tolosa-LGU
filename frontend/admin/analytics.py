@@ -225,7 +225,7 @@ def build_analytics_view(
 
     def render_recent(documents):
         rows = []
-        for item in documents:
+        for item in documents[:5]:  # the newest five; the backend sends ten
             status = str(item.get("status") or "-")
             meta = [part for part in (item.get("document_type"), item.get("current_office"), item.get("date_registered")) if part]
             chips = [
@@ -291,27 +291,29 @@ def build_analytics_view(
         controls=[
             widgets.banner(
                 "Analytics", "Document volume, status and processing across every office.", ft.Icons.INSIGHTS,
-                corner=ft.IconButton(ft.Icons.REFRESH, icon_color=ft.Colors.WHITE, tooltip="Refresh analytics", on_click=lambda _: load_analytics(update=True)),
+                corner=ft.IconButton(ft.Icons.REFRESH, icon_color=ft.Colors.WHITE, tooltip="Refresh analytics", on_click=lambda _: load_analytics(update=True),
+                                     data="tour-analytics-refresh"),
             ),
             notice,
-            # Keys let "Show me how" scroll to and light up these sections.
+            # data tags let "Show me how" scroll to and light up these sections.
             ft.Container(kpi_row, data="tour-analytics-totals", border_radius=16),
             ft.ResponsiveRow(
                 [
                     ft.Container(
                         card(ft.Column([widgets.card_title("Document Status", ft.Icons.DONUT_LARGE, subtitle="Every document by its current status.", trailing=status_total), status_list], spacing=18)),
-                        col={"xs": 12, "lg": 5},
+                        col={"xs": 12, "lg": 5}, data="tour-analytics-status",
                     ),
                     ft.Container(
                         card(ft.Column([widgets.card_title("Monthly Activity", ft.Icons.BAR_CHART, subtitle="Documents registered each month; the latest month is highlighted.", trailing=month_total), ft.Container(month_chart, padding=ft.Padding(4, 8, 4, 0))], spacing=18)),
-                        col={"xs": 12, "lg": 7},
+                        col={"xs": 12, "lg": 7}, data="tour-analytics-monthly",
                     ),
                 ],
                 spacing=16,
                 run_spacing=16,
                 vertical_alignment=ft.CrossAxisAlignment.START,
             ),
-            card(ft.Column([widgets.card_title("Processing", ft.Icons.SPEED, subtitle="How quickly documents move from registration to completion."), processing_row], spacing=18)),
+            ft.Container(card(ft.Column([widgets.card_title("Processing", ft.Icons.SPEED, subtitle="How quickly documents move from registration to completion."), processing_row], spacing=18)),
+                         data="tour-analytics-processing", border_radius=16),
             ft.Container(breakdown_row, data="tour-analytics-breakdowns", border_radius=16),
             ft.Container(card(ft.Column([widgets.card_title("Recently Registered", ft.Icons.HISTORY, subtitle="The latest documents added to the system."), recent_list], spacing=16)),
                          data="tour-analytics-recent", border_radius=16),
