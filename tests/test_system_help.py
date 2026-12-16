@@ -178,3 +178,100 @@ def test_the_office_dashboard_tour_follows_whether_an_office_is_open():
     help_layer["keys"](Key("F1"))
     click(tappable(help_layer["layer"], "Show me how this screen works"))
     assert "Today's numbers" in texts(tour()) and "Step 1 of 4" in texts(tour())
+
+
+def test_the_details_step_shows_only_what_the_users_permissions_allow():
+    text = lambda screen, *allowed: next(t for _, title, t in system_help.tour_for(screen, lambda p: p in allowed) if title == "In its details")
+    viewer = text("Documents")
+    assert "Where it is now" in viewer
+    assert not any(word in viewer for word in ("Preview", "Edit", "Archive", "Make public", "Change stage"))
+    editor = text("Documents", "edit_documents", "download_documents", "archive_documents")
+    assert all(word in editor for word in ("Preview or Download its PDF", "Edit", "Replace file", "Archive"))
+    assert "Make public" not in editor and "Print" not in editor
+    archived = text("Archived Documents", "restore_documents", "delete_documents")
+    assert "Restore" in archived and "Delete permanently" in archived and "Edit" not in archived
+    assert "Restore" not in text("Archived Documents")
+    assert [title for _, title, _ in system_help.tour_for("Documents")][-2:] == ["In its details", "More pages"]
+
+
+def test_the_details_step_opens_the_highlighted_documents_details_under_the_card():
+    page, surface, opened = DummyPage(), {"dialog": None}, []
+
+    def open_row(_):  # what the app does on a row click: fill the details dialog it is given
+        dialog = surface["dialog"] or ft.AlertDialog()
+        opened.append(dialog)
+        dialog.content, dialog.open = ft.Text("ORD-000014 details"), True
+
+    row = ft.Container(ft.Row([ft.Checkbox(), ft.Container(ft.Text("ORD-000014"), on_click=open_row)]), data="tour-doc-first")
+    page.controls = [ft.Column([ft.Column([row], data="tour-doc-rows")])]
+    help_layer = system_help.mount(page, screen=lambda: "Documents", user="u", role="r", is_dark=False,
+                                   send_feedback=None, details_surface=surface)
+    help_layer["keys"](Key("F1"))
+    click(tappable(help_layer["layer"], "Show me how this screen works"))
+    tour = lambda: next(item for item in page.overlay if getattr(item, "data", None) == "help-tour")
+    titles = [title for _, title, _ in system_help.tour_for("Documents")]
+    for _ in range(titles.index(system_help.DETAILS_STEP)):
+        click(button(tour(), "Next"))
+
+    stage = opened[-1]
+    assert isinstance(stage, system_help.DetailsStage) and stage.visible and surface["dialog"] is None
+    assert tour().controls.index(stage) == 0 and "ORD-000014 details" in texts(tour())  # under the card and click guard
+    click(button(tour(), "Next"))
+    assert not stage.visible
+
+
+def test_document_details_can_fill_the_tours_stand_in():
+    from frontend.admin.document_details import open_document_details
+    stage = system_help.DetailsStage(visible=False)
+    payload = {"document": {"id": 7, "tracking_number": "RES-000002", "title": "A resolution", "attachments": []},
+               "location": {}, "events": [], "can": {}}
+    open_document_details(DummyPage(), stage, lambda *a, **k: payload, 7, normalize=dict)
+    assert stage.visible and "A resolution" in texts(stage)
+
+
+def run_details_tour(**permissions):
+    """Tours the Documents screen up to its details, opened with these permissions; returns (page, tour, titles seen)."""
+    from frontend.admin.document_details import open_document_details
+    page, surface = DummyPage(), {"dialog": None}
+    payload = {"document": {"id": 7, "tracking_number": "ORD-000014", "title": "An ordinance", "is_public": False,
+                            "attachments": [{"id": 1, "original_filename": "a.pdf", "mime_type": "application/pdf"}]},
+               "location": {"state": "held", "office": "O1"}, "events": [], "can": {}}
+    handlers = dict(preview=print, download=print, print_document=print, open_edit=print, replace_file=print, archive=print)
+    open_row = lambda _: open_document_details(page, surface["dialog"] or ft.AlertDialog(), lambda *a, **k: payload, 7,
+                                               normalize=dict, **permissions, **handlers)
+    row = ft.Container(ft.Row([ft.Checkbox(), ft.Container(ft.Text("ORD-000014"), on_click=open_row)]), data="tour-doc-first")
+    page.controls = [ft.Column([ft.Column([row], data="tour-doc-rows")])]
+    help_layer = system_help.mount(page, screen=lambda: "Documents", user="u", role="r", is_dark=False,
+                                   send_feedback=None, details_surface=surface)
+    help_layer["keys"](Key("F1"))
+    click(tappable(help_layer["layer"], "Show me how this screen works"))
+    tour = lambda: next(item for item in page.overlay if getattr(item, "data", None) == "help-tour")
+    seen = []
+    while any(getattr(c, "text", None) == "Next" for c in walk(tour())):
+        shown = texts(tour())
+        seen.append(shown[next(i for i, v in enumerate(shown) if v.startswith("Step ")) + 1])  # the title follows "Step n of m"
+        click(button(tour(), "Next"))
+    return page, tour, seen
+
+
+def test_the_details_step_grows_into_a_few_grouped_steps_naming_only_this_users_buttons():
+    page, tour, everything = run_details_tour(can_edit=True, can_download=True, can_print=True, can_change_visibility=True)
+    after = everything[everything.index(system_help.DETAILS_STEP) + 1:]
+    assert after == ["Where it is", "What you can do", "About it", "Trail"]
+
+    _, _, viewer = run_details_tour()  # no permissions: only Archive, which the list passes in, and the reading parts
+    assert viewer[viewer.index(system_help.DETAILS_STEP) + 1:] == ["Where it is", "What you can do", "About it", "Trail"]
+
+
+def test_what_you_can_do_lists_only_the_buttons_in_the_details():
+    tags = {"tour-det-where", "tour-det-actions", "tour-det:Preview", "tour-det:Download", "tour-det:Archive", "tour-det-about"}
+    text = dict((title, text) for title, text, _ in system_help.details_parts(tags))["What you can do"]
+    assert text == "Preview opens its PDF; Download saves its file.\nArchive takes it out of the active list."
+    titles = [title for title, _, _ in system_help.details_parts({"tour-det-where", "tour-det-about"})]
+    assert titles == ["Where it is", "About it"]  # no buttons, no stage, no trail: no steps for them
+
+
+def test_a_part_of_the_details_is_spotlit_inside_them_and_they_close_after():
+    page, tour, _ = run_details_tour(can_download=True)
+    stage = tour().controls[0]
+    assert not stage.visible  # the last step (More pages) is past the details
