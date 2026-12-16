@@ -227,3 +227,45 @@ def test_document_details_can_fill_the_tours_stand_in():
                "location": {}, "events": [], "can": {}}
     open_document_details(DummyPage(), stage, lambda *a, **k: payload, 7, normalize=dict)
     assert stage.visible and "A resolution" in texts(stage)
+
+
+def run_details_tour(**permissions):
+    """Tours the Documents screen up to its details, opened with these permissions; returns (page, tour, titles seen)."""
+    from frontend.admin.document_details import open_document_details
+    page, surface = DummyPage(), {"dialog": None}
+    payload = {"document": {"id": 7, "tracking_number": "ORD-000014", "title": "An ordinance", "is_public": False,
+                            "attachments": [{"id": 1, "original_filename": "a.pdf", "mime_type": "application/pdf"}]},
+               "location": {"state": "held", "office": "O1"}, "events": [], "can": {}}
+    handlers = dict(preview=print, download=print, print_document=print, open_edit=print, replace_file=print, archive=print)
+    open_row = lambda _: open_document_details(page, surface["dialog"] or ft.AlertDialog(), lambda *a, **k: payload, 7,
+                                               normalize=dict, **permissions, **handlers)
+    row = ft.Container(ft.Row([ft.Checkbox(), ft.Container(ft.Text("ORD-000014"), on_click=open_row)]), data="tour-doc-first")
+    page.controls = [ft.Column([ft.Column([row], data="tour-doc-rows")])]
+    help_layer = system_help.mount(page, screen=lambda: "Documents", user="u", role="r", is_dark=False,
+                                   send_feedback=None, details_surface=surface)
+    help_layer["keys"](Key("F1"))
+    click(tappable(help_layer["layer"], "Show me how this screen works"))
+    tour = lambda: next(item for item in page.overlay if getattr(item, "data", None) == "help-tour")
+    seen = []
+    while any(getattr(c, "text", None) == "Next" for c in walk(tour())):
+        shown = texts(tour())
+        seen.append(shown[next(i for i, v in enumerate(shown) if v.startswith("Step ")) + 1])  # the title follows "Step n of m"
+        click(button(tour(), "Next"))
+    return page, tour, seen
+
+
+def test_the_details_step_grows_into_a_step_for_each_part_this_user_has():
+    _, _, everything = run_details_tour(can_edit=True, can_download=True, can_print=True, can_change_visibility=True)
+    after = everything[everything.index(system_help.DETAILS_STEP) + 1:]
+    assert after == ["Where it is", "Preview", "Download", "Make public", "Print", "Edit", "Replace file", "Archive",
+                     "What it is", "Trail"]
+
+    _, _, viewer = run_details_tour()  # no permissions: only Archive, which the list passes in, and the reading parts
+    after = viewer[viewer.index(system_help.DETAILS_STEP) + 1:]
+    assert after == ["Where it is", "Archive", "What it is", "Trail"]
+
+
+def test_a_part_of_the_details_is_spotlit_inside_them_and_they_close_after():
+    page, tour, _ = run_details_tour(can_download=True)
+    stage = tour().controls[0]
+    assert not stage.visible  # the last step (More pages) is past the details

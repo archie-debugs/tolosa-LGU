@@ -264,6 +264,7 @@ def open_document_details(
             bgcolor=ft.Colors.with_opacity(0.08, color),
             border=ft.Border(left=ft.BorderSide(4, color)),
             border_radius=10,
+            data="tour-det-where",
         )
 
     def action_buttons(document, can):
@@ -316,6 +317,8 @@ def open_document_details(
                     buttons.append(ft.OutlinedButton(label, icon=icon, style=style, on_click=lambda _, h=handler: close_then(h)))
         if not buttons:
             return None
+        for button in buttons:
+            button.data = f"tour-det:{button.text}"  # the help tour gives each button its own step
         if scan:
             # Full width and tall enough to tap on a phone.
             for button in buttons:
@@ -382,7 +385,7 @@ def open_document_details(
         document = {**document, "created_at": document.get("created_at") or document.get("date_registered")}
         fields = [field(label, (formatter or (lambda v: v))(document.get(key))) for label, key, formatter in candidates if key in document]
         fields.append(field("File", file_names or document.get("attachment_name") or "No file attached"))
-        return ft.ResponsiveRow(fields, spacing=16, run_spacing=12)
+        return ft.ResponsiveRow(fields, spacing=16, run_spacing=12, data="tour-det-fields")
 
     def text_block(label, text):
         return ft.Column([widgets.hint(label), ft.Text(text, size=13, color=widgets.body_color(), selectable=True)], spacing=2)
@@ -397,6 +400,7 @@ def open_document_details(
             ],
             spacing=6,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            data="tour-det-qr",
         )
 
     def render():
@@ -408,8 +412,10 @@ def open_document_details(
         buttons = action_buttons(document, can)
         trail = [
             ft.Divider(height=1, color=widgets.line_color()),
-            widgets.title(f"Trail ({len(events)})"),
-            ft.Column([widgets.event_row(event, show_document=False) for event in events] or [widgets.empty("No movement recorded yet.")], spacing=0),
+            ft.Column([
+                widgets.title(f"Trail ({len(events)})"),
+                ft.Column([widgets.event_row(event, show_document=False) for event in events] or [widgets.empty("No movement recorded yet.")], spacing=0),
+            ], spacing=14, data="tour-det-trail"),
         ]
         if document.get("tracking_only"):
             if can.get("receive"):
@@ -423,7 +429,7 @@ def open_document_details(
             render_sections([
                 header(document),
                 location_banner(payload.get("location") or {}, events),
-                widgets.hint(note),
+                ft.Container(widgets.hint(note), data="tour-det-tracking"),
                 *([ft.Text(message, size=12, color=ft.Colors.RED_700 if error else ft.Colors.GREEN_700)] if message else []),
                 *([buttons] if buttons else []),
                 *trail,
@@ -450,7 +456,7 @@ def open_document_details(
             location_banner(payload.get("location") or {}, events),
             *([ft.Text(message, size=12, color=ft.Colors.RED_700 if error else ft.Colors.GREEN_700)] if message else []),
             *([buttons] if buttons else []),
-            *([widgets.hint(PASS_FROM_DASHBOARD)] if can.get("pass") and not open_pass else []),
+            *([ft.Container(widgets.hint(PASS_FROM_DASHBOARD), data="tour-det-pass")] if can.get("pass") and not open_pass else []),
             *([action_panel()] if can.get("record_action") and state["action"] is not None else []),
         ]
         if scan and not state["full"]:
@@ -463,9 +469,9 @@ def open_document_details(
             *([details_toggle()] if scan else []),
             ft.Divider(height=1, color=widgets.line_color()),
             body,
-            *([text_block("Description", document["description"])] if document.get("description") else []),
-            *([ft.Column([widgets.hint("Remarks"), remark_list(widgets, remarks)], spacing=6)] if remarks else []),
-            *([ft.Divider(height=1, color=widgets.line_color()), stage_section] if stage_section else []),
+            *([ft.Container(text_block("Description", document["description"]), data="tour-det-description")] if document.get("description") else []),
+            *([ft.Column([widgets.hint("Remarks"), remark_list(widgets, remarks)], spacing=6, data="tour-det-remarks")] if remarks else []),
+            *([ft.Divider(height=1, color=widgets.line_color()), ft.Container(stage_section, data="tour-det-stage")] if stage_section else []),
             *trail,
             *([next_scan_hint()] if scan else []),
         ]

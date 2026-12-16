@@ -327,6 +327,45 @@ class DetailsStage(ft.Container):
         self.visible = bool(value)
 
 
+# What each part of a document's details does, by the tag document_details.py gives it. The tour shows a step
+# for each part that is in the opened details, so only what this user has there, in the order it appears.
+DETAILS_HELP = {
+    "tour-det-where": ("Where it is", "The office that holds it now, or the office it is on its way to, and for how long."),
+    "tour-det-tracking": ("Tracking only", "Your office does not hold it: you can follow where it goes, but not open it."),
+    "tour-det:Receive": ("Receive", "Confirms your office has the paper copy in hand. Your office holds it from then on."),
+    "tour-det:Pass on": ("Pass on", "Sends it to another office. Its file must be attached first."),
+    "tour-det:Record action": ("Record action", "Notes what your office did with it: Signed, Reviewed, Approved, Noted or Other, "
+                                                "with an optional note."),
+    "tour-det:Preview": ("Preview", "Opens its PDF to read."),
+    "tour-det:Download": ("Download", "Saves its file to your computer."),
+    "tour-det:Make public": ("Make public", "Shows it on the public website's list of documents."),
+    "tour-det:Make private": ("Make private", "Takes it off the public website."),
+    "tour-det:Print": ("Print", "Prints its PDF."),
+    "tour-det:Edit": ("Edit", "Changes its details: title, type, number, office, remarks and the rest."),
+    "tour-det:Attach file": ("Attach file", "Uploads the scanned file of a document registered without one."),
+    "tour-det:Replace file": ("Replace file", "Puts a new scanned file in place of the current one."),
+    "tour-det:Archive": ("Archive", "Takes it out of the active list. It can be restored from Archived Documents."),
+    "tour-det:Restore": ("Restore", "Puts it back in the active list."),
+    "tour-det:Keep longer or delete": ("Keep longer or delete", "Keeps it past its retention period, or deletes it now."),
+    "tour-det:Delete permanently": ("Delete permanently", "Removes it and its file for good. This cannot be undone."),
+    "tour-det-pass": ("Passing it on", "Done from the Office Dashboard, where your office's documents are."),
+    "tour-det-fields": ("What it is", "Its type, number, office, who it is referred to, author, dates and file."),
+    "tour-det-qr": ("QR code", "Printed on its label. Scanning it opens this document to receive it or pass it on."),
+    "tour-det-description": ("Description", "What the document is about."),
+    "tour-det-remarks": ("Remarks", "Notes added to it over time."),
+    "tour-det-stage": ("Stage", "Where the ordinance or resolution stands in the council, and its history."),
+    "tour-det-trail": ("Trail", "Every move and action recorded for it, newest first."),
+}
+
+
+def details_help(tag, can=None):
+    """(title, text) for a part of the details, or None for a part with no step."""
+    found = DETAILS_HELP.get(tag)
+    if found and tag == "tour-det-stage" and (can or (lambda _: True))("change_measure_stage"):
+        found = (found[0], found[1] + " Change stage moves it on; Correct a mistake sets any stage, with a reason.")
+    return found
+
+
 def details_step(can, archived):
     """The document lists' step about a document's details: only the buttons this user's permissions give them."""
     can = can or (lambda _: True)
@@ -382,7 +421,8 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
     accent = ft.Colors.BLUE_300 if is_dark else ft.Colors.BLUE_700
     tint = ft.Colors.with_opacity(0.08, ft.Colors.BLUE_700)
     # What's new stays read for the rest of the session, across screens.
-    state = {"open": False, "tab": "screen", "article": None, "tour": None}
+    # "steps" are the running tour's (where, title, text, target); the details step grows into one per part.
+    state = {"open": False, "tab": "screen", "article": None, "tour": None, "steps": []}
     fx = {"undo": [], "card": None, "steps": 0}  # the tour's changes to the real screen, undone after each step
 
     layer = ft.Stack([], left=0, top=0, right=0, bottom=0)
@@ -542,11 +582,8 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         return name
 
     def step_info():
-        steps = tour_for(tour_screen(), can)
-        index = state["tour"]
-        where, title, text = steps[index]
-        targets = targets_for(tour_screen())
-        return steps, index, where, title, text, targets[index] if index < len(targets) else "tour-screen"
+        steps, index = state["steps"], state["tour"]
+        return (steps, index, *steps[index])
 
     def dots(index, count):
         return ft.Row([ft.Container(width=22 if n == index else 8, height=8, border_radius=4,
@@ -622,33 +659,50 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
 
     def show_step():
         clear_fx()
-        key = step_info()[5]
+        _, _, _, title, _, key = step_info()
+        in_details = key.startswith("tour-det")
+        if not in_details and title != DETAILS_STEP:
+            stage.open = False
         path = None
-        for wanted in (key, "tour-screen"):  # not on screen right now (e.g. a session isn't open): the whole screen
-            path = next((p for p in (find_path(root, wanted) for root in getattr(page, "controls", [])) if p), None)
+        # A part of the details is looked for in them; anything else on the screen, or else the whole screen
+        # (e.g. a session isn't open).
+        for wanted in (key,) if in_details else (key, "tour-screen"):
+            path = next((p for p in (find_path(root, wanted) for root in ([stage] if in_details else getattr(page, "controls", []))) if p), None)
             if path:
                 key = wanted
                 break
+        if path and title == DETAILS_STEP and key != "tour-screen" and not stage.open:
+            open_details(path[-1])
         tour_box.controls = tour_controls(path)
         draw()
         path = light_up(path)
-        if path and scroller is not None and scroller in path:
-            scroller.scroll_to(key=path[-1].key, duration=700, curve=ft.AnimationCurve.EASE_IN_OUT_CUBIC)
-        if path and step_info()[3] == DETAILS_STEP and key != "tour-screen":
-            open_details(path[-1])
+        if path:
+            # The screen scrolls to it, or the details do when it is one of their parts.
+            scrolls = scroller if scroller in path else next((c for c in reversed(path[:-1]) if getattr(c, "scroll", None) and c.page), None)
+            if scrolls is not None:
+                scrolls.scroll_to(key=path[-1].key, duration=700, curve=ft.AnimationCurve.EASE_IN_OUT_CUBIC)
 
     def open_details(row):
         """Opens the highlighted row's details in the stage, as clicking the row would."""
         opener = next((c for c in walk(row) if isinstance(c, ft.Container) and click_handlers(c)), None)
         if details_surface is None or opener is None:
             return
-        fx["undo"].append(lambda: setattr(stage, "open", False))
         details_surface["dialog"] = stage
         try:
             for handler in click_handlers(opener):
                 handler(None)
         finally:
             details_surface["dialog"] = None
+        if state["expanded"] or not stage.open:
+            return
+        # One step for each part these details have, in their order: only the buttons this user has here.
+        tags = dict.fromkeys(c.data for c in walk(stage) if str(getattr(c, "data", None) or "").startswith("tour-det"))
+        parts = [(A.center, *details_help(tag, can), tag) for tag in tags if details_help(tag, can)]
+        if parts:
+            index = state["tour"]
+            where, title, _, target = state["steps"][index]
+            state["steps"][index:index + 1] = [(where, title, "Clicking a row opens its details. Next, each part of them.", target), *parts]
+            state["expanded"] = True
 
     def place(opened):
         """The open or closed end of the drawer's animation."""
@@ -711,18 +765,22 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         redraw()
 
     def start_tour():
-        state["open"], state["tour"] = False, 0
+        screen_now = tour_screen()
+        targets = targets_for(screen_now)
+        state["steps"] = [(*step, targets[i] if i < len(targets) else "tour-screen") for i, step in enumerate(tour_for(screen_now, can))]
+        state["open"], state["tour"], state["expanded"] = False, 0, False
         hide()
         show_step()
 
     def move_tour(step):
         state["tour"] += step
-        if state["tour"] >= len(tour_for(tour_screen(), can)):
+        if state["tour"] >= len(state["steps"]):
             return end_tour()
         show_step()
 
     def end_tour():
         clear_fx()
+        stage.open = False
         state["tour"] = None
         redraw()
 
