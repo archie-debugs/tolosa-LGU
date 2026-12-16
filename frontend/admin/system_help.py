@@ -182,7 +182,8 @@ TOURS = {
         (A.bottom_center, "Close it", "Mark resolved when it is handled, or Reopen it. Type and Status filters narrow the list."),
     ],
     "Settings": [
-        (A.top_center, "My Profile", "Change picture, Edit profile, Change password, and Verify with Google for the second sign-in step."),
+        (A.top_center, "My Profile", "Upload new photo, change your name and email and Save profile, and Verify with Google for "
+                                     "the second sign-in step. Change password is under Security; each tab holds one part."),
         (A.center, "System Configuration", "Super Administrators set the System Name, Max Upload Size, Session Timeout, "
                                            "Maintenance mode and Public Portal Enabled, then Save system settings."),
         (A.center, "Document Retention", "How long each type is kept after it is archived, or Permanent. Save retention periods."),
@@ -190,7 +191,8 @@ TOURS = {
                                              "backend, database, migration version and last backup."),
     ],
 }
-TOURS["My Account"] = TOURS["Settings"][:1] + [(A.center, "Your details", "Your office and role are set by a Super Administrator "
+TOURS["My Account"] = [(A.top_center, "My Profile", "Change picture, Edit profile, Change password, and Verify with Google "
+                                                    "for the second sign-in step.")] + [(A.center, "Your details", "Your office and role are set by a Super Administrator "
                                                                            "in Users & Roles; you can change your name and email.")]
 
 
@@ -686,6 +688,13 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         if not in_details and title != DETAILS_STEP:
             stage.open = False
         path = None
+        roots = getattr(page, "controls", [])
+        if not in_details and not any(find_path(root, key) for root in roots):
+            # A section on a tab that isn't open (Settings): open its tab, as clicking it would.
+            tab = next((c for root in roots for c in walk(root)
+                        if isinstance(getattr(c, "data", None), tuple) and c.data[:1] == ("tour-tab",) and key in c.data), None)
+            for handler in click_handlers(tab) if tab else []:
+                handler(None)
         # A part of the details is looked for in them; anything else on the screen, or else the whole screen
         # (e.g. a session isn't open).
         for wanted in (key,) if in_details else (key, "tour-screen"):

@@ -100,6 +100,11 @@ def words(control):
     return found
 
 
+def read_only_values(view):
+    """What the profile shows in its read-only boxes (role, office, username…)."""
+    return {c.value for c in walk(view) if isinstance(c, ft.TextField) and c.read_only}
+
+
 def buttons(control, label):
     return [c for c in walk(control) if isinstance(c, (ft.ElevatedButton, ft.OutlinedButton)) and label in words(c) + [getattr(c, "tooltip", None)]]
 
@@ -143,7 +148,6 @@ def employee_view(**overrides):
         DummyPage(),
         profile={**PROFILE, **overrides},
         change_password=lambda: actions.append("password"),
-        edit_profile=lambda: actions.append("profile"),
     )
     return view, actions
 
@@ -155,7 +159,6 @@ def admin_view(api=None, pages=("Users & Roles", "Active Sessions", "Audit Logs"
         api=api or FakeApi(),
         profile={**PROFILE, "role": "Super Administrator", "office": None},
         change_password=lambda: None,
-        edit_profile=lambda: None,
         two_step=ft.Text("Two-step login"),
         open_page=opened.append,
         pages=set(pages),
@@ -169,25 +172,66 @@ def test_employee_settings_show_profile_password_security_and_preferences_only()
 
     for section in ["My Profile", "Change Password", "Personal Security", "Preferences"]:
         assert section in shown
-    assert "Treasury Office" in shown and "Employee" in shown
+    assert {"Treasury Office", "Employee"} <= read_only_values(view)
     for admin_only in ADMIN_SECTIONS + ["Two-step login", "Migration version"]:
         assert admin_only not in shown
 
     buttons(view, "Change password")[0].on_click(None)
-    buttons(view, "Edit profile")[0].on_click(None)
-    assert actions == ["password", "profile"]
+    assert actions == ["password"]
 
 
-def test_employee_settings_have_no_fields_for_role_office_or_permissions():
+def test_employee_settings_let_them_change_only_their_name_and_email():
     view, _ = employee_view()
 
-    assert not [c for c in walk(view) if isinstance(c, (ft.TextField, ft.Dropdown, ft.Switch, ft.Checkbox))]
+    editable = [c for c in walk(view) if isinstance(c, (ft.TextField, ft.Dropdown, ft.Switch, ft.Checkbox))
+                and not getattr(c, "read_only", False)]
+    assert [c.value for c in editable] == ["Ana Bautista", "ana@example.com"]
+    assert {"Treasury Office", "Employee"} <= {c.value for c in walk(view) if isinstance(c, ft.TextField) and c.read_only}
+
+
+def test_the_profile_tab_saves_in_place_and_cancel_puts_the_values_back():
+    calls, saved = [], []
+    page = DummyPage()
+
+    def api(method, path, **kwargs):
+        calls.append((method, path, kwargs.get("json")))
+        return {"full_name": "Ana B. Cruz"}
+
+    view = build_employee_settings_view(page, profile=PROFILE, change_password=lambda: None, api=api, profile_saved=saved.append)
+    name, email = [c for c in walk(view) if isinstance(c, ft.TextField) and not c.read_only]
+    name.value = "Ana B. Cruz"
+    buttons(view, "Cancel")[0].on_click(None)
+    assert name.value == "Ana Bautista"
+
+    name.value = "Ana B. Cruz"
+    next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save profile").on_click(None)
+    assert ("PUT", "/auth/me", {"full_name": "Ana B. Cruz", "email": "ana@example.com"}) in calls
+    assert saved == [{"full_name": "Ana B. Cruz"}]
+
+    name.value = " "
+    next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save profile").on_click(None)
+    assert "Full name is required." in words(view) and len(saved) == 1
+
+
+def test_settings_show_one_tab_at_a_time_and_the_tour_can_open_the_one_it_needs():
+    from tests.test_document_details_pass import walk as walk_all
+    view, _ = admin_view()
+    tabs = [c for c in walk_all(view) if isinstance(getattr(c, "data", None), tuple) and c.data[0] == "tour-tab"]
+    assert [t.content.value for t in tabs] == ["Profile", "Security", "Preferences", "Administration", "System", "About"]
+    system = next(t for t in tabs if "tour-settings-system-configuration" in t.data)
+    panel = lambda key: next(c for c in walk_all(view) if isinstance(c, ft.Column)
+                             and any(getattr(k, "data", None) == key for k in c.controls))
+    assert not panel("tour-settings-system-configuration").visible and panel("tour-settings-my-profile").visible
+    from frontend.admin.system_help import click_handlers
+    for handler in click_handlers(system):
+        handler(None)
+    assert panel("tour-settings-system-configuration").visible and not panel("tour-settings-my-profile").visible
 
 
 def test_employee_without_an_office_sees_not_assigned():
     view, _ = employee_view(office=None)
 
-    assert "Not assigned" in words(view)
+    assert "Not assigned" in read_only_values(view)
 
 
 def test_super_admin_settings_show_every_section_and_system_information():
@@ -240,8 +284,8 @@ def test_settings_share_the_system_link_and_its_qr_code():
     page.launch_url = page.launched.append
     for view in (
         build_super_admin_settings_view(page, api=FakeApi(), profile={**PROFILE, "role": "Super Administrator"}, change_password=lambda: None,
-                                        edit_profile=lambda: None, two_step=ft.Text(""), open_page=lambda _: None, pages=set()),
-        build_employee_settings_view(page, api=FakeApi(), profile=PROFILE, change_password=lambda: None, edit_profile=lambda: None),
+                                        two_step=ft.Text(""), open_page=lambda _: None, pages=set()),
+        build_employee_settings_view(page, api=FakeApi(), profile=PROFILE, change_password=lambda: None),
     ):
         shown = words(view)
         assert "Share the System" in shown and "https://sb-tolosa.example" in shown

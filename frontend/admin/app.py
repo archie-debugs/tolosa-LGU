@@ -2152,7 +2152,7 @@ def main(page: ft.Page, session=None):
                 api=backend_api,
                 profile=profile,
                 change_password=open_change_password,
-                edit_profile=lambda: open_profile_dialog(page, edit_profile_dialog, backend_api, profile, on_saved=settings_profile_saved),
+                profile_saved=settings_profile_saved,
                 two_step=two_step_row(page, two_step_dialog, backend_api, profile, on_changed=settings_two_step_changed,
                                       label_color=TrackingWidgets(page).muted_color()),
                 open_page=open_nav_page,
@@ -2166,7 +2166,7 @@ def main(page: ft.Page, session=None):
                 api=backend_api,
                 profile=profile,
                 change_password=open_change_password,
-                edit_profile=lambda: open_profile_dialog(page, edit_profile_dialog, backend_api, profile, on_saved=settings_profile_saved),
+                profile_saved=settings_profile_saved,
                 files=registration_files,
                 reload=lambda: open_nav_page("Settings"),
             )

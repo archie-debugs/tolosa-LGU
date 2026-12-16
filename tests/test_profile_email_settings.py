@@ -284,7 +284,7 @@ def settings_view(**profile):
 
     files = FakeFiles()
     view = build_employee_settings_view(page, profile={**ACCOUNT, **profile}, change_password=lambda: None,
-                                        edit_profile=lambda: None, api=api, files=files, reload=lambda: reloads.append(True))
+                                        api=api, files=files, reload=lambda: reloads.append(True))
     return view, calls, reloads, files
 
 
@@ -313,7 +313,7 @@ def test_verify_with_google_opens_google_and_a_verified_email_has_no_buttons():
 def test_change_picture_stages_uploads_saves_and_reloads():
     view, calls, reloads, files = settings_view(email="ana@gmail.com", email_verified=True)
     assert not any(getattr(c, "text", None) == "Remove" for c in walk(view))  # no picture yet
-    click(button(view, "Change picture"))
+    click(button(view, "Upload new photo"))
     assert files.extensions == ["jpg", "jpeg", "png"]
     assert calls[0] == ("POST", "/documents/uploads/create_tmp_uploads",
                         {"purpose": "avatar", "files": [{"filename": "me.png", "size": 1234}]})
