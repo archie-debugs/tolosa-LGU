@@ -1,4 +1,4 @@
-"""Edit profile: the signed-in user changes their own name and email."""
+"""Edit profile: the signed-in user changes their own name, email and phone number."""
 
 import flet as ft
 
@@ -8,8 +8,8 @@ from frontend.admin.registration import (
 from frontend.admin.tracking_ui import TrackingWidgets
 
 
-def profile_changes(profile, name, email):
-    """({"full_name", "email"} to PUT to /auth/me, or None, and the error to show)."""
+def profile_changes(profile, name, email, phone=""):
+    """({"full_name", "email", "phone"} to PUT to /auth/me, or None, and the error to show). An empty phone removes it."""
     full_name = (name or "").strip()
     # Left empty, a temporary email stays until the user types their own.
     address = (email or "").strip() or (profile.get("email") if profile.get("email_temporary") else "")
@@ -17,7 +17,7 @@ def profile_changes(profile, name, email):
         return None, "Full name is required."
     if not address:
         return None, "Email is required."
-    return {"full_name": full_name, "email": address}, ""
+    return {"full_name": full_name, "email": address, "phone": (phone or "").strip()}, ""
 
 
 def open_edit_profile_dialog(page, dialog, api, profile, *, on_saved=None):
@@ -32,6 +32,7 @@ def open_edit_profile_dialog(page, dialog, api, profile, *, on_saved=None):
     temporary = bool(profile.get("email_temporary"))
     # A temporary email starts the box empty, so the user types their own.
     email = ft.TextField(hint_text="yourname@gmail.com", value="" if temporary else profile.get("email") or "", **field_style)
+    phone = ft.TextField(hint_text="e.g. 0917 123 4567", value=profile.get("phone") or "", **field_style)
     message = _Notice()
 
     def close():
@@ -43,7 +44,7 @@ def open_edit_profile_dialog(page, dialog, api, profile, *, on_saved=None):
         page.update()
 
     def save():
-        changes, problem = profile_changes(profile, name.value, email.value)
+        changes, problem = profile_changes(profile, name.value, email.value, phone.value)
         if problem:
             show_error(problem)
             return
@@ -61,6 +62,7 @@ def open_edit_profile_dialog(page, dialog, api, profile, *, on_saved=None):
             _section(ui, ft.Icons.PERSON_OUTLINE, "Your details", [
                 _labelled(ui, name, "Full name", ft.Icons.PERSON, required=True),
                 _labelled(ui, email, "Email", ft.Icons.EMAIL_OUTLINED, required=True),
+                _labelled(ui, phone, "Phone number", ft.Icons.PHONE_OUTLINED),
             ]),
             ft.Row(
                 [ft.Icon(ft.Icons.INFO_OUTLINE, size=16, color=ui.muted_color()),
@@ -82,7 +84,7 @@ def open_edit_profile_dialog(page, dialog, api, profile, *, on_saved=None):
         dialog, ui, "Edit profile", content,
         [ft.TextButton("Cancel", on_click=lambda _: close()), _primary_button("Save changes", ft.Icons.SAVE_OUTLINED, lambda _: save())],
         min(520, _dialog_width(page, False)),
-        subtitle=f"Signed in as {profile['username']}." if profile.get("username") else "Update your name and email.",
+        subtitle=f"Signed in as {profile['username']}." if profile.get("username") else "Update your name, email and phone number.",
         icon=ft.Icons.MANAGE_ACCOUNTS, on_close=close,
     )
     if dialog not in page.overlay:

@@ -62,6 +62,7 @@ class PasswordReset(BaseModel):
 class ProfileUpdate(BaseModel):
     full_name: str = ""
     email: str = ""
+    phone: str | None = None  # None leaves it as it is; "" removes it
 
 
 def _sb_position(role, position):
@@ -75,6 +76,8 @@ def _sb_position(role, position):
 
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# A phone as people type it, e.g. 0917 123 4567 or +63 917-123-4567: 7 to 15 digits.
+PHONE_PATTERN = re.compile(r"^\+?[\d\s()\-]+$")
 
 
 class PasswordChange(BaseModel):
@@ -549,6 +552,7 @@ def _my_account(user: models.User) -> dict:
         "email": getattr(user, "email", None) or None,
         "email_verified": user.email_verified_at is not None,
         "email_temporary": is_temporary_email(user.email),
+        "phone": user.phone or None,
         "avatar": user.avatar or None,
         "role": normalize_user_role(user.role),
         "office": user.office.name if getattr(user, "office", None) else None,
@@ -573,7 +577,7 @@ def update_my_account(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """Change your own name and email. Username, role, office and permissions stay with the Super Admin."""
+    """Change your own name, email and phone. Username, role, office and permissions stay with the Super Admin."""
     full_name = (payload.full_name or "").strip()
     email = (payload.email or "").strip()
     if not full_name:
@@ -582,15 +586,19 @@ def update_my_account(
         raise HTTPException(status_code=400, detail="Email is required.")
     if not EMAIL_PATTERN.match(email):
         raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    phone = None if payload.phone is None else payload.phone.strip()
+    if phone and not (PHONE_PATTERN.match(phone) and 7 <= sum(ch.isdigit() for ch in phone) <= 15):
+        raise HTTPException(status_code=400, detail="Enter a valid phone number, such as 0917 123 4567.")
 
     user = db.query(models.User).filter(models.User.id == current_user.id).one()
     if is_temporary_email(email) and email != user.email:
         raise HTTPException(status_code=400, detail="Enter your own email address.")
-    changed = [field for field, value in (("full_name", full_name), ("email", email)) if getattr(user, field) != value]
+    fields = (("full_name", full_name), ("email", email), *((("phone", phone or None),) if phone is not None else ()))
+    changed = [field for field, value in fields if getattr(user, field) != value]
     if "email" in changed:
         user.email_verified_at = None  # the new address has to be verified again
-    user.full_name = full_name
-    user.email = email
+    for field, value in fields:
+        setattr(user, field, value)
     db.commit()
     db.refresh(user)
     if changed:

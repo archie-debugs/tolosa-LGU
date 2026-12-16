@@ -300,3 +300,12 @@ def test_the_backend_gives_the_system_link_and_its_qr_image(monkeypatch):
 
     monkeypatch.setenv("FRONTEND_PUBLIC_URL", "")
     assert client.get("/system-link", headers=headers_for(client, "clerk")).status_code == 503
+
+
+def test_the_profile_shows_the_phone_number_or_says_there_is_none_yet():
+    view, _ = employee_view()
+    phone = next(c for c in walk(view) if isinstance(c, ft.TextField) and c.hint_text == "No phone number yet")
+    assert phone.value == "" and phone.read_only and "Add one with Edit profile." in words(view)
+
+    view, _ = employee_view(phone="0917 123 4567")
+    assert "0917 123 4567" in read_only_values(view) and "Add one with Edit profile." not in words(view)

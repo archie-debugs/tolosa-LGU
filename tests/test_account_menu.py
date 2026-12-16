@@ -162,3 +162,17 @@ def test_update_me_cannot_change_role_office_or_username(client):
 
 def test_update_me_requires_a_signed_in_user(client):
     assert update_me(client, {}, full_name="Ana", email="ana@example.com").status_code == 401
+
+
+def test_update_me_sets_keeps_and_removes_your_phone_number(client):
+    headers = headers_for(client)
+    me = dict(full_name="Ana", email="ana@example.com")
+    assert client.get("/auth/me", headers=headers).json()["phone"] is None
+
+    assert update_me(client, headers, **me, phone=" 0917 123 4567 ").json()["phone"] == "0917 123 4567"
+    assert update_me(client, headers, **me).json()["phone"] == "0917 123 4567"  # an older form without the field keeps it
+    assert update_me(client, headers, **me, phone="").json()["phone"] is None
+
+    for wrong in ("call me", "123", "0917-123-4567-8901-23"):
+        response = update_me(client, headers, **me, phone=wrong)
+        assert response.status_code == 400 and response.json()["detail"] == "Enter a valid phone number, such as 0917 123 4567."

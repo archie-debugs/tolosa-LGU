@@ -301,8 +301,8 @@ def _profile_card(ui, profile, edit_profile, note=None, account=None):
     """Your picture and account, read-only; `edit_profile()` (My Account) is where the name and email change."""
     style = _field_style(ui)
 
-    def read_only(value):
-        return ft.TextField(value=value, read_only=True, **{**style, "bgcolor": ui.tone("#F4F6F9", "#1B2430")})
+    def read_only(value, missing=None):
+        return ft.TextField(value=value, hint_text=missing, read_only=True, **{**style, "bgcolor": ui.tone("#F4F6F9", "#1B2430")})
 
     photo = [profile_picture(profile)]
     if account:
@@ -312,7 +312,7 @@ def _profile_card(ui, profile, edit_profile, note=None, account=None):
             *([ft.TextButton("Remove", on_click=account.remove_picture)] if profile.get("avatar") else []),
             ft.Text("JPG or PNG.", size=12, color=ui.muted_color()),
         ]
-    hint = "Press Edit profile to change your name and email in My Account."
+    hint = "Press Edit profile to change your name, email and phone number in My Account."
     if note:
         hint = f"{hint} {note}"
     return ft.Container(
@@ -326,6 +326,8 @@ def _profile_card(ui, profile, edit_profile, note=None, account=None):
             ft.ResponsiveRow([
                 _labelled_field(ui, "Full name", read_only(profile.get("full_name") or "Not provided")),
                 _labelled_field(ui, "Email", read_only(profile.get("email") or "Not provided"), ft.Row([_email_status(ui, profile)])),
+                _labelled_field(ui, "Phone number", read_only(profile.get("phone") or "", "No phone number yet"),
+                                *([] if profile.get("phone") else [ft.Text("Add one with Edit profile.", size=11, color=ui.muted_color())])),
                 _labelled_field(ui, "Username", read_only(profile.get("username") or "Not provided")),
                 _labelled_field(ui, "Account created", read_only(format_datetime(profile.get("created_at")))),
                 _labelled_field(ui, "Role", read_only(profile.get("role") or "Not provided")),
