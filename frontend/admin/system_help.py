@@ -96,8 +96,7 @@ TOURS = {
         (A.center, "Search", "Type a tracking number, title or author: the list narrows as you type."),
         (A.center, "Filters", "Filter by Type and year, and Sort by Recently archived or Oldest archived."),
         (A.center, "Clear filters", "Puts the search and every filter back to the start."),
-        (A.bottom_center, "Bring back or remove", "Tick rows and Restore selected, or open one and Restore to Documents. "
-                                                  "Keep longer or delete decides on expired ones; Delete permanently cannot be undone."),
+        (A.bottom_center, "Bring back or remove", "Tick rows and Restore selected, or click a row to open its details."),
         (A.bottom_center, "More pages", "A long list is split into pages: move between them here."),
     ],
     "Quasi-Judicial Documents": [
@@ -185,14 +184,16 @@ TOURS["My Account"] = TOURS["Settings"][:1] + [(A.center, "Your details", "Your 
 # The real section each "Show me how" step points at: the `data` tag set where the screen builds it.
 # A step with no tag here, or whose section isn't on screen right now, lights up the whole screen ("tour-screen").
 _DOCUMENT_TARGETS = ["tour-doc-register", "tour-doc-bulk", "tour-doc-print", "tour-doc-tiles", "tour-doc-search",
-                     "tour-doc-filters", "tour-doc-clear", "tour-doc-rows", "tour-doc-first", "tour-doc-pages"]
+                     "tour-doc-filters", "tour-doc-clear", "tour-doc-rows", "tour-doc-first", "tour-doc-first",
+                     "tour-doc-pages"]
 TOUR_TARGETS = {
     "default": ["tour-menu", "tour-account", "tour-screen"],
     "Dashboard": ["tour-documents", "tour-users", "tour-bell"],
     "Office Dashboard": ["tour-office-kpis", "tour-office-incoming", "tour-office-hold", "tour-office-passed"],
     ALL_OFFICES: ["tour-offices-list", "tour-offices-first", "tour-offices-refresh"],
     "QR Tracking": ["tour-qr-scan", "tour-qr-tiles", "tour-qr-activity"],
-    "Archived": ["tour-doc-rows", "tour-doc-search", "tour-doc-filters", "tour-doc-clear", "tour-doc-first", "tour-doc-pages"],
+    "Archived": ["tour-doc-rows", "tour-doc-search", "tour-doc-filters", "tour-doc-clear", "tour-doc-first", "tour-doc-first",
+                 "tour-doc-pages"],
     "Quasi-Judicial Documents": ["tour-qj-rows", "tour-qj-tiles", "tour-qj-filters"],
     "Documents for SB Members": ["tour-day-pick", "tour-day-list", "tour-day-archive"],
     "Archived Temporary Docs": ["tour-temp-archive", "tour-temp-rows"],
@@ -249,8 +250,7 @@ def _documents_tour(screen):
                               "recently updated."),
         (A.center, "Clear filters", "Puts the search and every filter back to the start."),
         (A.center, "Several at once", "Tick rows, or the box at the top to Select this page, then Download QR labels or Archive selected."),
-        (A.bottom_center, "Open one", "Click a row: Where it is, its stages and history, Preview PDF, Attach file or Replace file, "
-                                      "Make public or Make private, and Edit details."),
+        (A.bottom_center, "Open one", "Click a row to open its details."),
         (A.bottom_center, "More pages", "A long list is split into pages: move between them here."),
     ]
 
@@ -292,16 +292,49 @@ def targets_for(screen):
     return TOUR_TARGETS.get("Archived" if screen in ARCHIVED_LISTS else screen, TOUR_TARGETS["default"])
 
 
-def tour_for(screen):
+def details_step(can, archived):
+    """The document lists' step about a document's details: only the buttons this user's permissions give them."""
+    can = can or (lambda _: True)
+    view = [name for name, shown in (("Preview", can("download_documents") or can("print_documents")),
+                                     ("Download", can("download_documents")), ("Print", can("print_documents"))) if shown]
+    parts = ["Where it is now, what it is, its QR code, and a trail of every move."]
+    if view:
+        parts.append(f"{', '.join(view[:-1])} or {view[-1]} its PDF." if len(view) > 1 else f"{view[0]} its PDF.")
+    if archived:
+        if can("restore_documents"):
+            parts.append("Restore puts it back in the active list.")
+        if can("delete_documents"):
+            parts.append("Keep longer or delete decides on an expired one; Delete permanently cannot be undone.")
+    else:
+        if can("manage_public_visibility"):
+            parts.append("Make public or Make private puts it on, or takes it off, the public website.")
+        if can("edit_documents"):
+            parts.append("Edit changes its details; Attach file or Replace file uploads its scanned copy.")
+        if can("change_measure_stage"):
+            parts.append("Change stage moves an ordinance or resolution on; Correct a mistake fixes a wrong stage, with a reason.")
+        if can("archive_documents"):
+            parts.append("Archive takes it out of the active list.")
+        parts.append("When your office holds it, Record action notes what was done; pass it on from the Office Dashboard.")
+    return (A.bottom_center, "In its details", "\n".join(parts))
+
+
+def tour_for(screen, can=None):
+    """`can(permission)` says whether the user has a permission; without it every step shows everything."""
+    archived = screen in ARCHIVED_LISTS or screen == "Archived"
     if screen in DOCUMENT_LISTS:
-        return _documents_tour(screen)
-    return TOURS.get("Archived" if screen in ARCHIVED_LISTS else screen, TOURS["default"])
+        steps = _documents_tour(screen)
+    else:
+        steps = TOURS.get("Archived" if archived else screen, TOURS["default"])
+    if screen in DOCUMENT_LISTS or archived:
+        steps = [*steps[:-1], details_step(can, archived), steps[-1]]  # just before More pages
+    return steps
 
 
-def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None):
+def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, can=None):
     """The help layer for one drawn workspace.
 
     `screen()` names the open screen; `send_feedback(payload)` returns (True, body) or (False, message).
+    `can(permission)` limits what the tour explains to what the user may do.
     Returns {"button": the top bar's ?, "layer": a full-size Stack layer over the screen, "screen_changed": fn, "keys": fn}.
     """
     ink = ft.Colors.BLUE_GREY_50 if is_dark else "#10233f"
@@ -471,7 +504,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None):
         return name
 
     def step_info():
-        steps = tour_for(tour_screen())
+        steps = tour_for(tour_screen(), can)
         index = state["tour"]
         where, title, text = steps[index]
         targets = targets_for(tour_screen())
@@ -630,7 +663,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None):
 
     def move_tour(step):
         state["tour"] += step
-        if state["tour"] >= len(tour_for(tour_screen())):
+        if state["tour"] >= len(tour_for(tour_screen(), can)):
             return end_tour()
         show_step()
 

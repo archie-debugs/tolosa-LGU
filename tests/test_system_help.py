@@ -178,3 +178,17 @@ def test_the_office_dashboard_tour_follows_whether_an_office_is_open():
     help_layer["keys"](Key("F1"))
     click(tappable(help_layer["layer"], "Show me how this screen works"))
     assert "Today's numbers" in texts(tour()) and "Step 1 of 4" in texts(tour())
+
+
+def test_the_details_step_shows_only_what_the_users_permissions_allow():
+    text = lambda screen, *allowed: next(t for _, title, t in system_help.tour_for(screen, lambda p: p in allowed) if title == "In its details")
+    viewer = text("Documents")
+    assert "Where it is now" in viewer
+    assert not any(word in viewer for word in ("Preview", "Edit", "Archive", "Make public", "Change stage"))
+    editor = text("Documents", "edit_documents", "download_documents", "archive_documents")
+    assert all(word in editor for word in ("Preview or Download its PDF", "Edit", "Replace file", "Archive"))
+    assert "Make public" not in editor and "Print" not in editor
+    archived = text("Archived Documents", "restore_documents", "delete_documents")
+    assert "Restore" in archived and "Delete permanently" in archived and "Edit" not in archived
+    assert "Restore" not in text("Archived Documents")
+    assert [title for _, title, _ in system_help.tour_for("Documents")][-2:] == ["In its details", "More pages"]

@@ -3668,7 +3668,7 @@ def main(page: ft.Page, session=None):
                 "seen": lambda: backend_api("POST", "/notifications/seen"),
                 "open": open_notification,
             },
-            system_help={"send_feedback": send_feedback},
+            system_help={"send_feedback": send_feedback, "can": has_permission},
         )
 
     def send_feedback(payload):
