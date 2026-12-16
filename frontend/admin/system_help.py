@@ -51,6 +51,7 @@ SHORTCUTS = [("F1  or  Ctrl + /", "Open or close help"), ("Esc", "Close help or 
 # "Show me how": (where the card sits, title, text) for each step, naming the screen's real buttons, tiles and filters.
 A = ft.alignment
 ALL_OFFICES = "Office Dashboard · All offices"
+ONE_SESSION = "Sessions · One session"
 TOURS = {
     "default": [
         (A.center_left, "The menu", "Every screen you can use is on the left. Groups like Documents open to show their parts."),
@@ -124,11 +125,21 @@ TOURS = {
         (A.bottom_center, "Committees", "Add committee and choose its Chair. A committee that stops meeting is Deactivated, not removed."),
     ],
     "Sessions": [
-        (A.top_center, "Sessions in the term", "Add session as Regular or Special. A session goes Draft, then Scheduled, then Held."),
+        (A.top_center, "Sessions in the term", "Pick the SB term to see its sessions. Add session creates one as Regular or "
+                                               "Special; each kind is numbered separately within the term."),
+        (A.center, "The list", "Each session shows its date, how many attended, and its status: Draft (only staff see it), "
+                               "Scheduled, then Held. An amber line warns when too few are present for a quorum."),
+        (A.center, "Open one", "Click a session to take its attendance and order of business."),
+    ],
+    # One session, opened from the list.
+    ONE_SESSION: [
+        (A.top_center, "Its status", "Schedule it when the date is final, then Mark as held. Edit details until it is held; "
+                                     "a Draft can be deleted."),
         (A.center, "Attendance", "Mark each member Present, Absent, Excused or On leave, or Mark the rest present, then Save "
                                  "attendance. A quorum warning shows when too few are present."),
         (A.center, "Order of business", "Add items, set their outcome and votes. Mark as held enters each measure's stage from its outcome."),
         (A.bottom_center, "After it is held", "Attendance and votes are corrected with a reason, and the earlier mark stays in the record."),
+        (A.top_left, "All sessions", "Goes back to the list of sessions in the term."),
     ],
     "Users & Roles": [
         (A.top_center, "User Accounts", "Every account with its Role (Super Administrator, Employee or SB Member), Office and "
@@ -198,7 +209,9 @@ TOUR_TARGETS = {
     "Documents for SB Members": ["tour-day-pick", "tour-day-list", "tour-day-archive"],
     "Archived Temporary Docs": ["tour-temp-archive", "tour-temp-rows"],
     "Members & Committees": ["tour-council-term", "tour-council-members", "tour-council-committees"],
-    "Sessions": ["tour-sessions-list", "tour-session-attendance", "tour-session-business", "tour-session-attendance"],
+    "Sessions": ["tour-sessions-term", "tour-sessions-rows", "tour-sessions-first"],
+    ONE_SESSION: ["tour-session-status", "tour-session-attendance", "tour-session-business", "tour-session-attendance",
+                  "tour-session-back"],
     "Users & Roles": ["tour-users-accounts", "tour-users-accounts", "tour-users-offices"],
     "Active Sessions": ["tour-active-sessions", "tour-active-sessions"],
     "Audit Logs": ["tour-audit-results", "tour-audit-filters", "tour-audit-export"],
@@ -579,10 +592,13 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         fx["undo"].clear()
 
     def tour_screen():
-        """The open screen, telling the Office Dashboard's list of every office apart from one office's queue."""
+        """The open screen, telling the Office Dashboard's list of every office apart from one office's queue,
+        and the list of sessions apart from one open session."""
         name = screen()
         if name == "Office Dashboard" and any(find_path(root, "tour-offices-list") for root in getattr(page, "controls", [])):
             return ALL_OFFICES
+        if name == "Sessions" and not any(find_path(root, "tour-sessions-list") for root in getattr(page, "controls", [])):
+            return ONE_SESSION
         return name
 
     def step_info():

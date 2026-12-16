@@ -130,16 +130,19 @@ def build_sessions_view(page, surface_card, api, *, can_manage):
             empty = "No term yet. Add the SB term under Members & Committees first."
         else:
             empty = "No sessions in this term yet." + (" Add the first one." if can_manage else "")
+        rows = [session_row(item) for item in state["sessions"]] or [ui.empty_box(empty)]
         return [
             ui.banner("Sessions", "The SB's regular and special sessions, and who attended each.", ft.Icons.EVENT_NOTE),
             message,
             surface_card(ft.Column(data="tour-sessions-list", controls=[
                 ui.card_title("Sessions in the term", ft.Icons.EVENT_NOTE_OUTLINED,
                               subtitle="Regular and special sessions are numbered separately within a term."),
-                ft.Row([term_choice], spacing=12, wrap=True),
-                ft.Row([ft.ElevatedButton("Add session", icon=ft.Icons.ADD, on_click=lambda _: open_details_form())],
-                       visible=can_manage and bool(state["term_id"])),
-                ft.Column([session_row(item) for item in state["sessions"]] or [ui.empty_box(empty)], spacing=8),
+                ft.Column([
+                    ft.Row([term_choice], spacing=12, wrap=True),
+                    ft.Row([ft.ElevatedButton("Add session", icon=ft.Icons.ADD, on_click=lambda _: open_details_form())],
+                           visible=can_manage and bool(state["term_id"])),
+                ], spacing=14, data="tour-sessions-term"),
+                ft.Column([keyed(rows[0], "tour-sessions-first"), *rows[1:]], spacing=8, data="tour-sessions-rows"),
             ], spacing=14), padding=20),
         ]
 
@@ -269,10 +272,10 @@ def build_sessions_view(page, surface_card, api, *, can_manage):
         subtitle = ("Held: changes are corrections with a reason." if held
                     else "Members of the term who were in office on the session date.")
         return [
-            ft.Row([ft.TextButton("All sessions", icon=ft.Icons.ARROW_BACK, on_click=lambda _: back_to_list())]),
+            ft.Row([ft.TextButton("All sessions", icon=ft.Icons.ARROW_BACK, on_click=lambda _: back_to_list())], data="tour-session-back"),
             ui.banner(session["title"], f"{session.get('term_name') or ''} · {_date_text(session['held_on'])}", ft.Icons.EVENT_NOTE),
             message,
-            surface_card(ft.Column([
+            keyed(surface_card(ft.Column([
                 ft.Row([
                     ui.chip(session["status"], STATUS_COLORS.get(session["status"], ft.Colors.BLUE_GREY_600)),
                     ft.Text(quorum_text(quorum), size=13, weight=ft.FontWeight.W_600,
@@ -282,7 +285,7 @@ def build_sessions_view(page, surface_card, api, *, can_manage):
                 *([ft.Row([ft.Icon(ft.Icons.VISIBILITY_OFF_OUTLINED, size=16, color=ft.Colors.AMBER_800),
                            ft.Text(HIDDEN_DRAFT + " Press Schedule when the date is final.", size=12, color=ft.Colors.AMBER_800, expand=True)],
                           spacing=6)] if session["status"] == "Draft" and can_manage else []),
-            ], spacing=12), padding=20),
+            ], spacing=12), padding=20), "tour-session-status"),
             surface_card(ft.Column(data="tour-session-attendance", controls=[
                 ui.card_title("Attendance", ft.Icons.HOW_TO_REG_OUTLINED, subtitle=subtitle),
                 *attendance_actions,
