@@ -182,8 +182,8 @@ TOURS = {
         (A.bottom_center, "Close it", "Mark resolved when it is handled, or Reopen it. Type and Status filters narrow the list."),
     ],
     "Settings": [
-        (A.top_center, "My Profile", "Upload new photo, change your name and email and Save profile, and Verify with Google for "
-                                     "the second sign-in step. Change password is under Security; each tab holds one part."),
+        (A.top_center, "My Profile", "Upload new photo, Edit profile (opens My Account to change your name and email), and "
+                                     "Verify with Google for the second sign-in step. Change password is under Security; each tab holds one part."),
         (A.center, "System Configuration", "Super Administrators set the System Name, Max Upload Size, Session Timeout, "
                                            "Maintenance mode and Public Portal Enabled, then Save system settings."),
         (A.center, "Document Retention", "How long each type is kept after it is archived, or Permanent. Save retention periods."),

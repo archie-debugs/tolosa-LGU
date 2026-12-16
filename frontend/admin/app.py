@@ -2152,7 +2152,7 @@ def main(page: ft.Page, session=None):
                 api=backend_api,
                 profile=profile,
                 change_password=open_change_password,
-                profile_saved=settings_profile_saved,
+                edit_profile=lambda: open_nav_page("My Account"),
                 two_step=two_step_row(page, two_step_dialog, backend_api, profile, on_changed=settings_two_step_changed,
                                       label_color=TrackingWidgets(page).muted_color()),
                 open_page=open_nav_page,
@@ -2166,7 +2166,7 @@ def main(page: ft.Page, session=None):
                 api=backend_api,
                 profile=profile,
                 change_password=open_change_password,
-                profile_saved=settings_profile_saved,
+                edit_profile=lambda: open_nav_page("My Account"),
                 files=registration_files,
                 reload=lambda: open_nav_page("Settings"),
             )
@@ -2176,12 +2176,6 @@ def main(page: ft.Page, session=None):
         index = next((i for i, item in enumerate(nav_items) if item[1] == label), None)
         if index is not None:
             show_shell(nav_items[index][2](), initial_selected_index=index)
-
-    def settings_profile_saved(account):
-        current_profile.clear()
-        current_profile.update(account)
-        show_document_notice("Profile updated.")
-        open_nav_page("Settings")
 
     def settings_two_step_changed():
         show_document_notice("Two-step login updated.")
