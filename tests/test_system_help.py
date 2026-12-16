@@ -192,3 +192,38 @@ def test_the_details_step_shows_only_what_the_users_permissions_allow():
     assert "Restore" in archived and "Delete permanently" in archived and "Edit" not in archived
     assert "Restore" not in text("Archived Documents")
     assert [title for _, title, _ in system_help.tour_for("Documents")][-2:] == ["In its details", "More pages"]
+
+
+def test_the_details_step_opens_the_highlighted_documents_details_under_the_card():
+    page, surface, opened = DummyPage(), {"dialog": None}, []
+
+    def open_row(_):  # what the app does on a row click: fill the details dialog it is given
+        dialog = surface["dialog"] or ft.AlertDialog()
+        opened.append(dialog)
+        dialog.content, dialog.open = ft.Text("ORD-000014 details"), True
+
+    row = ft.Container(ft.Row([ft.Checkbox(), ft.Container(ft.Text("ORD-000014"), on_click=open_row)]), data="tour-doc-first")
+    page.controls = [ft.Column([ft.Column([row], data="tour-doc-rows")])]
+    help_layer = system_help.mount(page, screen=lambda: "Documents", user="u", role="r", is_dark=False,
+                                   send_feedback=None, details_surface=surface)
+    help_layer["keys"](Key("F1"))
+    click(tappable(help_layer["layer"], "Show me how this screen works"))
+    tour = lambda: next(item for item in page.overlay if getattr(item, "data", None) == "help-tour")
+    titles = [title for _, title, _ in system_help.tour_for("Documents")]
+    for _ in range(titles.index(system_help.DETAILS_STEP)):
+        click(button(tour(), "Next"))
+
+    stage = opened[-1]
+    assert isinstance(stage, system_help.DetailsStage) and stage.visible and surface["dialog"] is None
+    assert tour().controls.index(stage) == 0 and "ORD-000014 details" in texts(tour())  # under the card and click guard
+    click(button(tour(), "Next"))
+    assert not stage.visible
+
+
+def test_document_details_can_fill_the_tours_stand_in():
+    from frontend.admin.document_details import open_document_details
+    stage = system_help.DetailsStage(visible=False)
+    payload = {"document": {"id": 7, "tracking_number": "RES-000002", "title": "A resolution", "attachments": []},
+               "location": {}, "events": [], "can": {}}
+    open_document_details(DummyPage(), stage, lambda *a, **k: payload, 7, normalize=dict)
+    assert stage.visible and "A resolution" in texts(stage)

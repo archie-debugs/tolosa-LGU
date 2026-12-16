@@ -103,7 +103,7 @@ def render_shell(
     "avatar" is the profile picture (base64 JPEG); "notice" a control shown above every page.
     `notifications` adds a bell: {"load": () -> {"unread", "items"}, "seen": () -> None, "open": item -> None}.
     `system_help` adds the help drawer (frontend/admin/system_help.py): {"send_feedback": payload -> (ok, body or message),
-    "can": permission -> bool}.
+    "can": permission -> bool, "details_surface": dict the details dialog is read from}.
     """
     account = account or {}
     shell_nav_items = list(nav_items)
@@ -549,6 +549,7 @@ def render_shell(
             page, screen=lambda: shell_nav_items[selected_index][1] if shell_nav_items else "",
             user=account.get("name") or current_user, role=account.get("role"), is_dark=is_dark,
             send_feedback=system_help["send_feedback"], scroller=content_scroll, can=system_help.get("can"),
+            details_surface=system_help.get("details_surface"),
         )
         page.on_keyboard_event = help_layer["keys"]
 

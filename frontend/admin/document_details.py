@@ -564,6 +564,7 @@ def open_document_details(
         bgcolor=widgets.card_color(),
         border_radius=28,
         padding=ft.Padding(24, 24, 24, 12),
+        width=dialog_width(page, 680) + 48,  # its contents and padding: the tour's stand-in for the dialog would stretch it
         shadow=ft.BoxShadow(blur_radius=24, color=ft.Colors.with_opacity(0.25, ft.Colors.BLACK)),
     )
     fill_card(ft.Container(ft.ProgressRing(), width=dialog_width(page, 680), height=160, alignment=ft.alignment.center))

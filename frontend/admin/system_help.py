@@ -212,6 +212,25 @@ TOUR_TARGETS = {
 }
 
 
+def walk(root):
+    """Every control under `root`, itself first, through .controls and .content."""
+    yield root
+    kids = list(getattr(root, "controls", None) or [])
+    if isinstance(getattr(root, "content", None), ft.Control):
+        kids.append(root.content)
+    for kid in kids:
+        yield from walk(kid)
+
+
+def click_handlers(control):
+    """The functions a click on `control` runs. Flet 0.21 keeps a Container's in an EventHandler, which has no
+    public way to call them without a browser event."""
+    handler = getattr(control, "on_click", None)
+    if callable(handler):
+        return [handler]
+    return list(getattr(handler, "_EventHandler__handlers", None) or [])
+
+
 def find_path(root, key):
     """[root, ..., control tagged with this name], or None. Walks .controls and .content, skipping hidden controls.
 
@@ -292,6 +311,22 @@ def targets_for(screen):
     return TOUR_TARGETS.get("Archived" if screen in ARCHIVED_LISTS else screen, TOUR_TARGETS["default"])
 
 
+DETAILS_STEP = "In its details"
+
+
+class DetailsStage(ft.Container):
+    """Stands in for the Document details dialog during the tour: a Flet dialog is drawn above the page's
+    overlay, so the real one would cover the tour card. open_document_details fills it like the dialog."""
+
+    @property
+    def open(self):
+        return self.visible
+
+    @open.setter
+    def open(self, value):
+        self.visible = bool(value)
+
+
 def details_step(can, archived):
     """The document lists' step about a document's details: only the buttons this user's permissions give them."""
     can = can or (lambda _: True)
@@ -315,7 +350,7 @@ def details_step(can, archived):
         if can("archive_documents"):
             parts.append("Archive takes it out of the active list.")
         parts.append("When your office holds it, Record action notes what was done; pass it on from the Office Dashboard.")
-    return (A.bottom_center, "In its details", "\n".join(parts))
+    return (A.bottom_center, DETAILS_STEP, "\n".join(parts))
 
 
 def tour_for(screen, can=None):
@@ -330,11 +365,13 @@ def tour_for(screen, can=None):
     return steps
 
 
-def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, can=None):
+def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, can=None, details_surface=None):
     """The help layer for one drawn workspace.
 
     `screen()` names the open screen; `send_feedback(payload)` returns (True, body) or (False, message).
     `can(permission)` limits what the tour explains to what the user may do.
+    `details_surface` is a dict the app reads a document's details dialog from ("dialog"); the details step puts
+    its stand-in there, opens the highlighted row as a click would, and so shows that document's real details.
     Returns {"button": the top bar's ?, "layer": a full-size Stack layer over the screen, "screen_changed": fn, "keys": fn}.
     """
     ink = ft.Colors.BLUE_GREY_50 if is_dark else "#10233f"
@@ -351,6 +388,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
     layer = ft.Stack([], left=0, top=0, right=0, bottom=0)
     # The tour dims the whole window, sidebar included, so it sits on the page's overlay, not in the screen.
     tour_box = ft.Stack([], left=0, top=0, right=0, bottom=0, data="help-tour")
+    stage = DetailsStage(visible=False, alignment=ft.alignment.center, padding=40, left=0, top=0, right=0, bottom=0)
     new_dot = ft.Container(width=9, height=9, border_radius=5, bgcolor=ft.Colors.RED_500, right=8, top=8,
                            visible=not getattr(page, "help_seen_new", False))
     button = ft.Stack([ft.IconButton(ft.Icons.HELP_OUTLINE, tooltip="Help (F1)", icon_color=accent, on_click=lambda _: toggle()), new_dot])
@@ -535,7 +573,8 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         fx["card"] = card
         # With a target the screen around it fades instead, so the target stays bright; without one, the plain shade.
         # The bottom layer also catches clicks, so the screen can't be used mid-tour.
-        return [ft.Container(bgcolor=ft.Colors.with_opacity(0 if found else 0.45, ft.Colors.BLACK), left=0, top=0, right=0, bottom=0,
+        # The details stage sits under that layer: it is shown, not used.
+        return [stage, ft.Container(bgcolor=ft.Colors.with_opacity(0 if found else 0.45, ft.Colors.BLACK), left=0, top=0, right=0, bottom=0,
                              on_click=lambda _: None),
                 ft.Container(card, alignment=ft.alignment.bottom_right if found else where, padding=40, left=0, top=0, right=0, bottom=0)]
 
@@ -595,6 +634,21 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         path = light_up(path)
         if path and scroller is not None and scroller in path:
             scroller.scroll_to(key=path[-1].key, duration=700, curve=ft.AnimationCurve.EASE_IN_OUT_CUBIC)
+        if path and step_info()[3] == DETAILS_STEP and key != "tour-screen":
+            open_details(path[-1])
+
+    def open_details(row):
+        """Opens the highlighted row's details in the stage, as clicking the row would."""
+        opener = next((c for c in walk(row) if isinstance(c, ft.Container) and click_handlers(c)), None)
+        if details_surface is None or opener is None:
+            return
+        fx["undo"].append(lambda: setattr(stage, "open", False))
+        details_surface["dialog"] = stage
+        try:
+            for handler in click_handlers(opener):
+                handler(None)
+        finally:
+            details_surface["dialog"] = None
 
     def place(opened):
         """The open or closed end of the drawer's animation."""

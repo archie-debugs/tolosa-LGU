@@ -1177,6 +1177,8 @@ def main(page: ft.Page, session=None):
         content=ft.Container(content=ft.Text(""), padding=8),
     )
     page.overlay.append(documents_details_dialog)
+    # The help tour puts a stand-in under its card here, to show a document's details mid-tour.
+    details_surface = {"dialog": None}
 
     pass_document_dialog = ft.AlertDialog(
         title=ft.Text("Pass Document"),
@@ -1870,7 +1872,7 @@ def main(page: ft.Page, session=None):
         try:
             open_document_details(
                 page,
-                documents_details_dialog,
+                details_surface["dialog"] or documents_details_dialog,
                 details_api,
                 doc.get("id"),
                 normalize=normalize_document,
@@ -3668,7 +3670,7 @@ def main(page: ft.Page, session=None):
                 "seen": lambda: backend_api("POST", "/notifications/seen"),
                 "open": open_notification,
             },
-            system_help={"send_feedback": send_feedback, "can": has_permission},
+            system_help={"send_feedback": send_feedback, "can": has_permission, "details_surface": details_surface},
         )
 
     def send_feedback(payload):
