@@ -191,9 +191,12 @@ TOURS = {
                                              "backend, database, migration version and last backup."),
     ],
 }
-TOURS["My Account"] = [(A.top_center, "My Profile", "Change picture, Edit profile, Change password, and Verify with Google "
-                                                    "for the second sign-in step.")] + [(A.center, "Your details", "Your office and role are set by a Super Administrator "
-                                                                           "in Users & Roles; you can change your name and email.")]
+TOURS["My Account"] = [
+    (A.top_center, "Your account", "Edit profile changes your name, email and phone number; Change password is beside it. "
+                                   "Your role and office are set by a Super Administrator in Users & Roles."),
+    (A.center, "The tabs", "Overview sums it all up. Personal info, Security (with two-step login for Super Administrators) "
+                           "and Access & permissions show each part in full."),
+]
 
 
 # The real section each "Show me how" step points at: the `data` tag set where the screen builds it.
@@ -225,7 +228,7 @@ TOUR_TARGETS = {
     "Feedback": ["tour-fb-tiles", "tour-fb-rows", "tour-fb-filters"],
     "Settings": ["tour-settings-my-profile", "tour-settings-system-configuration", "tour-settings-document-retention",
                  "tour-settings-share-the-system"],
-    "My Account": ["tour-settings-my-profile", "tour-settings-my-profile"],
+    "My Account": ["tour-account-header", "tour-account-tabs"],
 }
 
 
