@@ -526,3 +526,20 @@ def test_fields_people_ask_about_explain_themselves():
     tips = [c.tooltip for c in walk(dialog) if isinstance(c, ft.Icon) and c.name == ft.Icons.HELP_OUTLINE]
     assert any(tip and tip.startswith("What the SB must do") for tip in tips)  # Action required
     assert any(tip and tip.startswith("Who the document is for") for tip in tips)  # Referred to
+
+
+def test_both_forms_have_their_own_help_behind_a_question_mark():
+    for opened, first in ((open_single(), "The document"), (open_multiple(), "Document details")):
+        dialog = opened[1]
+        panel = next(c for c in walk(dialog) if getattr(c, "data", None) == "form-help")
+        assert panel.visible is False
+        click(next(c for c in walk(dialog) if isinstance(c, ft.IconButton) and c.icon == ft.Icons.HELP_OUTLINE))
+        assert panel.visible is True
+        titles = [t.spans[0].text for t in walk(panel) if isinstance(t, ft.Text) and t.spans]
+        assert titles[0] == f"{first}: "
+
+
+def test_the_help_names_qr_labels_only_for_those_who_may_print_them():
+    from frontend.admin.registration import multiple_register_help, register_help
+    assert "QR label" in register_help(True)[-1][1] and "QR label" not in register_help(False)[-1][1]
+    assert multiple_register_help(True)[-1][0] == "QR labels" and "QR labels" not in [t for t, _ in multiple_register_help(False)]

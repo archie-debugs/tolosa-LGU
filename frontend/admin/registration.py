@@ -418,12 +418,71 @@ class _Form:
 PHONE_DIALOG_PADDING = 16
 
 
+def register_help(can_print_qr):
+    """The Register document form's own help: what each part of it is for."""
+    done = "You get its tracking number, and can View details" + (", download its QR label" if can_print_qr else "") + " or Register another."
+    return [
+        ("The document", "Type its full title, its year and its type. Ordinances and resolutions follow legislative stages; a letter request does not."),
+        ("Where it starts", "The office that holds it first. Employees always register into their own office."),
+        ("File", "Attach its PDF, DOC or DOCX, or photos (JPG, PNG) of its pages, saved as one PDF. Choosing a file fills in "
+                 "the title from its name: check it. You can register without a file and attach one later."),
+        ("More details", "Referred to, Action required and Author are required; Description is optional. Okay for public "
+                         "stays on unless you switch it off, and leaving it on does not publish it."),
+        ("Same number", "If a document with the same number is already registered, you are told: Go back, or Register anyway "
+                        "when it really is a separate document."),
+        ("Once registered", done),
+    ]
+
+
+def multiple_register_help(can_print_qr):
+    """The Register several documents form's own help."""
+    return [
+        ("Document details", "The type, office, Referred to, Action required, Author and Okay for public are shared by every "
+                             "file. One batch holds one document type."),
+        ("Files", "Choose PDF, DOC or DOCX files, or JPG or PNG photos, each saved as a PDF. Each file becomes its own "
+                  "document; its title comes from the file name, so check each one."),
+        ("Year", "Each file has its own year; Set year for all gives them all the same one."),
+        ("Register", "Registers every file still waiting. A file named for another type is left out until it is renamed. "
+                     "If some fail, fix them and Register the others."),
+        *([("QR labels", "Once registered, download the new documents' QR labels to print and stick on them.")] if can_print_qr else []),
+    ]
+
+
+def _help_panel(widgets, entries):
+    """A form's own help, hidden until its ? is pressed."""
+    rows = [ft.Text(spans=[ft.TextSpan(f"{title}: ", ft.TextStyle(weight=ft.FontWeight.BOLD)), ft.TextSpan(text)],
+                    size=13, color=widgets.body_color()) for title, text in entries]
+    return ft.Container(ft.Column([ft.Text("How this form works", size=14, weight=ft.FontWeight.BOLD, color=widgets.heading_color()), *rows],
+                                  spacing=6),
+                        padding=12, border_radius=10, bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.BLUE_700), visible=False,
+                        data="form-help")
+
+
 def _dialog_width(page, wide):
     return dialog_width(page, 760 if wide else 680, padding=PHONE_DIALOG_PADDING)
 
 
-def _style_dialog(dialog, widgets, title, content, actions, width, *, subtitle=None, icon=None, on_close=None):
-    """`icon`, `subtitle` and `on_close` draw the form header: icon tile, title, subtitle and a close button."""
+def _style_dialog(dialog, widgets, title, content, actions, width, *, subtitle=None, icon=None, on_close=None, help=None):
+    """`icon`, `subtitle` and `on_close` draw the form header: icon tile, title, subtitle and a close button.
+    `help`, [(title, text)], adds a ? beside it that shows or hides that help at the top of the form."""
+    help_button = None
+    if help and icon:
+        panel = _help_panel(widgets, help)
+        if isinstance(content, ft.Column):
+            # Inside the form's own scroll, under its message box: a problem stays the first thing in the form.
+            content.controls.insert(min(1, len(content.controls)), panel)
+        else:
+            content = ft.Column([panel, content], tight=True)
+
+        def toggle_help(_):
+            panel.visible = not panel.visible
+            help_button.tooltip = "Hide help" if panel.visible else "How this form works"
+            if panel.visible and isinstance(content, ft.Column) and content.scroll and content.page:
+                content.scroll_to(offset=0, duration=300)
+            if dialog.page:
+                dialog.page.update()
+
+        help_button = ft.IconButton(ft.Icons.HELP_OUTLINE, icon_color=widgets.muted_color(), tooltip="How this form works", on_click=toggle_help)
     dialog.modal = True
     dialog.bgcolor = widgets.card_color()
     dialog.shape = ft.RoundedRectangleBorder(radius=18)
@@ -449,6 +508,7 @@ def _style_dialog(dialog, widgets, title, content, actions, width, *, subtitle=N
                     spacing=2,
                     expand=True,
                 ),
+                *([help_button] if help_button else []),
                 *([ft.IconButton(ft.Icons.CLOSE, icon_color=widgets.muted_color(), tooltip="Close", on_click=lambda _: on_close())] if on_close else []),
             ],
             spacing=10 if phone else 14,
@@ -799,6 +859,7 @@ def open_register_dialog(page, dialog, api, files, *, on_registered=None, open_d
     _style_dialog(
         dialog, widgets, "Register Document", content, [cancel_button, register_button], _dialog_width(page, False),
         subtitle="Fill in the required details to register a new document.", icon=ft.Icons.NOTE_ADD, on_close=close,
+        help=register_help(can_print_qr),
     )
     dialog.open = True
     page.update()
@@ -1156,6 +1217,7 @@ def open_multiple_register_dialog(page, dialog, api, files, *, on_registered=Non
     _style_dialog(
         dialog, widgets, "Register Several Documents", content, [close_button, labels_button, register_button], _dialog_width(page, True),
         subtitle="Fill in the details below to register your documents.", icon=ft.Icons.DESCRIPTION, on_close=close,
+        help=multiple_register_help(can_print_qr),
     )
     dialog.open = True
     render()
