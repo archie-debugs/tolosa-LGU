@@ -84,11 +84,13 @@ TOURS = {
     ],
     "QR Tracking": [
         (A.top_center, "Scan or type", "Point the scanner at a document's QR label, or type its tracking number, and press "
-                                       "Enter: you see which office holds it and every move it made."),
-        (A.top_center, "Today's tiles", "Scans today, Sent today, Received today and Overdue. Show what is in transit lists "
-                                        "documents sent but not yet received."),
-        (A.bottom_center, "Recent activity", "Every scan, handoff and receipt, newest first. Choose how many to show; Details "
-                                             "opens the document."),
+                                       "Enter: you see which office holds it and every move it made. Details there opens the document."),
+        (A.top_center, "Today's tiles", "In transit, Overdue, Sent today, Received today, Actions today and Scans today. "
+                                        "Click a tile to list just those below; click it again to go back to In transit."),
+        (A.top_center, "In transit", "Documents sent to an office but not yet received, oldest first, with how long each has "
+                                     "waited. Click one to see its route."),
+        (A.bottom_center, "Recent activity", "Every scan, handoff and receipt, newest first. Choose how many to show; click "
+                                             "one to see that document's route."),
     ],
     "Archived": [
         (A.top_center, "What is here", "Documents taken out of the active list. Each shows when it will be deleted, or Kept "
@@ -191,7 +193,7 @@ TOUR_TARGETS = {
     "Dashboard": ["tour-documents", "tour-users", "tour-bell"],
     "Office Dashboard": ["tour-office-kpis", "tour-office-incoming", "tour-office-hold", "tour-office-passed"],
     ALL_OFFICES: ["tour-offices-list", "tour-offices-first", "tour-offices-refresh"],
-    "QR Tracking": ["tour-qr-scan", "tour-qr-tiles", "tour-qr-activity"],
+    "QR Tracking": ["tour-qr-scan", "tour-qr-tiles", "tour-qr-transit", "tour-qr-activity"],
     "Archived": ["tour-doc-rows", "tour-doc-search", "tour-doc-filters", "tour-doc-clear", "tour-doc-first", "tour-doc-first",
                  "tour-doc-pages"],
     "Quasi-Judicial Documents": ["tour-qj-rows", "tour-qj-tiles", "tour-qj-filters"],
