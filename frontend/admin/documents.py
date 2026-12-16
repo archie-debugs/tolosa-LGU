@@ -586,6 +586,8 @@ def build_documents_view(
                 # The sheet's columns don't fit a narrow window, so the table scrolls sideways there.
                 table = ft.Column([header_row()] + [document_row(doc) for doc in loaded], spacing=0, width=table_width())
                 rows_column.controls = [ft.Row([table], scroll=ft.ScrollMode.AUTO)]
+            first_row = rows_column.controls[0].controls[0] if phone else table.controls[1]
+            first_row.data = first_row.data or "tour-doc-first"  # what "Show me how" points at for opening one
         else:
             result_text.value = ""
             if filtering():
