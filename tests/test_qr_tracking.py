@@ -302,3 +302,17 @@ def test_the_cards_rise_while_hovered():
     assert card.offset.y < 0 and card.shadow is not resting
     hover(type("E", (), {"data": "false"})())
     assert card.offset.y == 0 and card.shadow is resting
+
+
+def test_every_qr_tracking_tour_step_points_at_something_on_the_screen():
+    import frontend.admin.app  # noqa: F401  (flet compatibility shims)
+    from frontend.admin import system_help
+    from tests.test_document_details_pass import DummyPage
+    from frontend.admin.qr_tracking import build_qr_tracking_view
+
+    view = build_qr_tracking_view(DummyPage(), lambda method, path, **_: {"summary": {}}, lambda content, **_: content)
+    tags = {getattr(c, "data", None) for c in system_help.walk(view)}
+    steps = system_help.tour_for("QR Tracking")
+    targets = system_help.TOUR_TARGETS["QR Tracking"]
+    assert len(steps) == len(targets) and "In transit" in [title for _, title, _ in steps]
+    assert set(targets) <= tags

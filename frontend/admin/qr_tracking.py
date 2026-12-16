@@ -283,6 +283,7 @@ def build_qr_tracking_view(page, api, surface_card, open_details=None):
                             padding=20,
                         ),
                         col={"xs": 12, "xl": 7},
+                        data="tour-qr-transit",
                     ),
                     ft.Container(
                         surface_card(
