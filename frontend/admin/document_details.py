@@ -318,13 +318,13 @@ def open_document_details(
         if not buttons:
             return None
         for button in buttons:
-            button.data = f"tour-det:{button.text}"  # the help tour gives each button its own step
+            button.data = f"tour-det:{button.text}"  # the help tour explains the buttons that are here
         if scan:
             # Full width and tall enough to tap on a phone.
             for button in buttons:
                 button.height = 48
-            return ft.Column(buttons, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
-        return ft.Row(buttons, spacing=8, run_spacing=8, wrap=True)
+            return ft.Column(buttons, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, data="tour-det-actions")
+        return ft.Row(buttons, spacing=8, run_spacing=8, wrap=True, data="tour-det-actions")
 
     def action_panel():
         """Choose what was done, add a note, save."""
@@ -451,6 +451,7 @@ def open_document_details(
             if qr_base64
             else grid
         )
+        body.data = "tour-det-about"
         actions = [
             header(document),
             location_banner(payload.get("location") or {}, events),

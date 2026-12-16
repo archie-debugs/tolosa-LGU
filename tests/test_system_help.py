@@ -254,15 +254,21 @@ def run_details_tour(**permissions):
     return page, tour, seen
 
 
-def test_the_details_step_grows_into_a_step_for_each_part_this_user_has():
-    _, _, everything = run_details_tour(can_edit=True, can_download=True, can_print=True, can_change_visibility=True)
+def test_the_details_step_grows_into_a_few_grouped_steps_naming_only_this_users_buttons():
+    page, tour, everything = run_details_tour(can_edit=True, can_download=True, can_print=True, can_change_visibility=True)
     after = everything[everything.index(system_help.DETAILS_STEP) + 1:]
-    assert after == ["Where it is", "Preview", "Download", "Make public", "Print", "Edit", "Replace file", "Archive",
-                     "What it is", "Trail"]
+    assert after == ["Where it is", "What you can do", "About it", "Trail"]
 
     _, _, viewer = run_details_tour()  # no permissions: only Archive, which the list passes in, and the reading parts
-    after = viewer[viewer.index(system_help.DETAILS_STEP) + 1:]
-    assert after == ["Where it is", "Archive", "What it is", "Trail"]
+    assert viewer[viewer.index(system_help.DETAILS_STEP) + 1:] == ["Where it is", "What you can do", "About it", "Trail"]
+
+
+def test_what_you_can_do_lists_only_the_buttons_in_the_details():
+    tags = {"tour-det-where", "tour-det-actions", "tour-det:Preview", "tour-det:Download", "tour-det:Archive", "tour-det-about"}
+    text = dict((title, text) for title, text, _ in system_help.details_parts(tags))["What you can do"]
+    assert text == "Preview opens its PDF; Download saves its file.\nArchive takes it out of the active list."
+    titles = [title for title, _, _ in system_help.details_parts({"tour-det-where", "tour-det-about"})]
+    assert titles == ["Where it is", "About it"]  # no buttons, no stage, no trail: no steps for them
 
 
 def test_a_part_of_the_details_is_spotlit_inside_them_and_they_close_after():

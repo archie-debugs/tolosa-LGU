@@ -327,43 +327,47 @@ class DetailsStage(ft.Container):
         self.visible = bool(value)
 
 
-# What each part of a document's details does, by the tag document_details.py gives it. The tour shows a step
-# for each part that is in the opened details, so only what this user has there, in the order it appears.
-DETAILS_HELP = {
-    "tour-det-where": ("Where it is", "The office that holds it now, or the office it is on its way to, and for how long."),
-    "tour-det-tracking": ("Tracking only", "Your office does not hold it: you can follow where it goes, but not open it."),
-    "tour-det:Receive": ("Receive", "Confirms your office has the paper copy in hand. Your office holds it from then on."),
-    "tour-det:Pass on": ("Pass on", "Sends it to another office. Its file must be attached first."),
-    "tour-det:Record action": ("Record action", "Notes what your office did with it: Signed, Reviewed, Approved, Noted or Other, "
-                                                "with an optional note."),
-    "tour-det:Preview": ("Preview", "Opens its PDF to read."),
-    "tour-det:Download": ("Download", "Saves its file to your computer."),
-    "tour-det:Make public": ("Make public", "Shows it on the public website's list of documents."),
-    "tour-det:Make private": ("Make private", "Takes it off the public website."),
-    "tour-det:Print": ("Print", "Prints its PDF."),
-    "tour-det:Edit": ("Edit", "Changes its details: title, type, number, office, remarks and the rest."),
-    "tour-det:Attach file": ("Attach file", "Uploads the scanned file of a document registered without one."),
-    "tour-det:Replace file": ("Replace file", "Puts a new scanned file in place of the current one."),
-    "tour-det:Archive": ("Archive", "Takes it out of the active list. It can be restored from Archived Documents."),
-    "tour-det:Restore": ("Restore", "Puts it back in the active list."),
-    "tour-det:Keep longer or delete": ("Keep longer or delete", "Keeps it past its retention period, or deletes it now."),
-    "tour-det:Delete permanently": ("Delete permanently", "Removes it and its file for good. This cannot be undone."),
-    "tour-det-pass": ("Passing it on", "Done from the Office Dashboard, where your office's documents are."),
-    "tour-det-fields": ("What it is", "Its type, number, office, who it is referred to, author, dates and file."),
-    "tour-det-qr": ("QR code", "Printed on its label. Scanning it opens this document to receive it or pass it on."),
-    "tour-det-description": ("Description", "What the document is about."),
-    "tour-det-remarks": ("Remarks", "Notes added to it over time."),
-    "tour-det-stage": ("Stage", "Where the ordinance or resolution stands in the council, and its history."),
-    "tour-det-trail": ("Trail", "Every move and action recorded for it, newest first."),
-}
+# The buttons a document's details can have, in groups, each with what it does. The tour's "What you can do"
+# step names only the buttons the opened details have, so only what this user may do with that document.
+DETAILS_BUTTONS = [
+    {"Receive": "Receive confirms your office has the paper copy", "Pass on": "Pass on sends it to another office",
+     "Record action": "Record action notes what your office did with it"},
+    {"Preview": "Preview opens its PDF", "Download": "Download saves its file", "Print": "Print prints its PDF",
+     "Attach file": "Attach file uploads its scanned copy", "Replace file": "Replace file puts in a new scanned copy"},
+    {"Edit": "Edit changes its details", "Make public": "Make public shows it on the public website",
+     "Make private": "Make private takes it off the public website"},
+    {"Archive": "Archive takes it out of the active list", "Restore": "Restore puts it back in the active list",
+     "Keep longer or delete": "Keep longer or delete decides on an expired one",
+     "Delete permanently": "Delete permanently removes it for good"},
+]
 
 
-def details_help(tag, can=None):
-    """(title, text) for a part of the details, or None for a part with no step."""
-    found = DETAILS_HELP.get(tag)
-    if found and tag == "tour-det-stage" and (can or (lambda _: True))("change_measure_stage"):
-        found = (found[0], found[1] + " Change stage moves it on; Correct a mistake sets any stage, with a reason.")
-    return found
+def details_parts(tags, can=None):
+    """The tour's steps for opened details, as (title, text, target), from the tags of the parts they have."""
+    can = can or (lambda _: True)
+    has = lambda tag: tag in tags
+    where = "The office that holds it now, or the office it is on its way to, and for how long."
+    if has("tour-det-tracking"):
+        where += " Your office does not hold it: you can follow where it goes, but not open it."
+    if has("tour-det-pass"):
+        where += " Pass it on from the Office Dashboard."
+    parts = [("Where it is", where, "tour-det-where")] if has("tour-det-where") else []
+    lines = ["; ".join(text for label, text in group.items() if has(f"tour-det:{label}")) for group in DETAILS_BUTTONS]
+    if any(lines):
+        parts.append(("What you can do", "\n".join(f"{line}." for line in lines if line), "tour-det-actions"))
+    if has("tour-det-about"):
+        about = ["Its type, number, office, who it is referred to, author, dates and file"]
+        about += [extra for tag, extra in (("tour-det-qr", "its QR code, printed on its label for scanning"),
+                                           ("tour-det-description", "what it is about"),
+                                           ("tour-det-remarks", "remarks added over time")) if has(tag)]
+        parts.append(("About it", ", ".join(about[:-1]) + (" and " if len(about) > 1 else "") + about[-1] + ".", "tour-det-about"))
+    if has("tour-det-stage"):
+        parts.append(("Stage", "Where the ordinance or resolution stands in the council, and its history."
+                      + (" Change stage moves it on; Correct a mistake sets any stage, with a reason." if can("change_measure_stage") else ""),
+                      "tour-det-stage"))
+    if has("tour-det-trail"):
+        parts.append(("Trail", "Every move and action recorded for it, newest first.", "tour-det-trail"))
+    return parts
 
 
 def details_step(can, archived):
@@ -695,9 +699,9 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
             details_surface["dialog"] = None
         if state["expanded"] or not stage.open:
             return
-        # One step for each part these details have, in their order: only the buttons this user has here.
-        tags = dict.fromkeys(c.data for c in walk(stage) if str(getattr(c, "data", None) or "").startswith("tour-det"))
-        parts = [(A.center, *details_help(tag, can), tag) for tag in tags if details_help(tag, can)]
+        # A few steps for the parts these details have, naming only the buttons this user has here.
+        tags = {c.data for c in walk(stage) if str(getattr(c, "data", None) or "").startswith("tour-det")}
+        parts = [(A.center, *part) for part in details_parts(tags, can)]
         if parts:
             index = state["tour"]
             where, title, _, target = state["steps"][index]
