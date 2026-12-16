@@ -543,3 +543,24 @@ def test_the_help_names_qr_labels_only_for_those_who_may_print_them():
     from frontend.admin.registration import multiple_register_help, register_help
     assert "QR label" in register_help(True)[-1][1] and "QR label" not in register_help(False)[-1][1]
     assert multiple_register_help(True)[-1][0] == "QR labels" and "QR labels" not in [t for t, _ in multiple_register_help(False)]
+
+
+def test_show_me_how_walks_each_form_section_by_section_and_gives_the_buttons_back():
+    for opened in (open_single(), open_multiple()):
+        dialog = opened[1]
+        actions = list(dialog.actions)
+        form = next(c for c in walk(dialog) if isinstance(c, ft.Column) and c.scroll)
+        sections = [c for c in form.controls if str(getattr(c, "data", "")).startswith("section:")]
+        click(next(c for c in walk(dialog) if isinstance(c, ft.IconButton) and c.icon == ft.Icons.HELP_OUTLINE))
+        click(button(dialog, "Show me how this form works"))
+
+        card = lambda: dialog.actions[0]
+        assert card().data == "form-tour" and len(dialog.actions) == 1  # the card stands in for Register and Cancel
+        box = form.controls[form.controls.index(next(c for c in form.controls if getattr(c, "content", None) is sections[0]))]
+        assert box.border is not None and sections[1].opacity == 0.3  # the first section lit, the rest faded
+        steps = int(next(t for t in texts(dialog) if t.startswith("Step 1 of")).split()[-1])
+        for _ in range(steps - 1):
+            click(next(c for c in walk(card()) if getattr(c, "text", None) == "Next"))
+        click(next(c for c in walk(card()) if getattr(c, "text", None) == "Done"))
+        assert dialog.actions == actions and [c for c in form.controls if c in sections] == sections
+        assert all(c.opacity in (None, 1) for c in sections)

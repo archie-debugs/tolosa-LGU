@@ -234,6 +234,7 @@ def _section(widgets, icon, title, controls):
         border=ft.border.all(1, widgets.line_color()),
         border_radius=12,
         clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        data=f"section:{title}",  # what the form's own tour points at
     )
 
 
@@ -448,12 +449,16 @@ def multiple_register_help(can_print_qr):
     ]
 
 
-def _help_panel(widgets, entries):
-    """A form's own help, hidden until its ? is pressed."""
+TOUR_GLOW, TOUR_NAVY = ft.Colors.AMBER_400, "#0b3a78"  # the help tour's colours (frontend/admin/system_help.py)
+
+
+def _help_panel(widgets, entries, on_tour):
+    """A form's own help, hidden until its ? is pressed. `on_tour()` starts its Show me how."""
     rows = [ft.Text(spans=[ft.TextSpan(f"{title}: ", ft.TextStyle(weight=ft.FontWeight.BOLD)), ft.TextSpan(text)],
                     size=13, color=widgets.body_color()) for title, text in entries]
-    return ft.Container(ft.Column([ft.Text("How this form works", size=14, weight=ft.FontWeight.BOLD, color=widgets.heading_color()), *rows],
-                                  spacing=6),
+    start = ft.OutlinedButton("Show me how this form works", icon=ft.Icons.PLAY_CIRCLE_OUTLINE, on_click=lambda _: on_tour())
+    return ft.Container(ft.Column([ft.Text("How this form works", size=14, weight=ft.FontWeight.BOLD, color=widgets.heading_color()),
+                                   *rows, ft.Row([start])], spacing=6),
                         padding=12, border_radius=10, bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.BLUE_700), visible=False,
                         data="form-help")
 
@@ -467,7 +472,67 @@ def _style_dialog(dialog, widgets, title, content, actions, width, *, subtitle=N
     `help`, [(title, text)], adds a ? beside it that shows or hides that help at the top of the form."""
     help_button = None
     if help and icon:
-        panel = _help_panel(widgets, help)
+        # The form's tour: one step per help entry; an entry named like a section lights that section up.
+        # A dialog is drawn above the screen's own tour, so this one lives in the form: its card takes the
+        # place of the form's buttons until it ends.
+        tour = {"index": None, "undo": [], "actions": None, "boxes": 0}
+
+        def undo_step():
+            for undo in reversed(tour["undo"]):
+                undo()
+            tour["undo"].clear()
+
+        def tour_card(index):
+            title_text, text = help[index]
+            last = index == len(help) - 1
+            light = ft.ButtonStyle(color=ft.Colors.WHITE)
+            return ft.Container(ft.Column([
+                ft.Text(f"Step {index + 1} of {len(help)}", size=11, color=ft.Colors.AMBER_200),
+                ft.Text(title_text, size=15, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                ft.Text(text, size=13, color=ft.Colors.WHITE),
+                ft.Row([ft.TextButton("Skip tour", on_click=lambda _: end_tour(), style=ft.ButtonStyle(color=ft.Colors.BLUE_GREY_200)),
+                        ft.Container(expand=True),
+                        *([ft.OutlinedButton("Back", on_click=lambda _: show_step(index - 1), style=light)] if index else []),
+                        ft.FilledButton("Done" if last else "Next", on_click=lambda _: end_tour() if last else show_step(index + 1))]),
+            ], spacing=6, tight=True), width=width, bgcolor=TOUR_NAVY, border_radius=14, padding=14,
+                border=ft.border.all(2, ft.Colors.AMBER_300), data="form-tour")
+
+        def show_step(index):
+            undo_step()
+            tour["index"] = index
+            controls = content.controls
+            section = next((c for c in controls if getattr(c, "data", None) == f"section:{help[index][0]}"), None)
+            if section is not None:
+                # A new box with a new key each step: Flet 0.21 scrolls only to a key its browser side just built.
+                tour["boxes"] += 1
+                at = controls.index(section)
+                box = ft.Container(section, key=f"form-tour-{tour['boxes']}", border=ft.border.all(3, TOUR_GLOW), border_radius=14,
+                                   shadow=ft.BoxShadow(spread_radius=2, blur_radius=18, color=ft.Colors.with_opacity(0.5, TOUR_GLOW)))
+                controls[at] = box
+                tour["undo"].append(lambda at=at, section=section: controls.__setitem__(at, section))
+                for other in controls:
+                    if other is not box and other.visible is not False:
+                        tour["undo"].append(lambda other=other, was=other.opacity: setattr(other, "opacity", was))
+                        other.opacity = 0.3
+            dialog.actions = [tour_card(index)]
+            if dialog.page:
+                dialog.page.update()
+                if section is not None and content.scroll:
+                    content.scroll_to(key=box.key, duration=500)
+
+        def start_tour():
+            panel.visible = False
+            tour["actions"] = dialog.actions
+            show_step(0)
+
+        def end_tour():
+            undo_step()
+            tour["index"] = None
+            dialog.actions = tour["actions"]
+            if dialog.page:
+                dialog.page.update()
+
+        panel = _help_panel(widgets, help, start_tour)
         if isinstance(content, ft.Column):
             # Inside the form's own scroll, under its message box: a problem stays the first thing in the form.
             content.controls.insert(min(1, len(content.controls)), panel)
