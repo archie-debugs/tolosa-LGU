@@ -279,9 +279,17 @@ def test_preferences_start_at_the_defaults_and_save_only_real_choices(client):
     from Backends.backend.routes.auth import PREFERENCE_OPTIONS
     from frontend.admin.preferences import OPTIONS, default
     assert {k: tuple(v) for k, v in OPTIONS.items()} == PREFERENCE_OPTIONS  # the frontend offers what the backend accepts
-    assert client.get("/auth/me", headers=headers).json()["preferences"] == {key: default(key) for key in OPTIONS}
+    assert client.get("/auth/me", headers=headers).json()["preferences"] == {**{key: default(key) for key in OPTIONS}, "tours_seen": ""}
     saved = client.put("/auth/me/preferences", headers=headers, json={"appearance": "Dark", "records_per_page": "50"}).json()
     assert (saved["appearance"], saved["records_per_page"], saved["landing_page"]) == ("Dark", "50", "Dashboard")
     for wrong in ({"appearance": "Purple"}, {"font": "Large"}):
         assert client.put("/auth/me/preferences", headers=headers, json=wrong).status_code == 400
     assert client.get("/auth/me", headers=headers).json()["preferences"]["appearance"] == "Dark"
+
+
+def test_the_screens_whose_tour_played_are_kept_and_can_be_cleared(client):
+    headers = headers_for(client)
+    saved = client.put("/auth/me/preferences", headers=headers, json={"tours_seen": "Dashboard|Documents"}).json()
+    assert saved["tours_seen"] == "Dashboard|Documents"
+    assert client.put("/auth/me/preferences", headers=headers, json={"tours_seen": "x" * 4001}).status_code == 400
+    assert client.put("/auth/me/preferences", headers=headers, json={"tours_seen": ""}).json()["tours_seen"] == ""

@@ -3428,7 +3428,8 @@ def main(page: ft.Page, session=None):
                 "seen": lambda: backend_api("POST", "/notifications/seen"),
                 "open": open_notification,
             },
-            system_help={"send_feedback": send_feedback, "can": has_permission, "details_surface": details_surface},
+            system_help={"send_feedback": send_feedback, "can": has_permission, "details_surface": details_surface,
+                         "save_tours_seen": lambda text: backend_api("PUT", "/auth/me/preferences", json={"tours_seen": text})},
         )
 
     def send_feedback(payload):

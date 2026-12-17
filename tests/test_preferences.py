@@ -139,3 +139,32 @@ def test_a_collapsed_sidebar_shows_icons_only_and_its_button_brings_the_names_ba
     toggle = next(c for c in walk(panel) if getattr(c, "data", None) == "sidebar-toggle")
     toggle.on_click(None)
     assert panel.width == SIDEBAR_WIDTH and "Dashboard" in names()
+
+
+def test_a_screens_tour_plays_by_itself_once_and_reset_brings_it_back():
+    page = DummyPage()
+    preferences.remember(page, {})
+    saved = []
+    help_layer = system_help.mount(page, screen=lambda: "Documents", user="clerk", role="Employee", is_dark=False,
+                                   send_feedback=lambda payload: (True, {}), save_tours_seen=saved.append)
+    help_layer["first_visit_tour"]()
+    assert saved == ["Documents"] and preferences.tours_seen(page) == {"Documents"}
+    help_layer["first_visit_tour"]()  # already seen: no second tour
+    assert saved == ["Documents"]
+
+    sent = []
+    view = build_employee_settings_view(page, profile=PROFILE, change_password=lambda: None,
+                                        api=lambda method, path, **kw: sent.append(kw.get("json")) or {})
+    reset = next(c for c in walk(view) if getattr(c, "data", None) == "reset-tours")
+    reset.on_click(None)
+    assert {"tours_seen": ""} in sent and preferences.tours_seen(page) == set()
+
+
+def test_tours_do_not_play_by_themselves_when_turned_off():
+    page = DummyPage()
+    preferences.remember(page, {"guided_tours": "Disable"})
+    saved = []
+    help_layer = system_help.mount(page, screen=lambda: "Documents", user="clerk", role="Employee", is_dark=False,
+                                   send_feedback=lambda payload: (True, {}), save_tours_seen=saved.append)
+    help_layer["first_visit_tour"]()
+    assert saved == []

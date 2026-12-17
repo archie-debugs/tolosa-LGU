@@ -590,7 +590,7 @@ def render_shell(
             page, screen=lambda: shell_nav_items[selected_index][1] if shell_nav_items else "",
             user=account.get("name") or current_user, role=account.get("role"), is_dark=is_dark,
             send_feedback=system_help["send_feedback"], scroller=content_scroll, can=system_help.get("can"),
-            details_surface=system_help.get("details_surface"),
+            details_surface=system_help.get("details_surface"), save_tours_seen=system_help.get("save_tours_seen"),
         )
         page.on_keyboard_event = help_layer["keys"]
 

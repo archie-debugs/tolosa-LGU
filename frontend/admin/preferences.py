@@ -124,6 +124,12 @@ def remember(page, saved):
     """Keep the account's preferences (from /auth/me) on the page."""
     page.sb_preferences = {key: (saved or {}).get(key) if (saved or {}).get(key) in choices else default(key)
                            for key, choices in OPTIONS.items()}
+    page.sb_preferences["tours_seen"] = (saved or {}).get("tours_seen") or ""
+
+
+def tours_seen(page):
+    """The screens whose guided tour already played for this user."""
+    return {name for name in ((getattr(page, "sb_preferences", None) or {}).get("tours_seen") or "").split("|") if name}
 
 
 def get(page, key):

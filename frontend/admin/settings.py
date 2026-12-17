@@ -474,7 +474,8 @@ PREFERENCE_ROWS = [
     ("sidebar", "Sidebar Behavior", "Whether the sidebar starts with names or as icons only (on a computer). "
                                     "Its button at the top switches it any time.", ft.Icons.VIEW_SIDEBAR_OUTLINED),
     ("records_per_page", "Records per Page", "Rows per page in Documents and Users & Roles.", ft.Icons.FORMAT_LIST_NUMBERED),
-    ("guided_tours", "Guided Tours", 'The "Show me how this screen works" tour in Help.', ft.Icons.HELP_OUTLINE),
+    ("guided_tours", "Guided Tours", "On: each screen's tour plays the first time you open it, and Help's "
+                                     '"Show me how this screen works" replays it.', ft.Icons.HELP_OUTLINE),
     ("table_density", "Table Density", "Row height in tables and lists.", ft.Icons.TABLE_ROWS_OUTLINED),
     ("date_format", "Date Format", "How dates are written in lists, details and logs.", ft.Icons.CALENDAR_MONTH_OUTLINED),
     ("time_format", "Time Format", "How times are written.", ft.Icons.SCHEDULE),
@@ -540,7 +541,7 @@ def _preferences_card(page, ui, api, reload=None):
         return {key: preferences.get(page, key) for key in preferences.OPTIONS}
 
     def pick(key, value):
-        problem.value = ""
+        problem.value, problem.color = "", ft.Colors.RED_700
         try:
             preferences.remember(page, api("PUT", "/auth/me/preferences", json={key: value}) if api else {**chosen(), key: value})
         except Exception as exc:
@@ -551,6 +552,19 @@ def _preferences_card(page, ui, api, reload=None):
                 reload()  # the whole workspace redraws in the new colours
                 return
         fill()
+        if ui.page:
+            ui.page.update()
+
+    def reset_tours(_):
+        problem.value = ""
+        try:
+            if api:
+                api("PUT", "/auth/me/preferences", json={"tours_seen": ""})
+            page.sb_preferences["tours_seen"] = ""
+            problem.value = "Done. Each screen's tour will play again the next time you open it."
+        except Exception as exc:
+            problem.value = f"Couldn't reset the tours: {exc}"
+        problem.color = ui.muted_color() if problem.value.startswith("Done") else ft.Colors.RED_700
         if ui.page:
             ui.page.update()
 
@@ -567,6 +581,10 @@ def _preferences_card(page, ui, api, reload=None):
                 ft.Text(hint, size=14, color=ui.muted_color())], spacing=4, expand=True)],
                 spacing=18, expand=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
             pills = _pills(ui, key, now[key], pick)
+            if key == "guided_tours":
+                pills = ft.Column([pills, ft.TextButton("Reset tutorials", icon=ft.Icons.RESTART_ALT, data="reset-tours",
+                                                        on_click=reset_tours)],
+                                  spacing=6)
             # A phone puts the buttons under the name (a wrapping Row cannot hold the expanding text).
             content = ft.Column([about, pills], spacing=12) if ui.phone else ft.Row(
                 [about, ft.Container(pills, width=400)], spacing=20, vertical_alignment=ft.CrossAxisAlignment.CENTER)
