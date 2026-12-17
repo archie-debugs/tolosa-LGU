@@ -274,6 +274,8 @@ DEFAULT_SYSTEM_SETTINGS = {
     "maintenance_mode": False,
     "session_timeout_minutes": 60,
     "upload_max_size_mb": 25,
+    # How long a document may be in transit (sent, not yet received) before it counts as overdue.
+    "transit_overdue_hours": 24,
     "allowed_file_types": ["pdf", "doc", "docx", "jpg", "jpeg", "png"],
     "homepage_announcements": DEFAULT_HOMEPAGE_ANNOUNCEMENTS,
     # How many months an archived document of each type is kept before it is due for deletion; None keeps it permanently.
@@ -287,6 +289,7 @@ SYSTEM_SETTING_TYPES = {
     "maintenance_mode": bool,
     "session_timeout_minutes": int,
     "upload_max_size_mb": int,
+    "transit_overdue_hours": int,
     "allowed_file_types": list,
     "homepage_announcements": list,
     "retention_months": dict,

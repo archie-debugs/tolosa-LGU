@@ -16,7 +16,7 @@ from ..authentication import get_current_user
 from ..core import LGU_TIMEZONE, lgu_today, normalize_user_role, user_has_permission
 from ..database import get_db
 from ..retention import RETENTION_WARNING_DAYS, documents_due
-from .documents import QR_TRACKING_OVERDUE_HOURS
+from .settings import transit_overdue_hours
 from .temporary_documents import archived_moas, due_on as temporary_due_on
 
 router = APIRouter()
@@ -91,21 +91,22 @@ def _due_items(db, query, today, with_office):
 
 def _office_items(db, user, now, today):
     office_id = user.office_id
+    overdue_hours = transit_overdue_hours(db)
     items = []
     for handoff in _pending_handoffs(db).filter(models.DocumentHandoff.receiving_office_id == office_id):
         hours = _hours_waiting(handoff, now)
         sender = handoff.sending_office.name if handoff.sending_office else "another office"
-        if hours >= QR_TRACKING_OVERDUE_HOURS:
+        if hours >= overdue_hours:
             items.append(_item("incoming_overdue", handoff.document, _aware(handoff.sent_at),
-                               f"Sent to your office by {sender}, waiting for receipt for over 24 hours.", handoff.id))
+                               f"Sent to your office by {sender}, waiting for receipt for over {overdue_hours} hours.", handoff.id))
         else:
             items.append(_item("incoming", handoff.document, _aware(handoff.sent_at),
                                f"Sent to your office by {sender}. Waiting for receipt.", handoff.id))
     for handoff in _pending_handoffs(db).filter(models.DocumentHandoff.sending_office_id == office_id):
         hours = _hours_waiting(handoff, now)
-        if hours >= QR_TRACKING_OVERDUE_HOURS:
+        if hours >= overdue_hours:
             receiver = handoff.receiving_office.name if handoff.receiving_office else "the other office"
-            at = _aware(handoff.sent_at) + timedelta(hours=QR_TRACKING_OVERDUE_HOURS)
+            at = _aware(handoff.sent_at) + timedelta(hours=overdue_hours)
             items.append(_item("outgoing_overdue", handoff.document, at,
                                f"Not yet received by {receiver} after {hours} hours.", handoff.id))
     closed_since = now - timedelta(days=RECENT_CLOSED_HANDOFF_DAYS)
@@ -213,13 +214,14 @@ def _security_items(db, user, now):
 
 def _system_items(db, now, today):
     items = []
+    overdue_hours = transit_overdue_hours(db)
     for handoff in _pending_handoffs(db):
         hours = _hours_waiting(handoff, now)
-        if hours < QR_TRACKING_OVERDUE_HOURS:
+        if hours < overdue_hours:
             continue
         sender = handoff.sending_office.name if handoff.sending_office else "?"
         receiver = handoff.receiving_office.name if handoff.receiving_office else "?"
-        at = _aware(handoff.sent_at) + timedelta(hours=QR_TRACKING_OVERDUE_HOURS)
+        at = _aware(handoff.sent_at) + timedelta(hours=overdue_hours)
         items.append(_item("handoff_overdue", handoff.document, at, f"{sender} → {receiver}, not received after {hours} hours.", handoff.id))
     return items + _due_items(db, db.query(models.Document), today, with_office=True)
 

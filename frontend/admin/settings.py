@@ -28,6 +28,7 @@ DEFAULT_SYSTEM_SETTINGS = {
     "maintenance_mode": False,
     "session_timeout_minutes": 60,
     "upload_max_size_mb": 25,
+    "transit_overdue_hours": 24,
 }
 
 # Pages a Super Administrator reaches from Settings: (icon, heading, what it is for, sidebar label).
@@ -669,6 +670,7 @@ def _system_configuration_card(page, ui, api):
     public_portal = ft.Switch(value=bool(values["public_portal_enabled"]), active_color=ft.Colors.GREEN_700, tooltip="Public Portal Enabled")
     session_timeout = ft.TextField(value=str(values["session_timeout_minutes"]), suffix_text="minutes", keyboard_type=ft.KeyboardType.NUMBER)
     upload_size = ft.TextField(value=str(values["upload_max_size_mb"]), suffix_text="MB", keyboard_type=ft.KeyboardType.NUMBER)
+    overdue_after = ft.TextField(value=str(values["transit_overdue_hours"]), suffix_text="hours", keyboard_type=ft.KeyboardType.NUMBER)
 
     def save(_):
         try:
@@ -679,10 +681,11 @@ def _system_configuration_card(page, ui, api):
                 "public_portal_enabled": bool(public_portal.value),
                 "session_timeout_minutes": int(str(session_timeout.value or "60").strip() or "60"),
                 "upload_max_size_mb": int(str(upload_size.value or "25").strip() or "25"),
+                "transit_overdue_hours": int(str(overdue_after.value or "24").strip() or "24"),
             }})
             message.value, message.color = "System settings saved.", ft.Colors.GREEN_700
         except ValueError:
-            message.value, message.color = "Session timeout and upload size must be whole numbers.", ft.Colors.RED_700
+            message.value, message.color = "Session timeout, upload size and overdue hours must be whole numbers.", ft.Colors.RED_700
         except Exception as exc:
             message.value, message.color = f"Unable to save system settings: {str(exc)[:180]}", ft.Colors.RED_700
         message.visible = True
@@ -700,6 +703,10 @@ def _system_configuration_card(page, ui, api):
         group("Operational Controls"),
         _toggle(ui, "Maintenance Mode", "Reported as under maintenance in System Information while it is on.", maintenance),
         _toggle(ui, "Public Portal Enabled", "Whether the public homepage and document tracking are open.", public_portal),
+        group("Tracking Deadlines"),
+        ft.Row([_field(ui, "Overdue after", overdue_after, width=200)], wrap=True),
+        _note(ui, "A document sent to another office and not yet received counts as overdue after this long. "
+                  "It is flagged in QR Tracking, the Office Dashboard and notifications."),
         group("Storage and Session Settings"),
         ft.Row([
             _field(ui, "Session Timeout", session_timeout, width=200),

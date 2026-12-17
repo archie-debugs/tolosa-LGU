@@ -25,8 +25,9 @@ router = APIRouter()
 
 
 # The smallest and largest value each number setting may have.
-SETTING_RANGES = {"session_timeout_minutes": (5, 1440), "upload_max_size_mb": (1, 100)}
-SETTING_NAMES = {"session_timeout_minutes": "Session timeout (minutes)", "upload_max_size_mb": "Max upload size (MB)"}
+SETTING_RANGES = {"session_timeout_minutes": (5, 1440), "upload_max_size_mb": (1, 100), "transit_overdue_hours": (1, 720)}
+SETTING_NAMES = {"session_timeout_minutes": "Session timeout (minutes)", "upload_max_size_mb": "Max upload size (MB)",
+                 "transit_overdue_hours": "Overdue after (hours)"}
 
 
 class SystemSettingsUpdate(BaseModel):
@@ -162,6 +163,11 @@ def require_public_portal(db: Session = Depends(get_db)) -> None:
     """The public pages' data is closed while Public Portal Enabled is off; staff login and QR scanning stay open."""
     if not _load_settings(db)["public_portal_enabled"]:
         raise HTTPException(status_code=503, detail="The public portal is closed for now.")
+
+
+def transit_overdue_hours(db: Session) -> int:
+    """Tracking Deadlines: hours in transit before a document counts as overdue."""
+    return _load_settings(db)["transit_overdue_hours"]
 
 
 def retention_months(db: Session) -> dict[str, int | None]:

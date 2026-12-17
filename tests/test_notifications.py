@@ -197,3 +197,14 @@ def test_the_sending_office_hears_when_its_document_is_received(client):
     assert kinds(body) == [("received", "DOC-000030")]
     assert body["items"][0]["message"] == "Received by Office of the Mayor (mayor)."
     assert ("received", "DOC-000030") not in kinds(notifications(client, "mayor"))
+
+
+def test_the_overdue_time_follows_the_tracking_deadline_setting(client):
+    doc = add_document("DOC-000040", "Records Office", created_at=NOW - timedelta(days=30))
+    add_handoff(doc, "Records Office", "Office of the Mayor", hours_ago=10)
+    assert kinds(notifications(client, "mayor")) == [("incoming", "DOC-000040")]
+    with SessionLocal() as db:
+        db.add(models.SystemSetting(key="transit_overdue_hours", value="8", category="system"))
+        db.commit()
+    body = notifications(client, "mayor")
+    assert kinds(body) == [("incoming_overdue", "DOC-000040")] and "over 8 hours" in body["items"][0]["message"]
