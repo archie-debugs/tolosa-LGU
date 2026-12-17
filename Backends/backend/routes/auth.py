@@ -76,7 +76,9 @@ PREFERENCE_OPTIONS = {
     "table_density": ("Comfortable", "Compact"),
     "date_format": ("Mon DD, YYYY", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD"),
     "time_format": ("12-hour", "24-hour"),
+    "font_size": ("Small", "Medium", "Large"),
 }
+PREFERENCE_DEFAULTS = {"font_size": "Medium"}  # where the default is not the first choice
 
 
 def _preferences(user):
@@ -84,7 +86,8 @@ def _preferences(user):
         saved = json.loads(user.preferences or "{}")
     except ValueError:
         saved = {}
-    return {key: saved.get(key) if saved.get(key) in choices else choices[0] for key, choices in PREFERENCE_OPTIONS.items()}
+    return {key: saved.get(key) if saved.get(key) in choices else PREFERENCE_DEFAULTS.get(key, choices[0])
+            for key, choices in PREFERENCE_OPTIONS.items()}
 
 
 class PhoneCheck(BaseModel):

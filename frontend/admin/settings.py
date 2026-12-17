@@ -467,6 +467,7 @@ def _profile_card(ui, profile, edit_profile, note=None, account=None):
 
 # Settings -> Preferences: (key, name, what it changes, icon). The choices are preferences.OPTIONS.
 PREFERENCE_ROWS = [
+    ("font_size", "Font Size", "Text size across the workspace.", ft.Icons.FORMAT_SIZE),
     ("appearance", "Appearance", "Light or dark screens, or follow this device. Night mode in your profile menu changes it too.",
      ft.Icons.CONTRAST),
     ("landing_page", "Default Landing Page", "The page you see right after logging in.", ft.Icons.HOME_OUTLINED),
@@ -505,7 +506,7 @@ def _preferences_preview(ui, chosen):
         for label, icon in pages], spacing=6), width=170, bgcolor="#1D4ED8", padding=10)
     when = PREVIEW_MOMENT.strftime(f"{preferences.DATE_PATTERNS[chosen['date_format']][0]} "
                                    f"{preferences.TIME_PATTERNS[chosen['time_format']]}")
-    rows = [ft.Container(ft.Row([ft.Text(f"SB-2026-00{n}", size=14, color=ink, expand=True), ft.Text(when, size=13, color=ink)]),
+    rows = [ft.Container(ft.Row([ft.Text(f"SB-00{n}", size=14, color=ink, expand=True, no_wrap=True), ft.Text(when, size=13, color=ink)]),
                          padding=ft.Padding(8, pad, 8, pad),
                          border=ft.Border(bottom=ft.BorderSide(1, line))) for n in range(1, 5)]
     body = ft.Column([
@@ -550,8 +551,8 @@ def _preferences_card(page, ui, api, reload=None):
 
     def restore_defaults(_):
         for key, choices in preferences.OPTIONS.items():
-            if preferences.get(page, key) != choices[0]:
-                pick(key, choices[0])
+            if preferences.get(page, key) != preferences.default(key):
+                pick(key, preferences.default(key))
 
     def fill():
         now = chosen()

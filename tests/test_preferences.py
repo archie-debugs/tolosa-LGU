@@ -90,3 +90,37 @@ def test_the_preview_writes_the_chosen_date_and_time():
     preferences.remember(page, {"date_format": "YYYY-MM-DD", "time_format": "24-hour"})
     view = build_employee_settings_view(page, profile=PROFILE, change_password=lambda: None)
     assert "2026-12-17 14:30" in texts(view)
+
+
+def test_font_size_scales_text_once_and_back():
+    page = DummyPage()
+    label, unsized, box = ft.Text("Title", size=20), ft.Text("Body"), ft.TextField(text_size=12)
+    root = ft.Column([ft.Container(label), ft.Row([unsized, box])])
+    preferences.remember(page, {"font_size": "Large"})
+    preferences.scale_text(page, [root])
+    preferences.scale_text(page, [root])  # a second pass changes nothing
+    assert (label.size, unsized.size, box.text_size) == (24, 16.8, 14.4)
+    preferences.remember(page, {"font_size": "Medium"})
+    preferences.scale_text(page, [root])
+    assert (label.size, box.text_size) == (20, 12) and unsized.size in (None, "")  # Flet reads a cleared size as ""
+
+
+def test_a_bound_page_sizes_what_it_adds_and_updates():
+    class Page(DummyPage):
+        def __init__(self):
+            super().__init__()
+            self.sent = []
+        def add(self, *controls):
+            self.controls.extend(controls)
+        def update(self, *controls):
+            self.sent.append(controls)
+    page = Page()
+    preferences.remember(page, {"font_size": "Small"})
+    preferences.bind(page)
+    text = ft.Text("Hello", size=10)
+    page.add(ft.Column([text]))
+    assert text.size == 9
+    later = ft.Text("Later", size=20)
+    page.overlay.append(ft.AlertDialog(content=later))
+    page.update()
+    assert later.size == 18
