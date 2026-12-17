@@ -4,6 +4,8 @@ from datetime import datetime
 
 import flet as ft
 
+from frontend.admin import preferences
+
 from frontend.admin.tracking_ui import TrackingWidgets, document_reference, format_elapsed, format_time
 
 # The five KPI cards share a 10-column row: all five across from tablet width, two per line on a phone.
@@ -301,7 +303,7 @@ def build_office_queue_view(
             params["search"] = search_field.value.strip()
         try:
             render(api("GET", "/documents/office/queue", params=params))
-            updated_text.value = f"Updated {datetime.now().strftime('%I:%M %p')}"
+            updated_text.value = f"Updated {preferences.time_text(datetime.now())}"
         except Exception as exc:
             message = str(exc)
             if "Office assignment required" in message:

@@ -1,4 +1,6 @@
 import flet as ft
+
+from frontend.admin import preferences
 import threading
 import time
 import traceback
@@ -33,7 +35,7 @@ def _poll_notifications(page, check):
     Every shell drawn on the page replaces the check, so a page never runs more than one poll."""
     key = id(page)
     started = key in _notification_polls
-    _notification_polls[key] = check
+    _notification_polls[key] = preferences.bound(page, check)  # its times follow the user's formats
     if started:
         return
 

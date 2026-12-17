@@ -13,6 +13,8 @@ import threading
 
 import flet as ft
 
+from frontend.admin.preferences import bound
+
 DESKTOP_KEY = "lg"
 
 
@@ -64,7 +66,7 @@ def redraw_on_resize(page, view, rebuild, settle=0.3):
     def resized(_=None):
         for timer in pending:
             timer.cancel()
-        pending[:] = [threading.Timer(settle, redraw)]
+        pending[:] = [threading.Timer(settle, bound(page, redraw))]
         pending[0].start()
 
     # Flet 0.28 names the resize event on_resized; other releases use on_resize.

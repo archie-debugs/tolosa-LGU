@@ -213,6 +213,7 @@ def clear_stale_session_state(state):
 
 
 def main(page: ft.Page, session=None):
+    preferences.bind(page)  # date and time formats follow this session's user
     page.title = "LGU Tolosa — Legislative Document Tracking Management System"
     page.theme_mode = ft.ThemeMode.LIGHT
     page.bgcolor = ft.Colors.WHITE
@@ -792,7 +793,7 @@ def main(page: ft.Page, session=None):
         if not value:
             return "—"
         dt = local_time(value)
-        return dt.strftime("%Y-%m-%d %H:%M") if dt else str(value)
+        return preferences.when_text(dt) if dt else str(value)
 
     def render_status_badge(status):
         status = str(status or "Success")
@@ -1920,7 +1921,7 @@ def main(page: ft.Page, session=None):
             dt = local_time(value)
             if dt is None:
                 return str(value)
-        return dt.strftime("%m/%d/%y")
+        return preferences.date_text(dt)
 
     def normalize_document(doc):
         return {
@@ -3687,7 +3688,7 @@ def main(page: ft.Page, session=None):
                     ft.Icon(ft.Icons.CALENDAR_TODAY_OUTLINED, size=16, color=ft.Colors.WHITE),
                     ft.Text(date.today().strftime("%B %d, %Y"), size=12, weight=ft.FontWeight.W_600, color=ft.Colors.WHITE),
                     ft.Icon(ft.Icons.ACCESS_TIME_OUTLINED, size=16, color=ft.Colors.WHITE),
-                    ft.Text(datetime.now().strftime("%I:%M %p").lstrip("0"), size=12, weight=ft.FontWeight.W_600, color=ft.Colors.WHITE),
+                    ft.Text(preferences.time_text(datetime.now()).lstrip("0"), size=12, weight=ft.FontWeight.W_600, color=ft.Colors.WHITE),
                 ],
                 spacing=6,
                 tight=True,
@@ -3738,7 +3739,7 @@ def main(page: ft.Page, session=None):
 
         def session_time(value):
             parsed = local_time(value)
-            return parsed.strftime("%Y-%m-%d %H:%M:%S") if parsed else "-"
+            return preferences.when_text(parsed) if parsed else "-"
 
         def session_row(item):
             username = item.get("username") or "-"

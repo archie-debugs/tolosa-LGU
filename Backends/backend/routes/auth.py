@@ -74,6 +74,8 @@ PREFERENCE_OPTIONS = {
     "records_per_page": ("10", "25", "50", "100"),
     "guided_tours": ("Enable", "Disable"),
     "table_density": ("Comfortable", "Compact"),
+    "date_format": ("Mon DD, YYYY", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD"),
+    "time_format": ("12-hour", "24-hour"),
 }
 
 

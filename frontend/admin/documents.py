@@ -36,7 +36,7 @@ DROPDOWN_EVENT = "on_select" if "on_select" in inspect.signature(ft.Dropdown.__i
 
 def format_date(value):
     parsed = parse_time(value)
-    return parsed.astimezone().strftime("%b %d, %Y") if parsed else "-"
+    return preferences.date_text(parsed.astimezone()) if parsed else "-"
 
 
 def build_documents_view(

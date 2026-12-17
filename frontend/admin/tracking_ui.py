@@ -42,7 +42,7 @@ def local_time(value):
 
 def format_time(value):
     parsed = parse_time(value)
-    return parsed.astimezone().strftime("%b %d, %I:%M %p") if parsed else "-"
+    return preferences.when_text(parsed.astimezone(), year=False) if parsed else "-"
 
 
 def remark_list(widgets, history):
@@ -51,7 +51,7 @@ def remark_list(widgets, history):
     for item in history or []:
         when = parse_time(item.get("created_at"))
         byline = " · ".join(part for part in (
-            item.get("author"), when.astimezone().strftime("%b %d, %Y %I:%M %p") if when else None,
+            item.get("author"), preferences.when_text(when.astimezone()) if when else None,
         ) if part)
         rows.append(ft.Container(
             content=ft.Column(
@@ -144,7 +144,7 @@ def due_status(value, today=None):
         return "Due tomorrow", "soon"
     if days <= DUE_SOON_DAYS:
         return f"Due in {days} days", "soon"
-    return f"Due {due.strftime('%b %d') if due.year == today.year else due.strftime('%b %d, %Y')}", "later"
+    return f"Due {preferences.date_text(due, year=due.year != today.year)}", "later"
 
 
 def document_reference(item):

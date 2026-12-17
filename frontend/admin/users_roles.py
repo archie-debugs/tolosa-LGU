@@ -1,5 +1,7 @@
 import flet as ft
 
+from frontend.admin import preferences
+
 from frontend.admin.permission_picker import permission_key
 from frontend.admin.tracking_ui import TrackingWidgets, local_time
 
@@ -164,7 +166,7 @@ def _format_timestamp(value):
     if not value:
         return "—"
     local = local_time(value)
-    return local.strftime("%Y-%m-%d %H:%M:%S") if local else str(value)
+    return preferences.when_text(local) if local else str(value)
 
 
 def _build_permission_checkboxes(selected_permissions=None):

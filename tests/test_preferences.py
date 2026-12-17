@@ -71,3 +71,22 @@ def test_compact_table_density_shortens_list_rows_and_tables():
     table = lambda **kw: next(c for c in walk(build_users_roles_table([{"id": 1}], noop, noop, noop, noop, **kw))  # noqa: E731
                               if isinstance(c, ft.DataTable))
     assert table().data_row_min_height == 56 and table(compact=True).data_row_min_height == 38
+
+
+def test_dates_and_times_follow_the_bound_users_formats():
+    from datetime import datetime
+    moment = datetime(2026, 12, 17, 14, 30)
+    mine, theirs = DummyPage(), DummyPage()
+    preferences.remember(mine, {"date_format": "DD/MM/YYYY", "time_format": "24-hour"})
+    preferences.remember(theirs, {})
+    show = preferences.bound(mine, lambda: preferences.when_text(moment))
+    other = preferences.bound(theirs, lambda: preferences.when_text(moment))
+    assert show() == "17/12/2026 14:30" and other() == "Dec 17, 2026 02:30 PM"
+    assert preferences.bound(mine, lambda: preferences.date_text(moment, year=False))() == "17/12"
+
+
+def test_the_preview_writes_the_chosen_date_and_time():
+    page = DummyPage()
+    preferences.remember(page, {"date_format": "YYYY-MM-DD", "time_format": "24-hour"})
+    view = build_employee_settings_view(page, profile=PROFILE, change_password=lambda: None)
+    assert "2026-12-17 14:30" in texts(view)

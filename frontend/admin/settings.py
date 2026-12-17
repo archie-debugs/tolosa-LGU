@@ -5,6 +5,7 @@ Nobody changes their own role, office or permissions here: a Super Administrator
 """
 
 import inspect
+from datetime import datetime
 
 import flet as ft
 
@@ -46,7 +47,7 @@ ADMIN_PAGES = [
 
 def format_datetime(value):
     local = local_time(value)
-    return local.strftime("%b %d, %Y %I:%M %p") if local else "Not recorded"
+    return preferences.when_text(local) if local else "Not recorded"
 
 
 def initials(profile):
@@ -472,7 +473,10 @@ PREFERENCE_ROWS = [
     ("records_per_page", "Records per Page", "Rows per page in Documents and Users & Roles.", ft.Icons.FORMAT_LIST_NUMBERED),
     ("guided_tours", "Guided Tours", 'The "Show me how this screen works" tour in Help.', ft.Icons.HELP_OUTLINE),
     ("table_density", "Table Density", "Row height in tables and lists.", ft.Icons.TABLE_ROWS_OUTLINED),
+    ("date_format", "Date Format", "How dates are written in lists, details and logs.", ft.Icons.CALENDAR_MONTH_OUTLINED),
+    ("time_format", "Time Format", "How times are written.", ft.Icons.SCHEDULE),
 ]
+PREVIEW_MOMENT = datetime(2026, 12, 17, 14, 30)
 
 
 def _pills(ui, key, chosen, pick):
@@ -499,7 +503,10 @@ def _preferences_preview(ui, chosen):
                      padding=9, border_radius=10,
                      bgcolor=ft.Colors.with_opacity(0.25, ft.Colors.WHITE) if label == chosen["landing_page"] else None)
         for label, icon in pages], spacing=6), width=170, bgcolor="#1D4ED8", padding=10)
-    rows = [ft.Container(ft.Text(f"SB-2026-00{n}", size=14, color=ink), padding=ft.Padding(8, pad, 8, pad),
+    when = PREVIEW_MOMENT.strftime(f"{preferences.DATE_PATTERNS[chosen['date_format']][0]} "
+                                   f"{preferences.TIME_PATTERNS[chosen['time_format']]}")
+    rows = [ft.Container(ft.Row([ft.Text(f"SB-2026-00{n}", size=14, color=ink, expand=True), ft.Text(when, size=13, color=ink)]),
+                         padding=ft.Padding(8, pad, 8, pad),
                          border=ft.Border(bottom=ft.BorderSide(1, line))) for n in range(1, 5)]
     body = ft.Column([
         ft.Row([ft.Text(chosen["landing_page"], size=19, weight=ft.FontWeight.BOLD, color=ink, expand=True),

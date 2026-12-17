@@ -7,6 +7,8 @@ from urllib.parse import quote
 
 import flet as ft
 
+from frontend.admin import preferences
+
 from frontend.admin.screen import dialog_width
 from frontend.admin.stage_panel import build_stage_section
 from frontend.admin.tracking_ui import TrackingWidgets, document_reference, format_elapsed, format_time, parse_time, remark_list, stage_color
@@ -43,8 +45,8 @@ def format_date(value):
     if not parsed:
         return text
     if len(text) <= 10:
-        return parsed.strftime("%b %d, %Y")
-    return parsed.astimezone().strftime("%b %d, %Y %I:%M %p")
+        return preferences.date_text(parsed)
+    return preferences.when_text(parsed.astimezone())
 
 
 def describe_location(location, events):
