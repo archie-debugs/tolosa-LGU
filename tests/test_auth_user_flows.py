@@ -2201,3 +2201,17 @@ def test_administrator_can_revoke_session():
     with SessionLocal() as db:
         session = db.query(models.UserSession).filter(models.UserSession.session_id == session_id).one()
         assert session.revoked_at is not None
+
+
+def test_upload_types_turned_off_in_settings_are_refused_but_pdf_stays():
+    reset_db()
+    client = TestClient(main.app)
+    headers = bearer_headers(client, "superuser", "pw123")
+    saved = client.put("/system-settings", headers=headers, json={"settings": {"allowed_file_types": ["jpg", "jpeg", "png"]}})
+    assert saved.json()["settings"]["allowed_file_types"] == ["jpeg", "jpg", "pdf", "png"]
+    assert client.put("/system-settings", headers=headers, json={"settings": {"allowed_file_types": ["exe"]}}).status_code == 400
+
+    files = [{"filename": "letter.docx", "size": 10}, {"filename": "letter.pdf", "size": 10}, {"filename": "page.jpg", "size": 10}]
+    results = client.post("/documents/uploads/create_tmp_uploads", headers=headers, json={"files": files}).json()
+    reasons = {row["filename"]: row.get("reason") for row in results["files"]}
+    assert "turned off" in (reasons["letter.docx"] or "") and reasons["letter.pdf"] is None and reasons["page.jpg"] is None

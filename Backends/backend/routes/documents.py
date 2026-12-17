@@ -17,7 +17,7 @@ from ..auth_jwt import create_download_token, create_preview_token, decode_downl
 from ..authentication import authenticate_access_token, bearer_token, ensure_active_user, get_current_user, reject_sb_members
 from .measure_stages import add_stage_change, registration_stage, stage_summary
 from ..retention import MAX_EXTENSION_MONTHS, extend_retention, retain_until
-from .settings import max_upload_bytes, retention_months, too_large, transit_overdue_hours
+from .settings import max_upload_bytes, retention_months, too_large, transit_overdue_hours, upload_type_problem
 from ..tracking_numbers import DOCUMENT_TYPES, file_name_type_problem, next_tracking_number, standard_document_type, tracking_numbers_for_query
 import uuid
 import threading
@@ -216,6 +216,8 @@ async def upload_tmp_file(tmp_name: str, request: Request, token: str | None = Q
         _, ext = os.path.splitext(safe_name.lower())
         if ext not in STAGED_EXTENSIONS:
             raise HTTPException(status_code=400, detail="Unsupported file extension")
+        if existing_meta.get("purpose") != "avatar" and upload_type_problem(db, safe_name):
+            raise HTTPException(status_code=400, detail=upload_type_problem(db, safe_name))
 
         body = await request.body()
         size = len(body)
@@ -297,6 +299,8 @@ def validate_bulk_register_tmp(payload: dict = Body(...), db: Session = Depends(
             _, ext = os.path.splitext(safe_name.lower())
             if ext not in STAGED_EXTENSIONS:
                 errors.append("Unsupported file extension")
+            elif upload_type_problem(db, safe_name):
+                errors.append(upload_type_problem(db, safe_name))
 
             if errors:
                 invalid_count += 1
@@ -332,6 +336,9 @@ def create_tmp_uploads(payload: dict = Body(...), db: Session = Depends(get_db),
         _, ext = os.path.splitext(safe_basename.lower())
         if ext not in (AVATAR_EXTENSIONS if avatar else STAGED_EXTENSIONS):
             results.append({"filename": filename, "ok": False, "reason": "Unsupported extension"})
+            continue
+        if not avatar and upload_type_problem(db, safe_basename):
+            results.append({"filename": filename, "ok": False, "reason": upload_type_problem(db, safe_basename)})
             continue
         # generate tmp name and upload token
         tmp_name = f"tmp_{int(time.time())}_{secrets.token_hex(8)}_{safe_basename}"
@@ -603,6 +610,8 @@ def validate_bulk_register(files: list[UploadFile] = File(...), db: Session = De
             content = f.file.read(MAX_FILE_SIZE + 1)
             size = len(content)
             is_allowed, errors = _is_allowed_file(filename, content_type)
+            if upload_type_problem(db, filename):
+                errors.append(upload_type_problem(db, filename))
             if size == 0:
                 errors.append("Empty file")
             if size > max_upload_bytes(db):
@@ -675,6 +684,8 @@ def confirm_bulk_register(files: list[UploadFile] = File(...),
             content = f.file.read(MAX_FILE_SIZE + 1)
             size = len(content)
             is_allowed, errors = _is_allowed_file(filename, content_type)
+            if upload_type_problem(db, filename):
+                errors.append(upload_type_problem(db, filename))
             if size == 0:
                 errors.append("Empty file")
             if size > max_upload_bytes(db):
@@ -2255,6 +2266,8 @@ def register_document(
         _, ext = os.path.splitext(original_filename.lower())
         if ext not in ALLOWED_EXTENSIONS:
             raise HTTPException(status_code=400, detail="Unsupported file type. Upload a PDF, DOC, or DOCX file.")
+        if upload_type_problem(db, original_filename):
+            raise HTTPException(status_code=400, detail=upload_type_problem(db, original_filename))
         uploaded_content = file.file.read(MAX_FILE_SIZE + 1)
         if len(uploaded_content) > max_upload_bytes(db):
             raise HTTPException(status_code=413, detail=too_large(db))
@@ -3773,6 +3786,8 @@ def _checked_upload(db: Session, current_user, file: UploadFile | None, tmp_name
         content = file.file.read(MAX_FILE_SIZE + 1)
     else:
         raise HTTPException(status_code=400, detail="Choose a file to upload.")
+    if upload_type_problem(db, filename):
+        raise HTTPException(status_code=400, detail=upload_type_problem(db, filename))
     if _is_image(filename) and content:
         try:
             content = _images_to_pdf([content])

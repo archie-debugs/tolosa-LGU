@@ -26,7 +26,7 @@ from ..authentication import ensure_active_user, get_current_user
 from ..core import TEMP_UPLOAD_DIR, UPLOAD_DIR, lgu_today, record_audit_log, require_permission
 from ..database import get_db
 from ..tracking_numbers import standard_document_type
-from .settings import max_upload_bytes, too_large
+from .settings import max_upload_bytes, too_large, upload_type_problem
 from .documents import (
     ALLOWED_EXTENSIONS, _images_to_pdf, _is_image, _pdf_name, _public_base_url, _remove_staged, _staged_name,
     _staged_pages,
@@ -169,6 +169,8 @@ def add_moa(payload: MoaEntry, db: Session = Depends(get_db), current_user: mode
     if not safe_name or not os.path.isfile(tmp_path) or meta.get("username") != current_user.username:
         raise HTTPException(status_code=404, detail="Uploaded file not found. Upload it again.")
     original_filename = os.path.basename(meta.get("original_filename") or safe_name)
+    if upload_type_problem(db, original_filename):
+        raise HTTPException(status_code=400, detail=upload_type_problem(db, original_filename))
     try:
         page_paths = _staged_pages(current_user, payload.page_tmp_names)
     except Exception:

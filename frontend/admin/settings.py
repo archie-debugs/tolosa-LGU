@@ -29,7 +29,10 @@ DEFAULT_SYSTEM_SETTINGS = {
     "session_timeout_minutes": 60,
     "upload_max_size_mb": 25,
     "transit_overdue_hours": 24,
+    "allowed_file_types": ["doc", "docx", "jpeg", "jpg", "pdf", "png"],
 }
+# PDF Upload Settings: what staff may upload besides PDF (always allowed).
+UPLOAD_TYPE_CHOICES = (("Word files (.doc, .docx)", ("doc", "docx")), ("Photos and scans (.jpg, .png)", ("jpg", "jpeg", "png")))
 
 # Pages a Super Administrator reaches from Settings: (icon, heading, what it is for, sidebar label).
 ADMIN_PAGES = [
@@ -671,6 +674,9 @@ def _system_configuration_card(page, ui, api):
     session_timeout = ft.TextField(value=str(values["session_timeout_minutes"]), suffix_text="minutes", keyboard_type=ft.KeyboardType.NUMBER)
     upload_size = ft.TextField(value=str(values["upload_max_size_mb"]), suffix_text="MB", keyboard_type=ft.KeyboardType.NUMBER)
     overdue_after = ft.TextField(value=str(values["transit_overdue_hours"]), suffix_text="hours", keyboard_type=ft.KeyboardType.NUMBER)
+    allowed = set(values["allowed_file_types"] or [])
+    type_boxes = [(ft.Checkbox(label=label, value=all(kind in allowed for kind in kinds), data=f"upload-{kinds[0]}"), kinds)
+                  for label, kinds in UPLOAD_TYPE_CHOICES]
 
     def save(_):
         try:
@@ -682,6 +688,7 @@ def _system_configuration_card(page, ui, api):
                 "session_timeout_minutes": int(str(session_timeout.value or "60").strip() or "60"),
                 "upload_max_size_mb": int(str(upload_size.value or "25").strip() or "25"),
                 "transit_overdue_hours": int(str(overdue_after.value or "24").strip() or "24"),
+                "allowed_file_types": ["pdf", *[kind for box, kinds in type_boxes if box.value for kind in kinds]],
             }})
             message.value, message.color = "System settings saved.", ft.Colors.GREEN_700
         except ValueError:
@@ -708,11 +715,14 @@ def _system_configuration_card(page, ui, api):
         ft.Row([_field(ui, "Overdue after", overdue_after, width=200)], wrap=True),
         _note(ui, "A document sent to another office and not yet received counts as overdue after this long. "
                   "It is flagged in QR Tracking, the Office Dashboard and notifications."),
-        group("Storage and Session Settings"),
-        ft.Row([
-            _field(ui, "Session Timeout", session_timeout, width=200),
-            _field(ui, "Max Upload Size", upload_size, width=200),
-        ], wrap=True, spacing=16, run_spacing=12),
+        group("PDF Upload Settings"),
+        ft.Row([_field(ui, "Max Upload Size", upload_size, width=200)], wrap=True),
+        ft.Text("Besides PDF, staff may upload:", size=13, color=ui.body_color()),
+        *[box for box, _ in type_boxes],
+        _note(ui, "PDF is always allowed. Photos and scans are saved as PDFs. Turning a type off stops new uploads of it; "
+                  "files already uploaded stay."),
+        group("Session Settings"),
+        ft.Row([_field(ui, "Session Timeout", session_timeout, width=200)], wrap=True),
         message,
         ft.Row([
             ft.FilledButton("Save system settings", icon=ft.Icons.SAVE_OUTLINED, on_click=save, height=44),

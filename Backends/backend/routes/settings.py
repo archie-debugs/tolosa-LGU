@@ -73,6 +73,11 @@ def _coerce_setting_value(key: str, value: Any) -> Any:
             raise HTTPException(status_code=400, detail=f"Setting '{key}' must be a list")
         if key == "homepage_announcements":
             return _clean_announcements(value)
+        if key == "allowed_file_types":
+            wrong = [kind for kind in value if kind not in UPLOAD_TYPES]
+            if wrong:
+                raise HTTPException(status_code=400, detail=f"Unknown file type: {wrong[0]}")
+            return sorted(set(value) | {"pdf"})  # documents are kept as PDFs, so PDF is always allowed
         return value
 
     if expected_type is dict:
@@ -163,6 +168,19 @@ def require_public_portal(db: Session = Depends(get_db)) -> None:
     """The public pages' data is closed while Public Portal Enabled is off; staff login and QR scanning stay open."""
     if not _load_settings(db)["public_portal_enabled"]:
         raise HTTPException(status_code=503, detail="The public portal is closed for now.")
+
+
+# PDF Upload Settings: what staff may upload besides PDF. Photos and scans become PDFs when saved.
+UPLOAD_TYPES = ("pdf", "doc", "docx", "jpg", "jpeg", "png")
+UPLOAD_TYPE_NAMES = {"doc": "Word files", "docx": "Word files", "jpg": "Photos", "jpeg": "Photos", "png": "Photos"}
+
+
+def upload_type_problem(db: Session, filename: str | None) -> str | None:
+    """Why a staff upload of `filename` is turned off in Settings -> System, or None. Other checks stay where they are."""
+    extension = os.path.splitext((filename or "").lower())[1].lstrip(".")
+    if extension in UPLOAD_TYPE_NAMES and extension not in _load_settings(db)["allowed_file_types"]:
+        return f"{UPLOAD_TYPE_NAMES[extension]} (.{extension}) are turned off in Settings. Upload a PDF instead."
+    return None
 
 
 def transit_overdue_hours(db: Session) -> int:

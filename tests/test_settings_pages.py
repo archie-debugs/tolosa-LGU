@@ -385,3 +385,20 @@ def test_storage_management_shows_the_space_used_and_clears_old_temporary_upload
     next(c for c in walk(view) if getattr(c, "data", None) == "clear-temp").on_click(None)
     assert ("POST", "/storage/cleanup-temp", {"confirm": True, "max_age_hours": 24}) in api.calls
     assert "Cleared 3 temporary files." in words(view)
+
+
+def test_turning_off_word_files_saves_only_pdf_and_photos():
+    sent = []
+
+    class SavingApi(FakeApi):
+        def __call__(self, method, path, **kwargs):
+            if method == "PUT":
+                sent.append(kwargs["json"]["settings"])
+            return super().__call__(method, path, **kwargs)
+
+    view, _ = admin_view(SavingApi())
+    word = next(c for c in walk(view) if getattr(c, "data", None) == "upload-doc")
+    assert word.value is True
+    word.value = False
+    next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save system settings").on_click(None)
+    assert sent[-1]["allowed_file_types"] == ["pdf", "jpg", "jpeg", "png"]
