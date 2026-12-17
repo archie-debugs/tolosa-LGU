@@ -275,3 +275,101 @@ def test_a_part_of_the_details_is_spotlit_inside_them_and_they_close_after():
     page, tour, _ = run_details_tour(can_download=True)
     stage = tour().controls[0]
     assert not stage.visible  # the last step (More pages) is past the details
+
+
+def audit_view(page, export=print):
+    from frontend.admin.audit_logs import build_audit_logs_view
+    table = ft.DataTable(columns=[ft.DataColumn(ft.Text("Date & Time"))], rows=[])
+    fields = [ft.TextField(label="Search"), *[ft.Dropdown(label=name) for name in ("Date Range", "User", "Module", "Action", "Status")]]
+    return build_audit_logs_view(page, table, lambda: None, summary_cards=ft.ResponsiveRow([]), filter_fields=fields,
+                                 apply_filters=lambda: None, clear_filters=lambda: None, export=export,
+                                 pagination_bar=ft.Row([ft.Text("Showing 1–10 of 42 audit logs")]))
+
+
+def tour_audit_logs(can=None, export=print):
+    """Walks the Audit Logs tour over the real screen; returns [(title, the tag the step spotlit)]."""
+    page = DummyPage()
+    view = audit_view(page, export)
+    return view, walk_tour(page, view, "Audit Logs", can)
+
+
+def walk_tour(page, view, screen, can=None):
+    """Walks `screen`'s tour over `view`; returns [(title, the tag the step spotlit)]. A step whose section
+    is missing lights up the whole screen, "tour-screen"."""
+    page.controls = [ft.Row([ft.Text("sidebar"), ft.Column([view], data="tour-screen")])]
+    help_layer = system_help.mount(page, screen=lambda: screen, user="u", role="r", is_dark=False, send_feedback=None, can=can)
+    help_layer["keys"](Key("F1"))
+    click(tappable(help_layer["layer"], "Show me how this screen works"))
+    tour = lambda: next(item for item in page.overlay if getattr(item, "data", None) == "help-tour")
+    seen = []
+    while True:
+        lit = next(c for c in walk(page.controls[0]) if str(getattr(c, "key", None) or "").startswith("tour-step-"))
+        shown = texts(tour())
+        seen.append((shown[next(i for i, v in enumerate(shown) if v.startswith("Step ")) + 1], lit.content.data))
+        if any(getattr(c, "text", None) == "Done" for c in walk(tour())):
+            return seen
+        click(button(tour(), "Next"))
+
+
+def test_the_audit_logs_tour_spotlights_each_group_of_controls_in_turn():
+    _, seen = tour_audit_logs()
+    assert seen == [("The counts", "tour-audit-counts"), ("Find an entry", "tour-audit-filters"),
+                    ("Read an entry", "tour-audit-results"), ("More pages", "tour-audit-pages"),
+                    ("Export and Refresh", "tour-audit-top")]
+    # Between them the steps name every control on the screen.
+    words = " ".join(text for _, _, text in system_help.tour_for("Audit Logs"))
+    for control in ("Total Activities", "Today", "This Week", "This Month", "Failed Actions", "Search", "Date Range", "User",
+                    "Module", "Action", "Status", "Apply", "Clear", "Click a row", "Showing", "Export", "Refresh"):
+        assert control in words, control
+
+
+def test_without_the_export_permission_there_is_no_export_button_or_step():
+    view, seen = tour_audit_logs(can=lambda permission: permission != "export_audit_logs", export=None)
+    assert not any(getattr(c, "text", None) == "Export" for c in walk(view))
+    assert seen[-1] == ("Refresh", "tour-audit-top")
+    assert "Export" not in " ".join(text for _, _, text in system_help.tour_for("Audit Logs", lambda p: p != "export_audit_logs"))
+
+
+def test_audit_logs_help_is_its_own_few_short_articles():
+    titles = [article["title"] for article in system_help.articles_for("Audit Logs")]
+    assert titles == ["Read the audit log", "Find an entry in the audit log", "Export the audit log"]
+    assert all(len(article["steps"]) <= 3 for article in system_help.articles_for("Audit Logs"))
+
+
+def test_the_super_administrators_settings_tour_spotlights_each_group_of_cards():
+    from frontend.admin.settings import build_super_admin_settings_view
+    from tests.test_settings_pages import PROFILE, FakeApi
+    page = DummyPage()
+    view = build_super_admin_settings_view(page, api=FakeApi(), profile={**PROFILE, "role": "Super Administrator"},
+                                           change_password=print, edit_profile=print, two_step=ft.Text("Two-step login"),
+                                           open_page=print, pages={"Users & Roles", "Audit Logs"})
+    assert walk_tour(page, view, "Settings") == [
+        ("Your profile", "tour-settings-my-profile"), ("Password and sign-in", "tour-settings-security-&-sessions"),
+        ("Share the System", "tour-settings-share-the-system"), ("Administration", "tour-settings-administration"),
+        ("System Configuration", "tour-settings-system-configuration"), ("Retention and health", "tour-settings-document-retention")]
+    words = " ".join(text for _, _, text in system_help.tour_for("Settings"))
+    for control in ("Change picture", "Remove", "Edit profile", "Verify with Google", "Check again", "Change password",
+                    "Two-step login", "Last login", "Night mode", "Copy link", "Open QR image", "Users & Roles", "Active Sessions",
+                    "Audit Logs", "Announcements", "Open", "Organization Name", "System Name", "Maintenance Mode",
+                    "Public Portal Enabled", "Session Timeout", "Max Upload Size", "Save system settings", "Keep for", "Unit",
+                    "Permanent", "Save retention periods", "System Information"):
+        assert control in words, control
+
+
+def test_an_employees_settings_get_their_own_short_tour():
+    from frontend.admin.settings import build_employee_settings_view
+    from tests.test_settings_pages import PROFILE, FakeApi
+    page = DummyPage()
+    view = build_employee_settings_view(page, api=FakeApi(), profile=dict(PROFILE), change_password=print, edit_profile=print)
+    assert walk_tour(page, view, "Settings") == [
+        ("Your profile", "tour-settings-my-profile"), ("Password and security", "tour-settings-change-password"),
+        ("Share the System", "tour-settings-share-the-system")]
+    words = " ".join(text for _, _, text in system_help.tour_for(system_help.EMPLOYEE_SETTINGS))
+    assert "System Configuration" not in words and "Personal Security" in words and "Night mode" in words
+
+
+def test_settings_help_is_a_few_short_articles():
+    titles = [article["title"] for article in system_help.articles_for("Settings")]
+    assert titles[:3] == ["Change your profile, picture and password", "Share the system's link",
+                          "Configure the system (Super Administrators)"]
+    assert all(len(article["steps"]) <= 3 for article in system_help.articles_for("Settings"))

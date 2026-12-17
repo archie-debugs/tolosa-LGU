@@ -1025,23 +1025,20 @@ def main(page: ft.Page, session=None):
         target = max(1, min(int(current_page) + int(step), max_page))
         go_to_audit_page(target)
 
+    def applied_audit_filters():
+        """The search and filters last applied, as /audit/logs and its export take them."""
+        filters = {"date_range": audit_filter_state.get("date_range", "last_30_days")}
+        if audit_filter_state.get("search"):
+            filters["search"] = audit_filter_state["search"]
+        for key in ("user", "module", "action", "status"):
+            value = normalize_audit_filter_value(audit_filter_state.get(key), None)
+            if value:
+                filters[key] = value
+        return filters
+
     def load_audit_logs_view():
         try:
-            params = {
-                "page": audit_filter_state.get("page", 1),
-                "limit": audit_filter_state.get("limit", 10),
-                "date_range": audit_filter_state.get("date_range", "last_30_days"),
-            }
-            if audit_filter_state.get("search"):
-                params["search"] = audit_filter_state["search"]
-            if audit_filter_state.get("user") and audit_filter_state["user"] not in ("all", "All Users"):
-                params["user"] = audit_filter_state["user"]
-            if audit_filter_state.get("module") and audit_filter_state["module"] not in ("all", "All Modules"):
-                params["module"] = audit_filter_state["module"]
-            if audit_filter_state.get("action") and audit_filter_state["action"] not in ("all", "All Actions"):
-                params["action"] = audit_filter_state["action"]
-            if audit_filter_state.get("status") and audit_filter_state["status"] not in ("All Status", "all"):
-                params["status"] = audit_filter_state["status"]
+            params = {"page": audit_filter_state.get("page", 1), "limit": audit_filter_state.get("limit", 10), **applied_audit_filters()}
 
             response = http.get(f"{BACKEND_URL}/audit/logs", headers=get_admin_headers(), verify=False, params=params, timeout=20)
             if response.status_code != 200:
@@ -1117,10 +1114,13 @@ def main(page: ft.Page, session=None):
         page.update()
 
     def on_export_audit_logs(_):
-        page.snack_bar = ft.SnackBar(
-            ft.Text("Export continues using the existing backend export route."),
-            open=True,
-        )
+        """Downloads the entries the applied search and filters match, every page of them, as a CSV."""
+        try:
+            page.launch_url(backend_api("POST", "/audit/logs/export/link", json=applied_audit_filters())["url"])
+            notice = "Downloading audit_logs.csv: the entries that match your search and filters."
+        except Exception as exc:
+            notice = f"Couldn't export the audit log: {exc}"
+        page.snack_bar = ft.SnackBar(ft.Text(notice), open=True)
         page.update()
 
     def audit_logs_view():
@@ -1136,7 +1136,7 @@ def main(page: ft.Page, session=None):
                 filter_fields=[audit_search_field, audit_date_filter, audit_user_filter, audit_module_filter, audit_action_filter, audit_status_filter],
                 apply_filters=apply_audit_filters,
                 clear_filters=clear_audit_filters,
-                export=on_export_audit_logs,
+                export=on_export_audit_logs if has_permission("export_audit_logs") else None,
                 pagination_bar=audit_pagination_bar,
                 cards=audit_log_cards,
             )

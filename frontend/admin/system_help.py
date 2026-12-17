@@ -38,10 +38,19 @@ SCREENS_FOR = {
     "Documents for SB Members": {"Documents for SB Members", "Archived Temporary Docs"},
     "Quasi-Judicial Documents": {"Quasi-Judicial Documents"},
     "Your account": {"My Account", "Settings", "Dashboard"},
+    "Read the audit log": {"Audit Logs"},
+    "Find an entry in the audit log": {"Audit Logs"},
+    "Export the audit log": {"Audit Logs"},
+    "Change your profile, picture and password": {"Settings", "My Account"},
+    "Share the system's link": {"Settings"},
+    "Configure the system (Super Administrators)": {"Settings"},
 }
 ARTICLES = [{"title": title, "steps": steps, "screens": SCREENS_FOR.get(title, set())} for title, steps in HELP["staff"]["guides"]]
 # Newest first; add a line here when a change reaches the staff.
 WHATS_NEW = [
+    ("Dec 16", "Settings help", "Show me how on Settings now covers every card, with its own short tour for Employees."),
+    ("Dec 16", "Audit log export", "Export downloads the entries your search and filters match as a spreadsheet. "
+                                   "Help and Show me how on Audit Logs cover every part of the screen."),
     ("Dec 11", "Help drawer", "Press ? or F1 on any screen for help about it, a guided tour, and a way to report a problem."),
     ("Dec 11", "Okay for public", "Every new document can be marked Not for public; a Public option filter shows them on every Documents tab."),
     ("Dec 11", "Quasi-Judicial Documents", "Public submissions moved under Documents, with the same look and filters as Letter Requests."),
@@ -52,6 +61,12 @@ SHORTCUTS = [("F1  or  Ctrl + /", "Open or close help"), ("Esc", "Close help or 
 A = ft.alignment
 ALL_OFFICES = "Office Dashboard · All offices"
 ONE_SESSION = "Sessions · One session"
+EMPLOYEE_SETTINGS = "Settings · Employee"
+PROFILE_STEP = (A.center, "Your profile", "Your name, username, email, role and office. Change picture adds a photo and Remove "
+                                          "takes it off; Edit profile changes your name and email. Email Not verified? Verify with "
+                                          "Google, then Check again.")
+SHARE_STEP = (A.center, "Share the System", "The system's link and QR code: anyone with either can open it. Copy link to paste "
+                                            "it in a message, or Open QR image to save or print the code.")
 TOURS = {
     "default": [
         (A.center_left, "The menu", "Every screen you can use is on the left. Groups like Documents open to show their parts."),
@@ -154,10 +169,17 @@ TOURS = {
         (A.top_center, "Signed-in sessions", "Who is signed in right now, and since when."),
         (A.center, "Revoke", "Signs that session out at once, e.g. a lost phone or a shared computer. Refresh reloads the list."),
     ],
+    # A few grouped steps, top to bottom, that between them name every control on the screen.
     "Audit Logs": [
-        (A.top_center, "Every action", "Who did what and when, and whether it worked: sign-ins, registrations, handoffs, edits, deletions."),
-        (A.center, "Find an entry", "Search user, action or details, set the filters, then Apply. Clear starts over."),
-        (A.top_right, "Export", "Downloads the filtered log, e.g. for an inspection."),
+        (A.top_center, "The counts", "Total Activities, Today, This Week, This Month and Failed Actions (blocked or rejected, "
+                                     "like a wrong password). They count the whole log, whatever the filters say."),
+        (A.center, "Find an entry", "Search a user, an action or words in the details, and narrow it by Date Range, User, "
+                                    "Module, Action and Status. Press Apply, or Enter in Search. Clear goes back to the last 30 days."),
+        (A.center, "Read an entry", "One action a row, newest first: when, who, what, in which part of the system (Module), "
+                                    "its details, and Success or Failed. Click a row to see all of it."),
+        (A.bottom_center, "More pages", "Ten entries a page. Showing says which of how many match; the arrows and page numbers move between them."),
+        (A.top_right, "Export and Refresh", "Export downloads audit_logs.csv: every entry your search and filters match, not just this "
+                                            "page, e.g. for an inspection. Refresh loads the newest entries."),
     ],
     "Analytics": [
         (A.top_center, "The totals", "Total Documents, Active, Pending, Completed, Archived and Added This Month. Click "
@@ -181,17 +203,35 @@ TOURS = {
                                     "and Open screenshot when they attached one."),
         (A.bottom_center, "Close it", "Mark resolved when it is handled, or Reopen it. Type and Status filters narrow the list."),
     ],
+    # A Super Administrator's Settings, in a few grouped steps that between them name every control on it.
+    # An Employee's Settings has fewer cards and its own tour (EMPLOYEE_SETTINGS).
     "Settings": [
-        (A.top_center, "My Profile", "Change picture, Edit profile, Change password, and Verify with Google for the second sign-in step."),
-        (A.center, "System Configuration", "Super Administrators set the System Name, Max Upload Size, Session Timeout, "
-                                           "Maintenance mode and Public Portal Enabled, then Save system settings."),
-        (A.center, "Document Retention", "How long each type is kept after it is archived, or Permanent. Save retention periods."),
-        (A.bottom_center, "Share and check", "Share the System: Copy link or Open QR image. System Information shows the "
-                                             "backend, database, migration version and last backup."),
+        PROFILE_STEP,
+        (A.center, "Password and sign-in", "Change password signs you out on every other device. Two-step login asks for a code "
+                                           "from an authenticator app on your phone at each login. Last login is your latest one. "
+                                           "Below, Preferences: Night mode is in the menu under your name."),
+        SHARE_STEP,
+        (A.center, "Administration", "Shortcuts to the pages that run the system: Users & Roles (accounts, permissions and "
+                                     "offices), Active Sessions, Audit Logs and Homepage Announcements. Open goes there."),
+        (A.center, "System Configuration", "Organization Name and System Name, shown on the login page and public site. Maintenance "
+                                           "Mode only marks the system as under maintenance; Public Portal Enabled off closes the public "
+                                           "site. Session Timeout signs out anyone idle that long; Max Upload Size limits each file. "
+                                           "Nothing changes until Save system settings."),
+        (A.center, "Retention and health", "Document Retention: how long each type is kept after it is archived (Keep for and Unit, or "
+                                           "Permanent), then Save retention periods. Nothing is deleted on its own. System Information, "
+                                           "below it, shows whether the database, document storage and backups work, and the last backup."),
+    ],
+    EMPLOYEE_SETTINGS: [
+        (A.center, PROFILE_STEP[1], PROFILE_STEP[2] + " Your role, office and permissions are set by a Super Administrator. "
+                                                      "Below, Preferences: Night mode is in the menu under your name."),
+        (A.center, "Password and security", "Change password signs you out on every other device. Personal Security, below it, "
+                                            "shows your last login and account status. A sign-in you don't recognise? Change your "
+                                            "password and tell a Super Administrator."),
+        SHARE_STEP,
     ],
 }
-TOURS["My Account"] = TOURS["Settings"][:1] + [(A.center, "Your details", "Your office and role are set by a Super Administrator "
-                                                                           "in Users & Roles; you can change your name and email.")]
+TOURS["My Account"] = [PROFILE_STEP, (A.center, "Your details", "Your office and role are set by a Super Administrator "
+                                                                 "in Users & Roles; you can change your name and email.")]
 
 
 # The real section each "Show me how" step points at: the `data` tag set where the screen builds it.
@@ -216,13 +256,14 @@ TOUR_TARGETS = {
                   "tour-session-back"],
     "Users & Roles": ["tour-users-accounts", "tour-users-accounts", "tour-users-offices"],
     "Active Sessions": ["tour-active-sessions", "tour-active-sessions"],
-    "Audit Logs": ["tour-audit-results", "tour-audit-filters", "tour-audit-export"],
+    "Audit Logs": ["tour-audit-counts", "tour-audit-filters", "tour-audit-results", "tour-audit-pages", "tour-audit-top"],
     "Analytics": ["tour-analytics-totals", "tour-analytics-status", "tour-analytics-monthly", "tour-analytics-processing",
                   "tour-analytics-breakdowns", "tour-analytics-recent", "tour-analytics-refresh"],
     "Announcements": ["tour-ann-list", "tour-ann-add", "tour-ann-save"],
     "Feedback": ["tour-fb-tiles", "tour-fb-rows", "tour-fb-filters"],
-    "Settings": ["tour-settings-my-profile", "tour-settings-system-configuration", "tour-settings-document-retention",
-                 "tour-settings-share-the-system"],
+    "Settings": ["tour-settings-my-profile", "tour-settings-security-&-sessions", "tour-settings-share-the-system",
+                 "tour-settings-administration", "tour-settings-system-configuration", "tour-settings-document-retention"],
+    EMPLOYEE_SETTINGS: ["tour-settings-my-profile", "tour-settings-change-password", "tour-settings-share-the-system"],
     "My Account": ["tour-settings-my-profile", "tour-settings-my-profile"],
 }
 
@@ -420,6 +461,9 @@ def tour_for(screen, can=None):
         steps = TOURS.get("Archived" if archived else screen, TOURS["default"])
     if screen in DOCUMENT_LISTS or archived:
         steps = [*steps[:-1], details_step(can, archived), steps[-1]]  # just before More pages
+    if screen == "Audit Logs" and can and not can("export_audit_logs"):  # no Export button for them
+        steps = [*steps[:-1], (A.top_right, "Refresh", "Loads the newest entries. Downloading the log needs the "
+                                                       "Download the audit log permission: ask the Super Admin.")]
     return steps
 
 
@@ -595,12 +639,15 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
 
     def tour_screen():
         """The open screen, telling the Office Dashboard's list of every office apart from one office's queue,
-        and the list of sessions apart from one open session."""
+        the list of sessions apart from one open session, and an Employee's Settings apart from a Super Administrator's."""
         name = screen()
         if name == "Office Dashboard" and any(find_path(root, "tour-offices-list") for root in getattr(page, "controls", [])):
             return ALL_OFFICES
         if name == "Sessions" and not any(find_path(root, "tour-sessions-list") for root in getattr(page, "controls", [])):
             return ONE_SESSION
+        # Only a Super Administrator's Settings has System Configuration.
+        if name == "Settings" and not any(find_path(root, "tour-settings-system-configuration") for root in getattr(page, "controls", [])):
+            return EMPLOYEE_SETTINGS
         return name
 
     def step_info():

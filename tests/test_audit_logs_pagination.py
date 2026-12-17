@@ -77,3 +77,57 @@ def test_audit_logs_support_pagination_and_summary_data():
     assert "summary" in payload
     assert "filters" in payload
     assert "items" in payload
+
+
+def sign_in(client, username="adminuser", password="adminpass"):
+    login = client.post("/auth/login", data={"username": username, "password": password})
+    assert login.status_code == 200, login.text
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
+def test_export_link_downloads_the_filtered_log_as_csv():
+    from urllib.parse import urlsplit
+
+    seed_data()
+    client = TestClient(app)
+    db = SessionLocal()
+    db.add(models.AuditLog(actor="alice", action="LOGIN_FAILED", target_type="Auth", details="Wrong password.",
+                           created_at=datetime.utcnow() - timedelta(days=60)))
+    db.commit()
+    db.close()
+    headers = sign_in(client)
+
+    link = client.post("/audit/logs/export/link", headers=headers, json={"user": "alice", "date_range": "last_30_days"})
+    assert link.status_code == 200, link.text
+    url = urlsplit(link.json()["url"])
+    assert url.path == "/audit/logs/export/file"
+
+    # The browser opens the link without the app's sign-in; it gets only what the screen's filters show.
+    download = TestClient(app).get(f"{url.path}?{url.query}")
+    assert download.status_code == 200, download.text
+    assert "audit_logs.csv" in download.headers["content-disposition"]
+    rows = download.text.strip().splitlines()
+    assert rows[0].startswith("id,created_at,actor,action")
+    assert len(rows) == 1 + 3 and all(",alice," in row for row in rows[1:])  # alice's 3 recent entries, not the 60-day-old one
+
+    failed = client.post("/audit/logs/export/link", headers=headers, json={"status": "Failed", "date_range": "all_time"}).json()["url"]
+    failed_rows = TestClient(app).get(urlsplit(failed).path + "?" + urlsplit(failed).query).text.strip().splitlines()
+    assert len(failed_rows) == 2 and "LOGIN_FAILED" in failed_rows[1]
+
+
+def test_export_needs_the_export_permission_and_its_own_kind_of_link():
+    from Backends.backend.auth_jwt import create_download_token
+
+    seed_data()
+    db = SessionLocal()
+    db.add(models.User(username="viewer", hashed_password=get_password_hash("viewerpass"), role="Employee",
+                       permissions="['view_audit_logs']", status="Active", is_active=True))
+    db.commit()
+    db.close()
+    client = TestClient(app)
+
+    assert client.post("/audit/logs/export/link", headers=sign_in(client, "viewer", "viewerpass"), json={}).status_code == 403
+    stolen = create_download_token({"sub": "viewer", "audit_export": {}})
+    assert client.get("/audit/logs/export/file", params={"download_token": stolen}).status_code == 403
+    other = create_download_token({"sub": "adminuser", "print_list": {"year": 2026}})
+    assert client.get("/audit/logs/export/file", params={"download_token": other}).status_code == 403

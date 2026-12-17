@@ -42,8 +42,12 @@ def build_audit_logs_view(
 ):
     """`filter_fields` are the search box and dropdowns, restyled here. `summary_cards` and `pagination_bar`
     are rows the app refills on every load, so they are placed as they are rather than copied.
-    On a phone `cards` (one per log entry, also refilled on every load) replace the table."""
+    On a phone `cards` (one per log entry, also refilled on every load) replace the table.
+    Without `export` (the user may not export the log) there is no Export button.
+    The `tour-audit-*` tags are what each step of the "Show me how" tour spotlights."""
     widgets = TrackingWidgets(page)
+    summary_cards.data = "tour-audit-counts"
+    pagination_bar.data = "tour-audit-pages"
     if callable(load_audit_logs_view):
         load_audit_logs_view()
 
@@ -84,6 +88,7 @@ def build_audit_logs_view(
     )
 
     table_container = ft.Container(
+        data="tour-audit-results",
         content=cards if phone and cards is not None else ft.Row([audit_logs_table], scroll=ft.ScrollMode.AUTO),
         padding=0 if phone else 12,
         border_radius=18,
@@ -93,7 +98,6 @@ def build_audit_logs_view(
     )
 
     results_card = ft.Container(
-        data="tour-audit-results",
         content=ft.Column(
             [
                 widgets.card_title("Activity", ft.Icons.TABLE_ROWS_OUTLINED, subtitle="Newest first. Select a row to see its full details."),
@@ -111,16 +115,18 @@ def build_audit_logs_view(
     )
 
     export_button = ft.FilledButton(
-        "Export", icon=ft.Icons.DOWNLOAD, on_click=export, height=44, data="tour-audit-export",
+        "Export", icon=ft.Icons.DOWNLOAD, on_click=export, height=44,
         style=ft.ButtonStyle(shape=ft.StadiumBorder(), bgcolor=ft.Colors.WHITE, color=ft.Colors.BLUE_800, padding=ft.Padding(18, 0, 18, 0)),
     )
+    banner = widgets.banner(
+        "Audit Logs", "Monitor and review system activity and administrative actions.", ft.Icons.HISTORY,
+        actions=[export_button] if export else None,
+        corner=ft.IconButton(ft.Icons.REFRESH, icon_color=ft.Colors.WHITE, tooltip="Refresh", on_click=lambda _: load_audit_logs_view()),
+    )
+    banner.data = "tour-audit-top"  # Export and Refresh
     return ft.Column(
         controls=[
-            widgets.banner(
-                "Audit Logs", "Monitor and review system activity and administrative actions.", ft.Icons.HISTORY,
-                actions=[export_button],
-                corner=ft.IconButton(ft.Icons.REFRESH, icon_color=ft.Colors.WHITE, tooltip="Refresh", on_click=lambda _: load_audit_logs_view()),
-            ),
+            banner,
             summary_cards,
             filters_card,
             results_card,
