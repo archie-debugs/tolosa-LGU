@@ -3831,8 +3831,12 @@ def main(page: ft.Page, session=None):
         page.bgcolor = login_view.PAGE_BG
         page.padding = 0
 
-        username_field = login_view.login_field("Enter your username", ft.Icons.PERSON_OUTLINE, autofocus=True)
-        password_field = login_view.login_field("Enter your password", ft.Icons.LOCK_OUTLINE, password=True, can_reveal_password=True)
+        saved_username = login_view.remembered_username(page)
+        username_field = login_view.login_field("Enter your username", ft.Icons.PERSON_OUTLINE, autofocus=not saved_username,
+                                                value=saved_username)
+        password_field = login_view.login_field("Enter your password", ft.Icons.LOCK_OUTLINE, password=True, can_reveal_password=True,
+                                                autofocus=bool(saved_username))
+        remember_box = login_view.remember_me_box(bool(saved_username))
         # Shown when the backend asks for the second step; recovery codes go in the same field.
         code_field = login_view.login_field("6-digit code or recovery code", ft.Icons.PIN_OUTLINED, visible=False)
         code_box = login_view.field_box(code_field, login_view.field_height(page))
@@ -3863,6 +3867,7 @@ def main(page: ft.Page, session=None):
             current_user_role = role
             current_user_permissions = payload.get("permissions") or []
             login_attempt["done"] = True
+            login_view.remember_username(page, remember_box.value, (username_field.value or "").strip())
             save_session_state()
             if show_qr_authenticated_state():
                 return
@@ -3982,6 +3987,7 @@ def main(page: ft.Page, session=None):
                 on_login=attempt_login,
                 on_back=go_back,
                 system_name=site_name(),
+                remember_box=remember_box,
             )
         )
         page.update()
