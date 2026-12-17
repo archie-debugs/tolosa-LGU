@@ -301,7 +301,7 @@ def remove_organization_logo(db: Session = Depends(get_db), current_admin: model
 
 
 PUBLIC_SITE_KEYS = ("organization_name", "system_name", "organization_address", "contact_phone", "contact_email",
-                    "organization_logo", "public_portal_enabled", "maintenance_mode")
+                    "support_email", "support_phone", "organization_logo", "public_portal_enabled", "maintenance_mode")
 
 
 @router.get("/public/site", tags=["public"])

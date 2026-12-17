@@ -12,6 +12,9 @@ import flet as ft
 from frontend.admin.registration import _field_style, _primary_button, error_detail, upload_finished
 
 from frontend.admin import preferences
+from frontend.admin.system_help import VERSION, WHATS_NEW
+from frontend.frontend_public.submissions import browser_url
+from frontend.help_feedback import help_body
 from frontend.admin.tracking_ui import TrackingWidgets, local_time
 
 LABEL_WIDTH = 150
@@ -27,6 +30,8 @@ DEFAULT_SYSTEM_SETTINGS = {
     "organization_address": "Municipal Hall, Tolosa, Leyte",
     "contact_phone": "",
     "contact_email": "",
+    "support_email": "",
+    "support_phone": "",
     "organization_logo": "",
     "public_portal_enabled": True,
     "maintenance_mode": False,
@@ -35,6 +40,8 @@ DEFAULT_SYSTEM_SETTINGS = {
     "transit_overdue_hours": 24,
     "allowed_file_types": ["doc", "docx", "jpeg", "jpg", "pdf", "png"],
 }
+SYSTEM_DESCRIPTION = ("Registers, routes and tracks the Sangguniang Bayan's ordinances, resolutions and letter requests from "
+                      "office to office, and publishes public records for anyone to read.")
 # PDF Upload Settings: what staff may upload besides PDF (always allowed).
 UPLOAD_TYPE_CHOICES = (("Word files (.doc, .docx)", ("doc", "docx")), ("Photos and scans (.jpg, .png)", ("jpg", "jpeg", "png")))
 
@@ -73,7 +80,7 @@ def build_employee_settings_view(page, *, profile, change_password, edit_profile
                                    account=_Account(page, api, files, reload) if api and files and reload else None)]),
         ("Security", _security_cards(page, ui, api, profile, change_password, two_step, super_admin=False)),
         ("Preferences", [_preferences_card(page, ui, api, reload)]),
-        *([("Share", [share_system_card(page, ui, api)])] if api else []),
+        ("About", [about_card(page, ui, api), *([share_system_card(page, ui, api)] if api else [])]),
     ])
 
 
@@ -94,7 +101,7 @@ def build_super_admin_settings_view(page, *, api, profile, change_password, two_
                                   ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, [_admin_link(ui, entry, open_page) for entry in links] or [
                                       ui.empty_box("Your account has none of the administration pages.")])]),
         ("System", [_system_configuration_card(page, ui, api, files), _retention_card(page, ui, api), _storage_card(page, ui, api)]),
-        ("About", [share_system_card(page, ui, api), _system_information_card(ui, api)]),
+        ("About", [about_card(page, ui, api), share_system_card(page, ui, api), _system_information_card(ui, api)]),
     ])
 
 
@@ -677,6 +684,8 @@ def _system_configuration_card(page, ui, api, files=None):
     address = ft.TextField(value=str(values["organization_address"]))
     phone = ft.TextField(value=str(values["contact_phone"]), keyboard_type=ft.KeyboardType.PHONE, hint_text="e.g. 053 123 4567")
     email = ft.TextField(value=str(values["contact_email"]), keyboard_type=ft.KeyboardType.EMAIL, hint_text="e.g. sb@tolosa.gov.ph")
+    support_email = ft.TextField(value=str(values["support_email"]), keyboard_type=ft.KeyboardType.EMAIL, hint_text="e.g. it@tolosa.gov.ph")
+    support_phone = ft.TextField(value=str(values["support_phone"]), keyboard_type=ft.KeyboardType.PHONE, hint_text="e.g. 0917 123 4567")
     logo_box = ft.Container(width=72, height=72, alignment=ft.Alignment(0, 0), border_radius=12,
                             border=ft.border.all(1, ui.line_color()), data="logo-preview")
     logo_buttons = ft.Row(spacing=8, wrap=True)
@@ -753,6 +762,8 @@ def _system_configuration_card(page, ui, api, files=None):
                 "organization_address": (address.value or "").strip(),
                 "contact_phone": (phone.value or "").strip(),
                 "contact_email": (email.value or "").strip(),
+                "support_email": (support_email.value or "").strip(),
+                "support_phone": (support_phone.value or "").strip(),
                 "maintenance_mode": bool(maintenance.value),
                 "public_portal_enabled": bool(public_portal.value),
                 "session_timeout_minutes": int(str(session_timeout.value or "60").strip() or "60"),
@@ -785,6 +796,12 @@ def _system_configuration_card(page, ui, api, files=None):
                                              size=12, color=ui.muted_color()),
                                      logo_buttons], spacing=4, expand=True)],
                spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        group("Technical Support"),
+        ft.ResponsiveRow([
+            ft.Container(_field(ui, "Support Email", support_email), col={"xs": 12, "md": 7}),
+            ft.Container(_field(ui, "Support Phone", support_phone), col={"xs": 12, "md": 5}),
+        ], spacing=12, run_spacing=12),
+        _note(ui, "Who staff contact when the system has a problem. Everyone sees it in Settings → About."),
         group("Operational Controls"),
         _toggle(ui, "Maintenance Mode", "While it is on, only Super Administrators can log in. Everyone else is "
                                        "signed out at their next click, and the public homepage says so.", maintenance),
@@ -955,6 +972,47 @@ def _system_information_card(ui, api):
             _row(ui, "Checked", _value(ui, format_datetime(health.get("generated_at")))),
         ]
     return _card(ui, "System Information", "Backend, database and migration status.", ft.Icons.INFO_OUTLINE, rows)
+
+
+def about_card(page, ui, api=None):
+    """What the system is, its version and changes, the user manual, privacy, terms, and whom to ask for help."""
+    site = {}
+    if api:
+        try:
+            site = api("GET", "/public/site") or {}
+        except Exception:
+            pass  # the name and support contact fall back to the defaults
+    support = [value for value in (site.get("support_email"), site.get("support_phone")) if value]
+    manual = ft.Column([help_body("staff", ui.heading_color(), ui.body_color(), ui.muted_color(),
+                                  lambda content: ft.Container(content, padding=14, border_radius=12,
+                                                               border=ft.border.all(1, ui.line_color())))],
+                       visible=False)
+
+    def toggle_manual(button):
+        manual.visible = not manual.visible
+        button.text = "Hide user manual" if manual.visible else "Open user manual"
+        page.update()
+
+    manual_button = ft.OutlinedButton("Open user manual", icon=ft.Icons.MENU_BOOK_OUTLINED,
+                                      on_click=lambda e: toggle_manual(e.control))
+    return _card(ui, "About This System", site.get("organization_name") or DEFAULT_SYSTEM_SETTINGS["organization_name"],
+                 ft.Icons.INFO_OUTLINE, [
+        ft.Text(site.get("system_name") or DEFAULT_SYSTEM_SETTINGS["system_name"], size=16, weight=ft.FontWeight.W_600,
+                color=ui.heading_color()),
+        ft.Text(SYSTEM_DESCRIPTION, size=13, color=ui.body_color()),
+        _row(ui, "Version", _value(ui, VERSION)),
+        _row(ui, "Technical support", _value(ui, " · ".join(support) if support else "Not set yet. Ask a Super Administrator.")),
+        ft.Text("Release notes", size=13, weight=ft.FontWeight.W_600, color=ui.heading_color()),
+        *[ft.Row([ft.Text(day, size=12, color=ui.muted_color(), width=60),
+                  ft.Text(f"{title}: {text}", size=12, color=ui.body_color(), expand=True)],
+                 vertical_alignment=ft.CrossAxisAlignment.START) for day, title, text in WHATS_NEW],
+        ft.Row([
+            manual_button,
+            ft.OutlinedButton("Privacy notice", icon=ft.Icons.PRIVACY_TIP_OUTLINED, on_click=lambda _: page.launch_url(browser_url("/privacy"))),
+            ft.OutlinedButton("Terms of use", icon=ft.Icons.GAVEL_OUTLINED, on_click=lambda _: page.launch_url(browser_url("/terms"))),
+        ], spacing=8, wrap=True),
+        manual,
+    ])
 
 
 def share_system_card(page, ui, api):

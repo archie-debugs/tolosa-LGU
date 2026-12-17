@@ -419,3 +419,47 @@ def test_organization_information_saves_the_address_and_contacts():
     fields["Municipal Hall, Tolosa, Leyte"].value = "Poblacion, Tolosa"
     next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save system settings").on_click(None)
     assert sent[-1]["organization_address"] == "Poblacion, Tolosa" and sent[-1]["contact_phone"] == ""
+
+
+def test_about_shows_name_version_support_notes_manual_privacy_and_terms_to_everyone():
+    from frontend.admin.system_help import VERSION, WHATS_NEW
+
+    class SiteApi(FakeApi):
+        def __call__(self, method, path, **kwargs):
+            if path == "/public/site":
+                return {"system_name": "SB Tracker", "support_email": "it@tolosa.gov.ph", "support_phone": ""}
+            return super().__call__(method, path, **kwargs)
+
+    page = DummyPage()
+    page.launched = []
+    page.launch_url = page.launched.append
+    for view in (
+        build_super_admin_settings_view(page, api=SiteApi(), profile={**PROFILE, "role": "Super Administrator"}, change_password=lambda: None,
+                                        two_step=ft.Text(""), open_page=lambda _: None, pages=set()),
+        build_employee_settings_view(page, api=SiteApi(), profile=PROFILE, change_password=lambda: None),
+    ):
+        shown = words(view)
+        assert {"About This System", "SB Tracker", VERSION, "it@tolosa.gov.ph", WHATS_NEW[0][0]} <= set(shown)
+        manual = buttons(view, "Open user manual")[0]
+        manual.on_click(type("E", (), {"control": manual})())
+        assert "Hide user manual" in words(view) and "Register a document" in words(view)
+        buttons(view, "Privacy notice")[0].on_click(None)
+        buttons(view, "Terms of use")[0].on_click(None)
+    assert [url.rsplit("/", 1)[1] for url in page.launched] == ["privacy", "terms"] * 2
+    assert "Not set yet. Ask a Super Administrator." in words(build_employee_settings_view(DummyPage(), profile=PROFILE, change_password=lambda: None))
+
+
+def test_technical_support_contact_is_saved_from_the_system_tab():
+    sent = []
+
+    class SavingApi(FakeApi):
+        def __call__(self, method, path, **kwargs):
+            if method == "PUT":
+                sent.append(kwargs["json"]["settings"])
+            return super().__call__(method, path, **kwargs)
+
+    view, _ = admin_view(SavingApi())
+    email = next(c for c in walk(view) if isinstance(c, ft.TextField) and c.hint_text == "e.g. it@tolosa.gov.ph")
+    email.value = " it@tolosa.gov.ph "
+    next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save system settings").on_click(None)
+    assert sent[-1]["support_email"] == "it@tolosa.gov.ph" and sent[-1]["support_phone"] == ""

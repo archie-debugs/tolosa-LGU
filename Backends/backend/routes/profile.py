@@ -257,6 +257,25 @@ def privacy_policy():
     return _html("Privacy Policy", "#0c4279", PRIVACY)
 
 
+# A draft for the SB Secretariat to review.
+TERMS = [
+    "This system belongs to the Sangguniang Bayan of the Municipality of Tolosa. Staff use it to register, route and track "
+    "legislative documents; the public uses it to track their submissions and read public records.",
+    "Staff accounts are for official work only. Keep your password and two-step login code to yourself, and don't let anyone "
+    "else use your account. Everything done with it is recorded in the audit log under your name.",
+    "Upload only documents that belong in the system, and keep their details accurate. Don't try to reach records, "
+    "accounts or settings your role doesn't give you.",
+    "Public records here are provided for information. The signed original kept by the SB Secretariat is the official copy.",
+    "Accounts that break these terms may be suspended. Questions: contact the SB Secretariat of the Municipality of Tolosa.",
+]
+
+
+@router.get("/terms", tags=["public"], response_class=HTMLResponse)
+def terms_of_use():
+    """The terms Settings → About links to."""
+    return _html("Terms of Use", "#0c4279", TERMS)
+
+
 def _page(ok: bool, message: str) -> HTMLResponse:
     """The page Google's redirect lands on."""
     color, title = ("#15803d", "Email verified") if ok else ("#b91c1c", "Not verified")

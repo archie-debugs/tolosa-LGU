@@ -202,6 +202,14 @@ def test_a_different_google_account_or_a_bad_state_does_not_verify(client, monke
 def test_the_privacy_policy_google_links_to_is_public(client):
     page = client.get("/privacy")
     assert page.status_code == 200 and "Privacy Policy" in page.text and "Verify with Google" in page.text
+    terms = client.get("/terms")
+    assert terms.status_code == 200 and "Terms of Use" in terms.text and "audit log" in terms.text
+
+
+def test_the_support_contact_is_saved_and_readable_before_login(client):
+    set_settings(client, support_email="it@tolosa.gov.ph", support_phone="0917 000 0000")
+    site = client.get("/public/site").json()
+    assert site["support_email"] == "it@tolosa.gov.ph" and site["support_phone"] == "0917 000 0000"
 
 
 # ---------- System Configuration ----------
@@ -234,7 +242,8 @@ def test_closing_the_public_portal_closes_its_data_but_not_the_site_names(client
     site = client.get("/public/site").json()
     assert site == {"organization_name": "Municipality of Tolosa", "system_name": "Records System", "public_portal_enabled": False,
                     "maintenance_mode": False, "organization_address": "Municipal Hall, Tolosa, Leyte",
-                    "contact_phone": "", "contact_email": "", "organization_logo": ""}
+                    "contact_phone": "", "contact_email": "", "support_email": "", "support_phone": "",
+                    "organization_logo": ""}
 
     set_settings(client, public_portal_enabled=True)
     assert client.get("/public/documents").status_code == 200
@@ -276,7 +285,7 @@ def settings_view(**profile):
     page.launch_url = lambda url: calls.append(("OPEN", url))
 
     def api(method, path, **kwargs):
-        if path not in ("/system-link", "/auth/me/sessions", "/auth/me/logins"):  # the share and Security cards load these
+        if path not in ("/system-link", "/auth/me/sessions", "/auth/me/logins", "/public/site"):  # the share, Security and About cards load these
             calls.append((method, path, kwargs.get("json")))
         if path == "/documents/uploads/create_tmp_uploads":
             return {"files": [{"ok": True, "tmp_name": "tmp_1_me.png", "upload_url": "https://x/up"}]}
