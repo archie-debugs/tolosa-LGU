@@ -86,7 +86,7 @@ def build_super_admin_settings_view(page, *, api, profile, change_password, two_
         ("Administration", [_card(ui, "Administration", "User, office, session and audit management have their own pages.",
                                   ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, [_admin_link(ui, entry, open_page) for entry in links] or [
                                       ui.empty_box("Your account has none of the administration pages.")])]),
-        ("System", [_system_configuration_card(page, ui, api), _retention_card(page, ui, api)]),
+        ("System", [_system_configuration_card(page, ui, api), _retention_card(page, ui, api), _storage_card(page, ui, api)]),
         ("About", [share_system_card(page, ui, api), _system_information_card(ui, api)]),
     ])
 
@@ -783,6 +783,66 @@ def _retention_card(page, ui, api):
             ft.FilledButton("Save retention periods", icon=ft.Icons.SAVE_OUTLINED, on_click=save, height=44),
         ], alignment=ft.MainAxisAlignment.END),
     ])
+
+
+def size_text(size):
+    """Bytes as "12.3 MB"."""
+    if size is None:
+        return "Unknown"
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:,} bytes" if unit == "bytes" else f"{size:.1f} {unit}"
+        size /= 1024
+
+
+def _storage_card(page, ui, api):
+    """Storage Management: how much the uploaded documents take, the free disk space, and files out of step."""
+    holder = ft.Column(spacing=12)
+    message = ft.Text("", size=12, visible=False)
+
+    def fill():
+        try:
+            report = api("GET", "/storage/diagnostics") or {}
+        except Exception as exc:
+            holder.controls = [ui.empty_box(f"Couldn't measure storage: {exc}"), message]
+            return
+        info, counts = report.get("storage") or {}, report.get("summary") or {}
+        missing, unlinked = counts.get("missing_files_count", 0), counts.get("orphan_files_count", 0)
+        holder.controls = [
+            _row(ui, "Uploaded documents", _value(ui, f"{info.get('stored_document_files', 0)} files · "
+                                                      f"{size_text(info.get('document_storage_bytes'))}")),
+            _row(ui, "Temporary uploads", _value(ui, f"{info.get('temporary_upload_files', 0)} files · "
+                                                     f"{size_text(info.get('temporary_upload_storage_bytes'))}")),
+            _row(ui, "Free disk space", _value(ui, size_text(info.get("available_disk_bytes")))),
+            _row(ui, "Missing files", _value(ui, f"{missing} document file{'s' if missing != 1 else ''} not found on disk",
+                                             ft.Colors.RED_700 if missing else None)),
+            _row(ui, "Unlinked files", _value(ui, f"{unlinked} file{'s' if unlinked != 1 else ''} on disk that no document uses")),
+            _note(ui, "Temporary uploads are files picked during registration that were never saved. "
+                      "Clearing them removes only those older than a day."),
+            message,
+            ft.Row([ft.OutlinedButton("Refresh", icon=ft.Icons.REFRESH, on_click=refresh, height=44),
+                    ft.FilledButton("Clear temporary uploads", icon=ft.Icons.CLEANING_SERVICES_OUTLINED, on_click=clear,
+                                    height=44, data="clear-temp")],
+                   alignment=ft.MainAxisAlignment.END, spacing=10, wrap=True),
+        ]
+
+    def refresh(_=None):
+        message.visible = False
+        fill()
+        page.update()
+
+    def clear(_):
+        try:
+            removed = (api("POST", "/storage/cleanup-temp", json={"confirm": True, "max_age_hours": 24}) or {}).get("removed_count", 0)
+            message.value, message.color = f"Cleared {removed} temporary file{'s' if removed != 1 else ''}.", ft.Colors.GREEN_700
+        except Exception as exc:
+            message.value, message.color = f"Couldn't clear them: {str(exc)[:180]}", ft.Colors.RED_700
+        fill()
+        message.visible = True
+        page.update()
+
+    fill()
+    return _card(ui, "Storage Management", "Uploaded documents and the space left on this computer.", ft.Icons.STORAGE_OUTLINED, [holder])
 
 
 def _system_information_card(ui, api):
