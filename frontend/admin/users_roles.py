@@ -314,9 +314,6 @@ def build_users_roles_table(
         username = user.get("username", "unknown")
         role = user.get("role", "Employee")
         status = user.get("status", "Active")
-        permissions = user.get("permissions") or []
-        last_login = _format_timestamp(user.get("last_login"))
-        created = _format_timestamp(user.get("created"))
         action_buttons = _user_actions_menu(
             user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step
         )
@@ -341,9 +338,6 @@ def build_users_roles_table(
                     ft.DataCell(_account_status_cell(user, status)),
                     ft.DataCell(ft.Text(user.get("phone") or "-", size=12)),
                     ft.DataCell(_phone_check_cell(user, phone_check)),
-                    ft.DataCell(ft.Text(_permission_summary(user), size=12, color=ft.Colors.BLUE_GREY_700)),
-                    ft.DataCell(ft.Text(last_login, size=12)),
-                    ft.DataCell(ft.Text(created, size=12)),
                 ]
             )
         )
@@ -358,19 +352,16 @@ def build_users_roles_table(
             ft.DataColumn(ft.Text("Account Status", weight=ft.FontWeight.BOLD, size=12)),
             ft.DataColumn(ft.Text("Phone", weight=ft.FontWeight.BOLD, size=12)),
             ft.DataColumn(ft.Text("Phone check", weight=ft.FontWeight.BOLD, size=12)),
-            ft.DataColumn(ft.Text("Permissions", weight=ft.FontWeight.BOLD, size=12)),
-            ft.DataColumn(ft.Text("Last Login", weight=ft.FontWeight.BOLD, size=12)),
-            ft.DataColumn(ft.Text("Created", weight=ft.FontWeight.BOLD, size=12)),
         ],
         rows=user_rows,
-        width=1900,
+        width=1400,
         expand=False,
         column_spacing=16,
         **TABLE_STYLE,
     )
 
     return ft.Container(
-        content=ft.Row([ft.Container(content=table, width=1900)], width="100%", scroll=ft.ScrollMode.AUTO, spacing=0, vertical_alignment=ft.CrossAxisAlignment.START),
+        content=ft.Row([ft.Container(content=table, width=1400)], width="100%", scroll=ft.ScrollMode.AUTO, spacing=0, vertical_alignment=ft.CrossAxisAlignment.START),
         width="100%",
         border_radius=12,
         border=ft.border.all(1, ft.Colors.with_opacity(0.15, ft.Colors.BLUE_GREY_400)),
