@@ -24,11 +24,19 @@ RETENTION_UNITS = ("Years", "Months", "Permanent")
 DEFAULT_SYSTEM_SETTINGS = {
     "organization_name": "LGU Tolosa",
     "system_name": "LGU Tolosa Legislative Document Tracking System",
+    "organization_address": "Municipal Hall, Tolosa, Leyte",
+    "contact_phone": "",
+    "contact_email": "",
+    "organization_logo": "",
     "public_portal_enabled": True,
     "maintenance_mode": False,
     "session_timeout_minutes": 60,
     "upload_max_size_mb": 25,
+    "transit_overdue_hours": 24,
+    "allowed_file_types": ["doc", "docx", "jpeg", "jpg", "pdf", "png"],
 }
+# PDF Upload Settings: what staff may upload besides PDF (always allowed).
+UPLOAD_TYPE_CHOICES = (("Word files (.doc, .docx)", ("doc", "docx")), ("Photos and scans (.jpg, .png)", ("jpg", "jpeg", "png")))
 
 # Pages a Super Administrator reaches from Settings: (icon, heading, what it is for, sidebar label).
 ADMIN_PAGES = [
@@ -85,7 +93,7 @@ def build_super_admin_settings_view(page, *, api, profile, change_password, two_
         ("Administration", [_card(ui, "Administration", "User, office, session and audit management have their own pages.",
                                   ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, [_admin_link(ui, entry, open_page) for entry in links] or [
                                       ui.empty_box("Your account has none of the administration pages.")])]),
-        ("System", [_system_configuration_card(page, ui, api), _retention_card(page, ui, api)]),
+        ("System", [_system_configuration_card(page, ui, api, files), _retention_card(page, ui, api), _storage_card(page, ui, api)]),
         ("About", [share_system_card(page, ui, api), _system_information_card(ui, api)]),
     ])
 
@@ -652,7 +660,8 @@ def _toggle(ui, title, description, switch):
     )
 
 
-def _system_configuration_card(page, ui, api):
+def _system_configuration_card(page, ui, api, files=None):
+    """`files` (a PickerFiles) lets the official logo be changed; without it the logo is only shown."""
     values = dict(DEFAULT_SYSTEM_SETTINGS)
     message = ft.Text("", size=12, visible=False)
     try:
@@ -665,24 +674,95 @@ def _system_configuration_card(page, ui, api):
 
     org_name = ft.TextField(value=str(values["organization_name"]))
     system_name = ft.TextField(value=str(values["system_name"]))
+    address = ft.TextField(value=str(values["organization_address"]))
+    phone = ft.TextField(value=str(values["contact_phone"]), keyboard_type=ft.KeyboardType.PHONE, hint_text="e.g. 053 123 4567")
+    email = ft.TextField(value=str(values["contact_email"]), keyboard_type=ft.KeyboardType.EMAIL, hint_text="e.g. sb@tolosa.gov.ph")
+    logo_box = ft.Container(width=72, height=72, alignment=ft.Alignment(0, 0), border_radius=12,
+                            border=ft.border.all(1, ui.line_color()), data="logo-preview")
+    logo_buttons = ft.Row(spacing=8, wrap=True)
+
+    def show_logo(png):
+        logo_box.content = (ft.Image(src_base64=png, width=64, height=64, fit=ft.ImageFit.CONTAIN) if png
+                            else ft.Icon(ft.Icons.ACCOUNT_BALANCE, size=34, color=ui.muted_color()))
+        logo_buttons.controls = [
+            *([ft.OutlinedButton("Change logo" if png else "Upload logo", icon=ft.Icons.UPLOAD_OUTLINED, on_click=pick_logo)] if files else []),
+            *([ft.TextButton("Use the seal again", on_click=remove_logo)] if png else []),
+        ]
+
+    def say(text, error=True):
+        message.value, message.color, message.visible = text, ft.Colors.RED_700 if error else ft.Colors.GREEN_700, True
+        page.update()
+
+    def pick_logo(_):
+        files.pick(False, logo_picked, extensions=["jpg", "jpeg", "png"])
+
+    def logo_picked(chosen):
+        if not chosen:
+            return
+        item = chosen[0]
+        try:
+            staged = (api("POST", "/documents/uploads/create_tmp_uploads",
+                          json={"purpose": "avatar", "files": [{"filename": item["name"], "size": item["size"]}]}).get("files") or [{}])[0]
+        except Exception as exc:
+            return say(f"The logo could not be prepared for upload: {error_detail(exc)[0]}")
+        if not staged.get("ok"):
+            return say("Use a JPG or PNG picture.")
+        say("Uploading…", error=False)
+        done = []
+
+        def on_progress(name, value, error):
+            if done:
+                return
+            if error:
+                done.append(True)
+                say(f"The upload failed: {error}")
+            elif upload_finished(value):
+                done.append(True)
+                try:
+                    saved = api("POST", "/system-settings/logo", json={"tmp_name": staged["tmp_name"]})
+                except Exception as exc:
+                    return say(f"Unable to save the logo: {error_detail(exc)[0]}")
+                show_logo((saved.get("settings") or {}).get("organization_logo") or "")
+                say("Logo saved. It shows on the login page and the public homepage.", error=False)
+
+        files.upload([(item["name"], staged["upload_url"])], on_progress)
+
+    def remove_logo(_):
+        try:
+            api("DELETE", "/system-settings/logo")
+        except Exception as exc:
+            return say(f"Unable to remove the logo: {error_detail(exc)[0]}")
+        show_logo("")
+        say("The municipal seal is used again.", error=False)
+
+    show_logo(values["organization_logo"])
     maintenance = ft.Switch(value=bool(values["maintenance_mode"]), active_color=ft.Colors.AMBER_800, tooltip="Maintenance Mode")
     public_portal = ft.Switch(value=bool(values["public_portal_enabled"]), active_color=ft.Colors.GREEN_700, tooltip="Public Portal Enabled")
     session_timeout = ft.TextField(value=str(values["session_timeout_minutes"]), suffix_text="minutes", keyboard_type=ft.KeyboardType.NUMBER)
     upload_size = ft.TextField(value=str(values["upload_max_size_mb"]), suffix_text="MB", keyboard_type=ft.KeyboardType.NUMBER)
+    overdue_after = ft.TextField(value=str(values["transit_overdue_hours"]), suffix_text="hours", keyboard_type=ft.KeyboardType.NUMBER)
+    allowed = set(values["allowed_file_types"] or [])
+    type_boxes = [(ft.Checkbox(label=label, value=all(kind in allowed for kind in kinds), data=f"upload-{kinds[0]}"), kinds)
+                  for label, kinds in UPLOAD_TYPE_CHOICES]
 
     def save(_):
         try:
             api("PUT", "/system-settings", json={"settings": {
                 "organization_name": (org_name.value or "").strip() or DEFAULT_SYSTEM_SETTINGS["organization_name"],
                 "system_name": (system_name.value or "").strip() or DEFAULT_SYSTEM_SETTINGS["system_name"],
+                "organization_address": (address.value or "").strip(),
+                "contact_phone": (phone.value or "").strip(),
+                "contact_email": (email.value or "").strip(),
                 "maintenance_mode": bool(maintenance.value),
                 "public_portal_enabled": bool(public_portal.value),
                 "session_timeout_minutes": int(str(session_timeout.value or "60").strip() or "60"),
                 "upload_max_size_mb": int(str(upload_size.value or "25").strip() or "25"),
+                "transit_overdue_hours": int(str(overdue_after.value or "24").strip() or "24"),
+                "allowed_file_types": ["pdf", *[kind for box, kinds in type_boxes if box.value for kind in kinds]],
             }})
             message.value, message.color = "System settings saved.", ft.Colors.GREEN_700
         except ValueError:
-            message.value, message.color = "Session timeout and upload size must be whole numbers.", ft.Colors.RED_700
+            message.value, message.color = "Session timeout, upload size and overdue hours must be whole numbers.", ft.Colors.RED_700
         except Exception as exc:
             message.value, message.color = f"Unable to save system settings: {str(exc)[:180]}", ft.Colors.RED_700
         message.visible = True
@@ -696,15 +776,31 @@ def _system_configuration_card(page, ui, api):
         ft.ResponsiveRow([
             ft.Container(_field(ui, "Organization Name", org_name), col={"xs": 12, "md": 5}),
             ft.Container(_field(ui, "System Name", system_name), col={"xs": 12, "md": 7}),
+            ft.Container(_field(ui, "Address", address), col={"xs": 12, "md": 12}),
+            ft.Container(_field(ui, "Contact Number", phone), col={"xs": 12, "md": 5}),
+            ft.Container(_field(ui, "Email", email), col={"xs": 12, "md": 7}),
         ], spacing=12, run_spacing=12),
+        ft.Row([logo_box, ft.Column([ft.Text("Official Logo", size=13, weight=ft.FontWeight.W_600, color=ui.heading_color()),
+                                     ft.Text("Shown on the login page and the public homepage instead of the seal. JPG or PNG.",
+                                             size=12, color=ui.muted_color()),
+                                     logo_buttons], spacing=4, expand=True)],
+               spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
         group("Operational Controls"),
-        _toggle(ui, "Maintenance Mode", "Reported as under maintenance in System Information while it is on.", maintenance),
+        _toggle(ui, "Maintenance Mode", "While it is on, only Super Administrators can log in. Everyone else is "
+                                       "signed out at their next click, and the public homepage says so.", maintenance),
         _toggle(ui, "Public Portal Enabled", "Whether the public homepage and document tracking are open.", public_portal),
-        group("Storage and Session Settings"),
-        ft.Row([
-            _field(ui, "Session Timeout", session_timeout, width=200),
-            _field(ui, "Max Upload Size", upload_size, width=200),
-        ], wrap=True, spacing=16, run_spacing=12),
+        group("Tracking Deadlines"),
+        ft.Row([_field(ui, "Overdue after", overdue_after, width=200)], wrap=True),
+        _note(ui, "A document sent to another office and not yet received counts as overdue after this long. "
+                  "It is flagged in QR Tracking, the Office Dashboard and notifications."),
+        group("PDF Upload Settings"),
+        ft.Row([_field(ui, "Max Upload Size", upload_size, width=200)], wrap=True),
+        ft.Text("Besides PDF, staff may upload:", size=13, color=ui.body_color()),
+        *[box for box, _ in type_boxes],
+        _note(ui, "PDF is always allowed. Photos and scans are saved as PDFs. Turning a type off stops new uploads of it; "
+                  "files already uploaded stay."),
+        group("Session Settings"),
+        ft.Row([_field(ui, "Session Timeout", session_timeout, width=200)], wrap=True),
         message,
         ft.Row([
             ft.FilledButton("Save system settings", icon=ft.Icons.SAVE_OUTLINED, on_click=save, height=44),
@@ -775,6 +871,66 @@ def _retention_card(page, ui, api):
             ft.FilledButton("Save retention periods", icon=ft.Icons.SAVE_OUTLINED, on_click=save, height=44),
         ], alignment=ft.MainAxisAlignment.END),
     ])
+
+
+def size_text(size):
+    """Bytes as "12.3 MB"."""
+    if size is None:
+        return "Unknown"
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:,} bytes" if unit == "bytes" else f"{size:.1f} {unit}"
+        size /= 1024
+
+
+def _storage_card(page, ui, api):
+    """Storage Management: how much the uploaded documents take, the free disk space, and files out of step."""
+    holder = ft.Column(spacing=12)
+    message = ft.Text("", size=12, visible=False)
+
+    def fill():
+        try:
+            report = api("GET", "/storage/diagnostics") or {}
+        except Exception as exc:
+            holder.controls = [ui.empty_box(f"Couldn't measure storage: {exc}"), message]
+            return
+        info, counts = report.get("storage") or {}, report.get("summary") or {}
+        missing, unlinked = counts.get("missing_files_count", 0), counts.get("orphan_files_count", 0)
+        holder.controls = [
+            _row(ui, "Uploaded documents", _value(ui, f"{info.get('stored_document_files', 0)} files · "
+                                                      f"{size_text(info.get('document_storage_bytes'))}")),
+            _row(ui, "Temporary uploads", _value(ui, f"{info.get('temporary_upload_files', 0)} files · "
+                                                     f"{size_text(info.get('temporary_upload_storage_bytes'))}")),
+            _row(ui, "Free disk space", _value(ui, size_text(info.get("available_disk_bytes")))),
+            _row(ui, "Missing files", _value(ui, f"{missing} document file{'s' if missing != 1 else ''} not found on disk",
+                                             ft.Colors.RED_700 if missing else None)),
+            _row(ui, "Unlinked files", _value(ui, f"{unlinked} file{'s' if unlinked != 1 else ''} on disk that no document uses")),
+            _note(ui, "Temporary uploads are files picked during registration that were never saved. "
+                      "Clearing them removes only those older than a day."),
+            message,
+            ft.Row([ft.OutlinedButton("Refresh", icon=ft.Icons.REFRESH, on_click=refresh, height=44),
+                    ft.FilledButton("Clear temporary uploads", icon=ft.Icons.CLEANING_SERVICES_OUTLINED, on_click=clear,
+                                    height=44, data="clear-temp")],
+                   alignment=ft.MainAxisAlignment.END, spacing=10, wrap=True),
+        ]
+
+    def refresh(_=None):
+        message.visible = False
+        fill()
+        page.update()
+
+    def clear(_):
+        try:
+            removed = (api("POST", "/storage/cleanup-temp", json={"confirm": True, "max_age_hours": 24}) or {}).get("removed_count", 0)
+            message.value, message.color = f"Cleared {removed} temporary file{'s' if removed != 1 else ''}.", ft.Colors.GREEN_700
+        except Exception as exc:
+            message.value, message.color = f"Couldn't clear them: {str(exc)[:180]}", ft.Colors.RED_700
+        fill()
+        message.visible = True
+        page.update()
+
+    fill()
+    return _card(ui, "Storage Management", "Uploaded documents and the space left on this computer.", ft.Icons.STORAGE_OUTLINED, [holder])
 
 
 def _system_information_card(ui, api):

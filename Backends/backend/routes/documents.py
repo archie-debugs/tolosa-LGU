@@ -17,7 +17,7 @@ from ..auth_jwt import create_download_token, create_preview_token, decode_downl
 from ..authentication import authenticate_access_token, bearer_token, ensure_active_user, get_current_user, reject_sb_members
 from .measure_stages import add_stage_change, registration_stage, stage_summary
 from ..retention import MAX_EXTENSION_MONTHS, extend_retention, retain_until
-from .settings import max_upload_bytes, retention_months, too_large
+from .settings import max_upload_bytes, retention_months, too_large, transit_overdue_hours, upload_type_problem
 from ..tracking_numbers import DOCUMENT_TYPES, file_name_type_problem, next_tracking_number, standard_document_type, tracking_numbers_for_query
 import uuid
 import threading
@@ -216,6 +216,8 @@ async def upload_tmp_file(tmp_name: str, request: Request, token: str | None = Q
         _, ext = os.path.splitext(safe_name.lower())
         if ext not in STAGED_EXTENSIONS:
             raise HTTPException(status_code=400, detail="Unsupported file extension")
+        if existing_meta.get("purpose") != "avatar" and upload_type_problem(db, safe_name):
+            raise HTTPException(status_code=400, detail=upload_type_problem(db, safe_name))
 
         body = await request.body()
         size = len(body)
@@ -297,6 +299,8 @@ def validate_bulk_register_tmp(payload: dict = Body(...), db: Session = Depends(
             _, ext = os.path.splitext(safe_name.lower())
             if ext not in STAGED_EXTENSIONS:
                 errors.append("Unsupported file extension")
+            elif upload_type_problem(db, safe_name):
+                errors.append(upload_type_problem(db, safe_name))
 
             if errors:
                 invalid_count += 1
@@ -332,6 +336,9 @@ def create_tmp_uploads(payload: dict = Body(...), db: Session = Depends(get_db),
         _, ext = os.path.splitext(safe_basename.lower())
         if ext not in (AVATAR_EXTENSIONS if avatar else STAGED_EXTENSIONS):
             results.append({"filename": filename, "ok": False, "reason": "Unsupported extension"})
+            continue
+        if not avatar and upload_type_problem(db, safe_basename):
+            results.append({"filename": filename, "ok": False, "reason": upload_type_problem(db, safe_basename)})
             continue
         # generate tmp name and upload token
         tmp_name = f"tmp_{int(time.time())}_{secrets.token_hex(8)}_{safe_basename}"
@@ -603,6 +610,8 @@ def validate_bulk_register(files: list[UploadFile] = File(...), db: Session = De
             content = f.file.read(MAX_FILE_SIZE + 1)
             size = len(content)
             is_allowed, errors = _is_allowed_file(filename, content_type)
+            if upload_type_problem(db, filename):
+                errors.append(upload_type_problem(db, filename))
             if size == 0:
                 errors.append("Empty file")
             if size > max_upload_bytes(db):
@@ -675,6 +684,8 @@ def confirm_bulk_register(files: list[UploadFile] = File(...),
             content = f.file.read(MAX_FILE_SIZE + 1)
             size = len(content)
             is_allowed, errors = _is_allowed_file(filename, content_type)
+            if upload_type_problem(db, filename):
+                errors.append(upload_type_problem(db, filename))
             if size == 0:
                 errors.append("Empty file")
             if size > max_upload_bytes(db):
@@ -1723,15 +1734,16 @@ def office_queue(
         raise HTTPException(status_code=403, detail="Permission denied")
     office = db.get(models.Office, monitoring_office_id)
     now = datetime.now(timezone.utc)
+    overdue_hours = transit_overdue_hours(db)
     day_start = _lgu_day_start_utc()
     order = (models.DocumentHandoff.sent_at.asc(), models.DocumentHandoff.id.asc())
 
     incoming = [
-        _pending_handoff_item(row, now)
+        _pending_handoff_item(row, now, overdue_hours)
         for row in _pending_handoffs(db).filter(models.DocumentHandoff.receiving_office_id == monitoring_office_id).order_by(*order)
     ]
     outgoing = [
-        _pending_handoff_item(row, now)
+        _pending_handoff_item(row, now, overdue_hours)
         for row in _pending_handoffs(db).filter(models.DocumentHandoff.sending_office_id == monitoring_office_id).order_by(*order)
     ]
 
@@ -1818,7 +1830,7 @@ def office_queue(
         "passed_on": passed_on,
         "office": {"id": monitoring_office_id, "name": office.name if office else None},
         "own_office": monitoring_office_id == getattr(current_user, "office_id", None),
-        "overdue_hours": QR_TRACKING_OVERDUE_HOURS,
+        "overdue_hours": overdue_hours,
         "summary": {
             "incoming": len(incoming),
             "incoming_overdue": sum(1 for item in incoming if item["overdue"]),
@@ -1846,6 +1858,7 @@ def office_overview(db: Session = Depends(get_db), current_user: models.User = D
     if normalize_user_role(getattr(current_user, "role", None)) != "Super Administrator":
         raise HTTPException(status_code=403, detail="Super Administrator access required")
     now = datetime.now(timezone.utc)
+    overdue_hours = transit_overdue_hours(db)
     offices = db.query(models.Office).filter(models.Office.is_active.is_(True)).order_by(models.Office.name.asc()).all()
     pending = _pending_handoffs(db).all()
     items = []
@@ -1858,11 +1871,11 @@ def office_overview(db: Session = Depends(get_db), current_user: models.User = D
             "name": office.name,
             "office_code": office.office_code,
             "incoming": len(incoming),
-            "incoming_overdue": sum(1 for row in incoming if _pending_handoff_item(row, now)["overdue"]),
+            "incoming_overdue": sum(1 for row in incoming if _pending_handoff_item(row, now, overdue_hours)["overdue"]),
             "holding": len(held_ids - outgoing_ids),
             "outgoing": len(outgoing_ids),
         })
-    return {"overdue_hours": QR_TRACKING_OVERDUE_HOURS, "items": items}
+    return {"overdue_hours": overdue_hours, "items": items}
 
 
 @router.get("/office/history")
@@ -2253,6 +2266,8 @@ def register_document(
         _, ext = os.path.splitext(original_filename.lower())
         if ext not in ALLOWED_EXTENSIONS:
             raise HTTPException(status_code=400, detail="Unsupported file type. Upload a PDF, DOC, or DOCX file.")
+        if upload_type_problem(db, original_filename):
+            raise HTTPException(status_code=400, detail=upload_type_problem(db, original_filename))
         uploaded_content = file.file.read(MAX_FILE_SIZE + 1)
         if len(uploaded_content) > max_upload_bytes(db):
             raise HTTPException(status_code=413, detail=too_large(db))
@@ -2365,7 +2380,6 @@ def get_document_qr_image(document_id: int, db: Session = Depends(get_db), curre
 # The most passed-on documents the Office Dashboard lists for tracking.
 PASSED_ON_LIMIT = 20
 # A pending handoff older than this is flagged as overdue on the QR Tracking screen.
-QR_TRACKING_OVERDUE_HOURS = 24
 # A pending handoff that ended without receipt; custody never moved, so the sender still holds the document.
 CLOSED_HANDOFF_STATUSES = ("Cancelled", "Returned")
 # A scan is a lookup on the QR Tracking screen or a scanned link opened by office staff.
@@ -2482,7 +2496,7 @@ def _action_event(row: models.DocumentAction) -> dict:
     }
 
 
-def _pending_handoff_item(row: models.DocumentHandoff, now: datetime) -> dict:
+def _pending_handoff_item(row: models.DocumentHandoff, now: datetime, overdue_hours: int) -> dict:
     sent_at = _as_utc(row.sent_at)
     hours_waiting = round((now - sent_at).total_seconds() / 3600, 1) if sent_at else None
     return {
@@ -2493,7 +2507,7 @@ def _pending_handoff_item(row: models.DocumentHandoff, now: datetime) -> dict:
         "sent_by": _employee_name(row.sending_employee),
         "sent_at": _utc_iso(row.sent_at),
         "hours_waiting": hours_waiting,
-        "overdue": hours_waiting is not None and hours_waiting >= QR_TRACKING_OVERDUE_HOURS,
+        "overdue": hours_waiting is not None and hours_waiting >= overdue_hours,
     }
 
 
@@ -2504,6 +2518,7 @@ def monitor_qr(limit: int = 10, db: Session = Depends(get_db), current_user: mod
     require_permission(current_user, "view_qr_tracking")
     day_start = _lgu_day_start_utc()
     now = datetime.now(timezone.utc)
+    overdue_hours = transit_overdue_hours(db)
 
     def scans_today(actions):
         logs = (
@@ -2521,7 +2536,7 @@ def monitor_qr(limit: int = 10, db: Session = Depends(get_db), current_user: mod
         .order_by(models.DocumentHandoff.sent_at.asc(), models.DocumentHandoff.id.asc())
         .all()
     )
-    in_transit = [_pending_handoff_item(row, now) for row in pending]
+    in_transit = [_pending_handoff_item(row, now, overdue_hours) for row in pending]
 
     feed_size = limit if limit in QR_ACTIVITY_SIZES else QR_ACTIVITY_SIZES[0]
     events = _handoff_events(db.query(models.DocumentHandoff).order_by(models.DocumentHandoff.sent_at.desc()).limit(feed_size))
@@ -2558,7 +2573,7 @@ def monitor_qr(limit: int = 10, db: Session = Depends(get_db), current_user: mod
 
     return {
         "generated_at": now.isoformat(),
-        "overdue_hours": QR_TRACKING_OVERDUE_HOURS,
+        "overdue_hours": overdue_hours,
         "summary": {
             "active_documents": db.query(models.Document).filter(models.Document.archived.is_(False)).count(),
             "in_transit": len(in_transit),
@@ -3771,6 +3786,8 @@ def _checked_upload(db: Session, current_user, file: UploadFile | None, tmp_name
         content = file.file.read(MAX_FILE_SIZE + 1)
     else:
         raise HTTPException(status_code=400, detail="Choose a file to upload.")
+    if upload_type_problem(db, filename):
+        raise HTTPException(status_code=400, detail=upload_type_problem(db, filename))
     if _is_image(filename) and content:
         try:
             content = _images_to_pdf([content])

@@ -1,4 +1,5 @@
 import flet as ft
+from frontend import theme
 from datetime import date, datetime
 
 if not hasattr(ft, "Colors") and hasattr(ft, "colors"):
@@ -4068,7 +4069,9 @@ def main(page: ft.Page, session=None):
     def site_name():
         """The system's name from Settings, which also titles the browser tab."""
         try:
-            name = http.get(f"{BACKEND_URL}/public/site", verify=False, timeout=5).json().get("system_name")
+            site = http.get(f"{BACKEND_URL}/public/site", verify=False, timeout=5).json()
+            theme.remember_logo(site)  # the login page's seal
+            name = site.get("system_name")
         except Exception:
             name = None
         name = name or "Legislative Document Tracking Management System"

@@ -358,3 +358,64 @@ def test_your_devices_shows_this_device_and_signs_out_the_others():
     button.on_click(None)
     assert ("POST", "/auth/me/sessions/sign-out-others") in api.calls
     assert "Safari on iPhone" not in words(view) and buttons(view, "Sign out of all other devices")[0].disabled
+
+
+class StorageApi(FakeApi):
+    def __call__(self, method, path, **kwargs):
+        if path == "/storage/diagnostics":
+            self.calls.append((method, path))
+            return {"storage": {"stored_document_files": 12, "document_storage_bytes": 5 * 1024 * 1024,
+                                "temporary_upload_files": 3, "temporary_upload_storage_bytes": 2048,
+                                "available_disk_bytes": 40 * 1024 ** 3},
+                    "summary": {"missing_files_count": 1, "orphan_files_count": 0}}
+        if path == "/storage/cleanup-temp":
+            self.calls.append((method, path, kwargs.get("json")))
+            return {"removed_count": 3}
+        return super().__call__(method, path, **kwargs)
+
+
+def test_storage_management_shows_the_space_used_and_clears_old_temporary_uploads():
+    from frontend.admin.settings import size_text
+    assert (size_text(512), size_text(2048), size_text(5 * 1024 * 1024)) == ("512 bytes", "2.0 KB", "5.0 MB")
+    api = StorageApi()
+    view, _ = admin_view(api)
+    shown = words(view)
+    for text in ["Storage Management", "12 files · 5.0 MB", "3 files · 2.0 KB", "40.0 GB", "1 document file not found on disk"]:
+        assert text in shown
+    next(c for c in walk(view) if getattr(c, "data", None) == "clear-temp").on_click(None)
+    assert ("POST", "/storage/cleanup-temp", {"confirm": True, "max_age_hours": 24}) in api.calls
+    assert "Cleared 3 temporary files." in words(view)
+
+
+def test_turning_off_word_files_saves_only_pdf_and_photos():
+    sent = []
+
+    class SavingApi(FakeApi):
+        def __call__(self, method, path, **kwargs):
+            if method == "PUT":
+                sent.append(kwargs["json"]["settings"])
+            return super().__call__(method, path, **kwargs)
+
+    view, _ = admin_view(SavingApi())
+    word = next(c for c in walk(view) if getattr(c, "data", None) == "upload-doc")
+    assert word.value is True
+    word.value = False
+    next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save system settings").on_click(None)
+    assert sent[-1]["allowed_file_types"] == ["pdf", "jpg", "jpeg", "png"]
+
+
+def test_organization_information_saves_the_address_and_contacts():
+    sent = []
+
+    class SavingApi(FakeApi):
+        def __call__(self, method, path, **kwargs):
+            if method == "PUT":
+                sent.append(kwargs["json"]["settings"])
+            return super().__call__(method, path, **kwargs)
+
+    view, _ = admin_view(SavingApi())
+    assert {"Address", "Contact Number", "Email", "Official Logo"} <= set(words(view))
+    fields = {c.value: c for c in walk(view) if isinstance(c, ft.TextField)}
+    fields["Municipal Hall, Tolosa, Leyte"].value = "Poblacion, Tolosa"
+    next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save system settings").on_click(None)
+    assert sent[-1]["organization_address"] == "Poblacion, Tolosa" and sent[-1]["contact_phone"] == ""

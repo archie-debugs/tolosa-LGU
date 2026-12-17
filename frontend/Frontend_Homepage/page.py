@@ -36,6 +36,11 @@ SITE_DEFAULTS = {
     "organization_name": "Municipality of Tolosa",
     "system_name": "Legislative Document Tracking Management System",
     "public_portal_enabled": True,
+    "maintenance_mode": False,
+    "organization_address": "Municipal Hall, Tolosa, Leyte",
+    "contact_phone": "",
+    "contact_email": "",
+    "organization_logo": "",
 }
 
 
@@ -53,6 +58,7 @@ def load_site():
 
 
 PORTAL_CLOSED = "The public portal is closed for now. Staff can still log in."
+UNDER_MAINTENANCE = "The system is under maintenance. Staff logins are paused for now; please try again later."
 
 
 def load_homepage_announcements():
@@ -246,6 +252,7 @@ def build_homepage_view(page=None):
         )
 
     site = load_site()
+    theme.remember_logo(site)
     portal_open = site["public_portal_enabled"]
     stats = load_homepage_stats() if portal_open else None
     stat_row = ft.Row(
@@ -464,9 +471,11 @@ def build_homepage_view(page=None):
                     content=ft.Column(
                         [
                             ft.Row(
-                                [ft.Icon(ft.Icons.PLACE_OUTLINED, size=16, color=theme.ACCENT), ft.Text("Municipal Hall, Tolosa, Leyte", size=13, color=theme.ON_BLUE, weight=ft.FontWeight.W_600)],
+                                [ft.Icon(ft.Icons.PLACE_OUTLINED, size=16, color=theme.ACCENT), ft.Text(site["organization_address"], size=13, color=theme.ON_BLUE, weight=ft.FontWeight.W_600)],
                                 spacing=6,
                             ),
+                            *[ft.Row([ft.Icon(icon, size=16, color=theme.ACCENT), ft.Text(value, size=13, color=theme.ON_BLUE, selectable=True)], spacing=6)
+                              for icon, value in ((ft.Icons.PHONE_OUTLINED, site["contact_phone"]), (ft.Icons.EMAIL_OUTLINED, site["contact_email"])) if value],
                             ft.Text("For public information and legislative concerns, visit the Municipal Hall.", size=12, color=theme.ON_BLUE_MUTED),
                         ],
                         spacing=6,
@@ -516,8 +525,13 @@ def build_homepage_view(page=None):
             page.add(build_homepage_view(page))
             page.update()
 
+    maintenance_banner = ft.Container(
+        ft.Row([ft.Icon(ft.Icons.CONSTRUCTION, color=ft.Colors.AMBER_900, size=20),
+                ft.Text(UNDER_MAINTENANCE, size=14, color=ft.Colors.AMBER_900, weight=ft.FontWeight.W_600, expand=True)], spacing=10),
+        bgcolor=ft.Colors.AMBER_100, padding=ft.Padding(16, 10, 16, 10), data="maintenance-banner",
+    )
     view = ft.Column(
-        [pull_to_refresh(navigation, refresh), content_scroll],
+        [*([maintenance_banner] if site["maintenance_mode"] else []), pull_to_refresh(navigation, refresh), content_scroll],
         spacing=0,
         expand=True,
     )

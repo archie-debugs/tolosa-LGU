@@ -33,8 +33,19 @@ NIGHT_MUTED = "#9fb4cc"
 NIGHT_BORDER = "#26384a"
 
 
+# The official logo from Settings -> System (base64 PNG), set whenever /public/site is read; one for everyone.
+official_logo = {"png": ""}
+
+
+def remember_logo(site):
+    official_logo["png"] = (site or {}).get("organization_logo") or ""
+
+
 def seal(size):
-    """The seal image has a white square background, so clip it to a circle around the round seal."""
+    """The seal image has a white square background, so clip it to a circle around the round seal.
+    An official logo set in Settings is shown whole instead."""
+    if official_logo["png"]:
+        return ft.Image(src_base64=official_logo["png"], width=size, height=size, fit=ft.ImageFit.CONTAIN)
     return ft.Container(
         content=ft.Image(src=SEAL_IMAGE, width=size, height=size, fit=ft.ImageFit.COVER, scale=1.1),
         width=size,
