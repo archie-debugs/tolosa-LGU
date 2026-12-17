@@ -477,7 +477,9 @@ def tour_for(screen, can=None):
     return steps
 
 
-def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, can=None, details_surface=None):
+def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, can=None, details_surface=None,
+          save_tours_seen=None):
+    """`save_tours_seen(text)` keeps the screens whose tour already played; without it tours never start by themselves."""
     """The help layer for one drawn workspace.
 
     `screen()` names the open screen; `send_feedback(payload)` returns (True, body) or (False, message).
@@ -882,11 +884,32 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         elif e.key == "Escape":
             close()
 
+    def first_visit_tour():
+        """After Reset tutorials (with Guided Tours on), a screen's tour plays by itself the next time this user opens it."""
+        name = screen()
+        seen = preferences.tours_seen(page)
+        if not save_tours_seen or not name or "*" in seen or name in seen or preferences.get(page, "guided_tours") != "Enable":
+            return
+        if state["tour"] is not None or state["open"]:
+            return
+        text = "|".join(sorted(seen | {name}))
+        try:
+            save_tours_seen(text)
+        except Exception:
+            return  # not remembered, so no tour now either: it would play again on every visit
+        page.sb_preferences["tours_seen"] = text
+        start_tour()
+
     def screen_changed():
         # The drawer follows you to the next screen, showing that screen's help.
         clear_fx()
         state["article"], state["tour"] = None, None
         draw()
+        # The new screen is drawn after this returns, so its tour waits for it.
+        threading.Timer(1.0, preferences.bound(page, first_visit_tour)).start()
 
     draw()
-    return {"button": button, "layer": layer, "screen_changed": screen_changed, "keys": keys}
+    if save_tours_seen:  # the screen shown right after logging in
+        threading.Timer(1.5, preferences.bound(page, first_visit_tour)).start()
+    return {"button": button, "layer": layer, "screen_changed": screen_changed, "keys": keys,
+            "first_visit_tour": first_visit_tour}

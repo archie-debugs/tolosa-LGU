@@ -8,6 +8,8 @@ from datetime import datetime
 
 import flet as ft
 
+from frontend.admin import preferences
+
 from frontend.admin.documents import ALL, DROPDOWN_EVENT
 from frontend.admin.tracking_ui import TrackingWidgets
 
@@ -22,7 +24,7 @@ def _when(value):
     if not value:
         return "-"
     try:
-        return datetime.fromisoformat(value).astimezone().strftime("%Y-%m-%d %H:%M")
+        return preferences.when_text(datetime.fromisoformat(value).astimezone())
     except ValueError:
         return value
 

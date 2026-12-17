@@ -8,12 +8,14 @@ from datetime import date
 
 import flet as ft
 
+from frontend.admin import preferences
+
 from frontend.admin.registration import UNSUPPORTED, error_detail, is_image, upload_finished
 from frontend.admin.todays_documents import document_label
 
 
 def short_day(value):
-    return date.fromisoformat(value).strftime("%b %d, %Y")
+    return preferences.date_text(date.fromisoformat(value))
 
 
 class TemporaryDocuments:
@@ -106,7 +108,7 @@ class TemporaryDocuments:
     def add_ordinance(self, document):
         try:
             self.api("POST", "/temporary-documents/ordinance", json={"scheduled_for": self.state["day"].isoformat(), "document_id": document["id"]})
-            self.reload(f"Added {document.get('tracking_number') or 'the ordinance'} for {self.state['day'].strftime('%b %d, %Y')}.")
+            self.reload(f"Added {document.get('tracking_number') or 'the ordinance'} for {preferences.date_text(self.state['day'])}.")
         except Exception as exc:
             self.reload(f"Unable to add: {error_detail(exc)[0]}", error=True)
 
@@ -204,7 +206,7 @@ class TemporaryDocuments:
             return
         self.state.update(busy=False, file=None, pages=[])
         self.title_field.value = ""
-        self.reload(f"Uploaded \"{title}\" for {day.strftime('%b %d, %Y')}.")
+        self.reload(f"Uploaded \"{title}\" for {preferences.date_text(day)}.")
 
     def set_busy(self, busy):
         self.state["busy"] = busy

@@ -73,7 +73,17 @@ PREFERENCE_OPTIONS = {
     "landing_page": ("Dashboard", "Documents", "QR Tracking"),
     "records_per_page": ("10", "25", "50", "100"),
     "guided_tours": ("Enable", "Disable"),
+    "table_density": ("Comfortable", "Compact"),
+    "date_format": ("Mon DD, YYYY", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD"),
+    "time_format": ("12-hour", "24-hour"),
+    "font_size": ("Small", "Medium", "Large"),
+    "sidebar": ("Expanded", "Collapsed"),
 }
+PREFERENCE_DEFAULTS = {"font_size": "Medium"}  # where the default is not the first choice
+# Free text rather than a choice: the screens whose guided tour already played, joined by "|".
+# "*" (everyone's start) means all of them: tours only play by themselves after Reset tutorials sets "".
+TOURS_SEEN = "tours_seen"
+TOURS_SEEN_LIMIT = 4000
 
 
 def _preferences(user):
@@ -81,7 +91,10 @@ def _preferences(user):
         saved = json.loads(user.preferences or "{}")
     except ValueError:
         saved = {}
-    return {key: saved.get(key) if saved.get(key) in choices else choices[0] for key, choices in PREFERENCE_OPTIONS.items()}
+    chosen = {key: saved.get(key) if saved.get(key) in choices else PREFERENCE_DEFAULTS.get(key, choices[0])
+              for key, choices in PREFERENCE_OPTIONS.items()}
+    seen = saved.get(TOURS_SEEN)
+    return {**chosen, TOURS_SEEN: seen if isinstance(seen, str) else "*"}
 
 
 class PhoneCheck(BaseModel):
@@ -650,6 +663,10 @@ def update_my_preferences(changes: dict[str, str], db: Session = Depends(get_db)
                           current_user: models.User = Depends(get_current_user)):
     """Change some of your preferences; the others stay. Returns all of them."""
     for key, value in changes.items():
+        if key == TOURS_SEEN:
+            if len(value) > TOURS_SEEN_LIMIT:
+                raise HTTPException(status_code=400, detail="Too many tours to remember.")
+            continue
         if value not in PREFERENCE_OPTIONS.get(key, ()):
             raise HTTPException(status_code=400, detail=f"{value!r} is not a choice for {key}.")
     user = db.query(models.User).filter(models.User.id == current_user.id).one()

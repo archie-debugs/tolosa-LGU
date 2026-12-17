@@ -4,6 +4,8 @@ from datetime import date, datetime, timezone
 
 import flet as ft
 
+from frontend.admin import preferences
+
 from frontend.admin.screen import DESKTOP, is_phone, screen_size
 
 # Served from the shared assets folder; banners show plain colour when it is missing.
@@ -40,7 +42,7 @@ def local_time(value):
 
 def format_time(value):
     parsed = parse_time(value)
-    return parsed.astimezone().strftime("%b %d, %I:%M %p") if parsed else "-"
+    return preferences.when_text(parsed.astimezone(), year=False) if parsed else "-"
 
 
 def remark_list(widgets, history):
@@ -49,7 +51,7 @@ def remark_list(widgets, history):
     for item in history or []:
         when = parse_time(item.get("created_at"))
         byline = " · ".join(part for part in (
-            item.get("author"), when.astimezone().strftime("%b %d, %Y %I:%M %p") if when else None,
+            item.get("author"), preferences.when_text(when.astimezone()) if when else None,
         ) if part)
         rows.append(ft.Container(
             content=ft.Column(
@@ -142,7 +144,7 @@ def due_status(value, today=None):
         return "Due tomorrow", "soon"
     if days <= DUE_SOON_DAYS:
         return f"Due in {days} days", "soon"
-    return f"Due {due.strftime('%b %d') if due.year == today.year else due.strftime('%b %d, %Y')}", "later"
+    return f"Due {preferences.date_text(due, year=due.year != today.year)}", "later"
 
 
 def document_reference(item):
@@ -272,9 +274,10 @@ class TrackingWidgets:
                 column.expand = False  # expanding inside a Column would claim height, not width
             controls = [ft.Column([*text, *([ft.Row(rest, spacing=8, run_spacing=6, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)] if rest else [])],
                                   spacing=4, expand=True)]
+        gap = 4 if preferences.compact(self.page) else 10  # Settings -> Preferences -> Table Density
         return ft.Container(
             content=ft.Row(controls, spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            padding=ft.Padding(4, 10, 4, 10),
+            padding=ft.Padding(4, gap, 4, gap),
             border=ft.Border(bottom=ft.BorderSide(1, self.line_color())),
             on_click=on_click,
             ink=on_click is not None,

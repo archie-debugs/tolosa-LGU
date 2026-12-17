@@ -8,6 +8,8 @@ from datetime import date
 
 import flet as ft
 
+from frontend.admin import preferences
+
 from frontend.admin.council import date_field as calendar_field
 from frontend.admin.documents import DROPDOWN_EVENT
 from frontend.admin.tracking_ui import TrackingWidgets, stage_color
@@ -17,7 +19,7 @@ IN_COMMITTEE = "In Committee"
 
 def _date_text(value):
     try:
-        return date.fromisoformat(value).strftime("%b %d, %Y")
+        return preferences.date_text(date.fromisoformat(value))
     except (TypeError, ValueError):
         return value or "-"
 

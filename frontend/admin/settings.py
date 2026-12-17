@@ -5,6 +5,7 @@ Nobody changes their own role, office or permissions here: a Super Administrator
 """
 
 import inspect
+from datetime import datetime
 
 import flet as ft
 
@@ -46,7 +47,7 @@ ADMIN_PAGES = [
 
 def format_datetime(value):
     local = local_time(value)
-    return local.strftime("%b %d, %Y %I:%M %p") if local else "Not recorded"
+    return preferences.when_text(local) if local else "Not recorded"
 
 
 def initials(profile):
@@ -466,12 +467,20 @@ def _profile_card(ui, profile, edit_profile, note=None, account=None):
 
 # Settings -> Preferences: (key, name, what it changes, icon). The choices are preferences.OPTIONS.
 PREFERENCE_ROWS = [
+    ("font_size", "Font Size", "Text size across the workspace.", ft.Icons.FORMAT_SIZE),
     ("appearance", "Appearance", "Light or dark screens, or follow this device. Night mode in your profile menu changes it too.",
      ft.Icons.CONTRAST),
     ("landing_page", "Default Landing Page", "The page you see right after logging in.", ft.Icons.HOME_OUTLINED),
+    ("sidebar", "Sidebar Behavior", "Whether the sidebar starts with names or as icons only (on a computer). "
+                                    "Its button at the top switches it any time.", ft.Icons.VIEW_SIDEBAR_OUTLINED),
     ("records_per_page", "Records per Page", "Rows per page in Documents and Users & Roles.", ft.Icons.FORMAT_LIST_NUMBERED),
-    ("guided_tours", "Guided Tours", 'The "Show me how this screen works" tour in Help.', ft.Icons.HELP_OUTLINE),
+    ("guided_tours", "Guided Tours", 'The "Show me how this screen works" tour in Help. Reset tutorials plays '
+                                     "each screen's tour again the next time you open it.", ft.Icons.HELP_OUTLINE),
+    ("table_density", "Table Density", "Row height in tables and lists.", ft.Icons.TABLE_ROWS_OUTLINED),
+    ("date_format", "Date Format", "How dates are written in lists, details and logs.", ft.Icons.CALENDAR_MONTH_OUTLINED),
+    ("time_format", "Time Format", "How times are written.", ft.Icons.SCHEDULE),
 ]
+PREVIEW_MOMENT = datetime(2026, 12, 17, 14, 30)
 
 
 def _pills(ui, key, chosen, pick):
@@ -491,13 +500,20 @@ def _preferences_preview(ui, chosen):
     dark = chosen["appearance"] == "Dark" or (chosen["appearance"] == "System Default" and ui.page is not None
                                               and getattr(ui.page, "platform_brightness", None) == ft.Brightness.DARK)
     bg, ink, line = ("#111827", "#E5E7EB", "#374151") if dark else ("#FFFFFF", "#1F2937", "#E5E7EB")
+    pad = 4 if chosen["table_density"] == "Compact" else 10
+    slim = chosen["sidebar"] == "Collapsed"
     pages = [("Dashboard", ft.Icons.DASHBOARD_OUTLINED), ("Documents", ft.Icons.DESCRIPTION_OUTLINED), ("QR Tracking", ft.Icons.QR_CODE_2)]
     sidebar = ft.Container(ft.Column([
-        ft.Container(ft.Row([ft.Icon(icon, size=19, color=ft.Colors.WHITE), ft.Text(label, size=14, color=ft.Colors.WHITE)], spacing=8),
-                     padding=9, border_radius=10,
+        ft.Container(ft.Row([ft.Icon(icon, size=19, color=ft.Colors.WHITE),
+                             *([] if slim else [ft.Text(label, size=14, color=ft.Colors.WHITE)])], spacing=8,
+                            alignment=ft.MainAxisAlignment.CENTER if slim else ft.MainAxisAlignment.START),
+                     padding=9, border_radius=10, tooltip=label if slim else None,
                      bgcolor=ft.Colors.with_opacity(0.25, ft.Colors.WHITE) if label == chosen["landing_page"] else None)
-        for label, icon in pages], spacing=6), width=170, bgcolor="#1D4ED8", padding=10)
-    rows = [ft.Container(ft.Text(f"SB-2026-00{n}", size=14, color=ink), padding=ft.Padding(8, 10, 8, 10),
+        for label, icon in pages], spacing=6), width=64 if slim else 170, bgcolor="#1D4ED8", padding=10)
+    when = PREVIEW_MOMENT.strftime(f"{preferences.DATE_PATTERNS[chosen['date_format']][0]} "
+                                   f"{preferences.TIME_PATTERNS[chosen['time_format']]}")
+    rows = [ft.Container(ft.Row([ft.Text(f"SB-00{n}", size=14, color=ink, expand=True, no_wrap=True), ft.Text(when, size=13, color=ink)]),
+                         padding=ft.Padding(8, pad, 8, pad),
                          border=ft.Border(bottom=ft.BorderSide(1, line))) for n in range(1, 5)]
     body = ft.Column([
         ft.Row([ft.Text(chosen["landing_page"], size=19, weight=ft.FontWeight.BOLD, color=ink, expand=True),
@@ -525,7 +541,7 @@ def _preferences_card(page, ui, api, reload=None):
         return {key: preferences.get(page, key) for key in preferences.OPTIONS}
 
     def pick(key, value):
-        problem.value = ""
+        problem.value, problem.color = "", ft.Colors.RED_700
         try:
             preferences.remember(page, api("PUT", "/auth/me/preferences", json={key: value}) if api else {**chosen(), key: value})
         except Exception as exc:
@@ -539,10 +555,23 @@ def _preferences_card(page, ui, api, reload=None):
         if ui.page:
             ui.page.update()
 
+    def reset_tours(_):
+        problem.value = ""
+        try:
+            if api:
+                api("PUT", "/auth/me/preferences", json={"tours_seen": ""})
+            page.sb_preferences["tours_seen"] = ""
+            problem.value = "Done. Each screen's tour will play again the next time you open it."
+        except Exception as exc:
+            problem.value = f"Couldn't reset the tours: {exc}"
+        problem.color = ui.muted_color() if problem.value.startswith("Done") else ft.Colors.RED_700
+        if ui.page:
+            ui.page.update()
+
     def restore_defaults(_):
         for key, choices in preferences.OPTIONS.items():
-            if preferences.get(page, key) != choices[0]:
-                pick(key, choices[0])
+            if preferences.get(page, key) != preferences.default(key):
+                pick(key, preferences.default(key))
 
     def fill():
         now = chosen()
@@ -552,6 +581,10 @@ def _preferences_card(page, ui, api, reload=None):
                 ft.Text(hint, size=14, color=ui.muted_color())], spacing=4, expand=True)],
                 spacing=18, expand=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
             pills = _pills(ui, key, now[key], pick)
+            if key == "guided_tours":
+                pills = ft.Column([pills, ft.TextButton("Reset tutorials", icon=ft.Icons.RESTART_ALT, data="reset-tours",
+                                                        on_click=reset_tours)],
+                                  spacing=6)
             # A phone puts the buttons under the name (a wrapping Row cannot hold the expanding text).
             content = ft.Column([about, pills], spacing=12) if ui.phone else ft.Row(
                 [about, ft.Container(pills, width=400)], spacing=20, vertical_alignment=ft.CrossAxisAlignment.CENTER)
