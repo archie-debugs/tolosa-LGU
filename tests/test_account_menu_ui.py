@@ -281,7 +281,7 @@ def profile_dialog(api, saved):
     dialog = ft.AlertDialog()
     open_edit_profile_dialog(page, dialog, api, {"full_name": "Ana Bautista", "email": "ana@example.com", "username": "ana"},
                              on_saved=saved.append)
-    name, email = find(dialog.content, ft.TextField)
+    name, email, dialog.phone = find(dialog.content, ft.TextField)
     return dialog, name, email
 
 
@@ -290,10 +290,11 @@ def test_edit_profile_saves_through_the_own_account_endpoint():
     dialog, name, email = profile_dialog(api, saved)
     assert (name.value, email.value) == ("Ana Bautista", "ana@example.com")
 
-    name.value = "Ana B. Reyes"
+    assert dialog.phone.value == "" and dialog.phone.hint_text == "e.g. 0917 123 4567"
+    name.value, dialog.phone.value = "Ana B. Reyes", " 0917 123 4567 "
     press(next(b for b in walk(dialog) if "Save changes" in texts(b) or getattr(b, "text", None) == "Save changes"))
 
-    assert api.calls == [("PUT", "/auth/me", {"json": {"full_name": "Ana B. Reyes", "email": "ana@example.com"}})]
+    assert api.calls == [("PUT", "/auth/me", {"json": {"full_name": "Ana B. Reyes", "email": "ana@example.com", "phone": "0917 123 4567"}})]
     assert saved == [{"full_name": "Ana B. Reyes", "email": "ana@example.com"}]
     assert dialog.open is False
 

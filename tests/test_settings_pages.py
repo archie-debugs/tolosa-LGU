@@ -148,6 +148,7 @@ def employee_view(**overrides):
         DummyPage(),
         profile={**PROFILE, **overrides},
         change_password=lambda: actions.append("password"),
+        edit_profile=lambda: actions.append("my account"),
     )
     return view, actions
 
@@ -177,40 +178,16 @@ def test_employee_settings_show_profile_password_security_and_preferences_only()
         assert admin_only not in shown
 
     buttons(view, "Change password")[0].on_click(None)
-    assert actions == ["password"]
+    next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Edit profile").on_click(None)
+    assert actions == ["password", "my account"]  # Edit profile opens My Account
 
 
-def test_employee_settings_let_them_change_only_their_name_and_email():
+def test_employee_settings_have_no_fields_to_edit():
     view, _ = employee_view()
 
-    editable = [c for c in walk(view) if isinstance(c, (ft.TextField, ft.Dropdown, ft.Switch, ft.Checkbox))
+    assert not [c for c in walk(view) if isinstance(c, (ft.TextField, ft.Dropdown, ft.Switch, ft.Checkbox))
                 and not getattr(c, "read_only", False)]
-    assert [c.value for c in editable] == ["Ana Bautista", "ana@example.com"]
-    assert {"Treasury Office", "Employee"} <= {c.value for c in walk(view) if isinstance(c, ft.TextField) and c.read_only}
-
-
-def test_the_profile_tab_saves_in_place_and_cancel_puts_the_values_back():
-    calls, saved = [], []
-    page = DummyPage()
-
-    def api(method, path, **kwargs):
-        calls.append((method, path, kwargs.get("json")))
-        return {"full_name": "Ana B. Cruz"}
-
-    view = build_employee_settings_view(page, profile=PROFILE, change_password=lambda: None, api=api, profile_saved=saved.append)
-    name, email = [c for c in walk(view) if isinstance(c, ft.TextField) and not c.read_only]
-    name.value = "Ana B. Cruz"
-    buttons(view, "Cancel")[0].on_click(None)
-    assert name.value == "Ana Bautista"
-
-    name.value = "Ana B. Cruz"
-    next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save profile").on_click(None)
-    assert ("PUT", "/auth/me", {"full_name": "Ana B. Cruz", "email": "ana@example.com"}) in calls
-    assert saved == [{"full_name": "Ana B. Cruz"}]
-
-    name.value = " "
-    next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save profile").on_click(None)
-    assert "Full name is required." in words(view) and len(saved) == 1
+    assert {"Ana Bautista", "ana@example.com", "Treasury Office", "Employee"} <= read_only_values(view)
 
 
 def test_settings_show_one_tab_at_a_time_and_the_tour_can_open_the_one_it_needs():
@@ -323,3 +300,15 @@ def test_the_backend_gives_the_system_link_and_its_qr_image(monkeypatch):
 
     monkeypatch.setenv("FRONTEND_PUBLIC_URL", "")
     assert client.get("/system-link", headers=headers_for(client, "clerk")).status_code == 503
+
+
+def test_the_profile_shows_the_phone_number_or_says_there_is_none_yet():
+    view, _ = employee_view()
+    phone = next(c for c in walk(view) if isinstance(c, ft.TextField) and c.hint_text == "No phone number yet")
+    assert phone.value == "" and phone.read_only and "Add one with Edit profile." in words(view)
+
+    view, _ = employee_view(phone="0917 123 4567")
+    assert "0917 123 4567" in read_only_values(view) and "Add one with Edit profile." not in words(view)
+    assert "Not verified yet. A Super Administrator will call or text it to confirm." in words(view)
+    view, _ = employee_view(phone="0917 123 4567", phone_verified=True)
+    assert "Verified by a Super Administrator." in words(view)

@@ -189,6 +189,7 @@ from frontend.admin.office_dashboard import build_office_overview_view, build_of
 from frontend.admin.qr_tracking import build_qr_tracking_view
 from frontend.admin.announcements import build_announcements_view
 from frontend.admin.settings import build_employee_settings_view, build_super_admin_settings_view
+from frontend.admin.my_account import build_my_account_view
 from frontend.admin.todays_documents import build_archived_temporary_view, build_todays_documents_view
 from frontend.admin.admin_shell import MENU_SECTION, render_shell
 from frontend.admin.change_password import open_change_password_dialog
@@ -2152,7 +2153,7 @@ def main(page: ft.Page, session=None):
                 api=backend_api,
                 profile=profile,
                 change_password=open_change_password,
-                profile_saved=settings_profile_saved,
+                edit_profile=lambda: open_nav_page("My Account"),
                 two_step=two_step_row(page, two_step_dialog, backend_api, profile, on_changed=settings_two_step_changed,
                                       label_color=TrackingWidgets(page).muted_color()),
                 open_page=open_nav_page,
@@ -2166,7 +2167,7 @@ def main(page: ft.Page, session=None):
                 api=backend_api,
                 profile=profile,
                 change_password=open_change_password,
-                profile_saved=settings_profile_saved,
+                edit_profile=lambda: open_nav_page("My Account"),
                 files=registration_files,
                 reload=lambda: open_nav_page("Settings"),
             )
@@ -2176,12 +2177,6 @@ def main(page: ft.Page, session=None):
         index = next((i for i, item in enumerate(nav_items) if item[1] == label), None)
         if index is not None:
             show_shell(nav_items[index][2](), initial_selected_index=index)
-
-    def settings_profile_saved(account):
-        current_profile.clear()
-        current_profile.update(account)
-        show_document_notice("Profile updated.")
-        open_nav_page("Settings")
 
     def settings_two_step_changed():
         show_document_notice("Two-step login updated.")
@@ -2201,314 +2196,20 @@ def main(page: ft.Page, session=None):
             )
             return ft.Column([])
 
-        is_dark = page.theme_mode == ft.ThemeMode.DARK
-        profile_user = {"full_name": None, "username": current_user, "email": None, "role": current_user_role or "Employee", "status": "Active", "created_at": None, "updated_at": None, "last_login": None, "id": None, "permissions": current_user_permissions or []}
-
-        me = load_current_profile(force=True)
-        if me:
-            profile_user.update({
-                "id": me.get("id"),
-                "full_name": me.get("full_name") or me.get("username") or "Not provided",
-                "username": me.get("username") or current_user or "Not provided",
-                "email": me.get("email") or None,
-                "role": me.get("role") or (current_user_role or "Employee"),
-                "status": me.get("status") or "Active",
-                "created_at": me.get("created_at") or None,
-                "last_login": me.get("last_login") or None,
-                "permissions": me.get("permissions") or current_user_permissions or [],
-            })
-
-        def normalize_display(value, fallback="Not provided"):
-            if value is None or str(value).strip() == "":
-                return fallback
-            return str(value).strip()
-
-        def format_date(value):
-            if not value:
-                return "Not provided"
-            dt = local_time(value)
-            return dt.strftime("%B %d, %Y") if dt else str(value)
-
-        def format_datetime(value):
-            if not value:
-                return "Not provided"
-            try:
-                dt = local_time(value)
-                return dt.strftime("%b %d, %Y %I:%M %p") if dt else str(value)
-            except Exception:
-                return str(value)
-
-        def permission_label(value):
-            raw = str(value or "").strip()
-            if not raw:
-                return "Permission"
-            return raw.replace("_", " ").title()
-
-        normalized_permissions = []
-        raw_permissions = profile_user["permissions"] or []
-        if isinstance(raw_permissions, str):
-            try:
-                raw_permissions = json.loads(raw_permissions)
-            except Exception:
-                raw_permissions = [raw_permissions]
-        if isinstance(raw_permissions, dict):
-            raw_permissions = list(raw_permissions.keys())
-        for item in raw_permissions:
-            if item is None:
-                continue
-            normalized_permissions.append(str(item).strip())
-        normalized_permissions = sorted({item for item in normalized_permissions if item})
-
-        if current_user_role == "Super Administrator" or profile_user["role"] == "Super Administrator":
-            permission_summary = ft.Text("Full System Access", weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_700 if not is_dark else ft.Colors.GREEN_400)
-            permission_groups = []
-        else:
-            permission_summary = None
-            permission_groups = [
-                ("Dashboard", ["view_dashboard", "view_analytics"]),
-                ("Documents", ["view_documents", "search_documents", "filter_documents", "view_document_details", "register_documents", "edit_documents", "archive_documents", "restore_documents", "download_documents", "print_documents"]),
-                ("QR Code", ["generate_qr_codes", "print_qr_codes", "view_qr_tracking"]),
-                ("Today's Documents", ["set_documents_for_sb_members"]),
-                ("Audit Logs", ["view_audit_logs", "export_audit_logs"]),
-                ("Analytics", ["view_analytics", "export_analytics"]),
-            ]
-
-        status_color = ft.Colors.GREEN_700 if (profile_user["status"] or "Active").lower() == "active" else ft.Colors.AMBER_700 if (profile_user["status"] or "Active").lower() == "pending" else ft.Colors.RED_700
-        status_bg = ft.Colors.GREEN_50 if not is_dark else ft.Colors.with_opacity(0.18, ft.Colors.GREEN_700)
-        if (profile_user["status"] or "Active").lower() not in {"active", "pending"}:
-            status_bg = ft.Colors.RED_50 if not is_dark else ft.Colors.with_opacity(0.18, ft.Colors.RED_700)
-
-        def build_permission_chips(group_name, permitted_values):
-            chips = []
-            if not permitted_values:
-                return ft.Column([ft.Text("No assigned permissions", size=12, color=ft.Colors.BLUE_GREY_500)], spacing=6)
-            for value in permitted_values:
-                key = str(value).strip().lower().replace(" ", "_")
-                if key in {str(p).strip().lower().replace(" ", "_") for p in normalized_permissions}:
-                    chips.append(
-                        ft.Container(
-                            content=ft.Text(permission_label(value), size=11),
-                            padding=ft.Padding(8, 4, 8, 4),
-                            border_radius=999,
-                            bgcolor=ft.Colors.GREEN_50 if not is_dark else ft.Colors.with_opacity(0.18, ft.Colors.GREEN_700),
-                            border=ft.border.all(1, ft.Colors.GREEN_200 if not is_dark else ft.Colors.with_opacity(0.3, ft.Colors.GREEN_400)),
-                        )
-                    )
-            if not chips:
-                return ft.Text("No permissions assigned in this category.", size=12, color=ft.Colors.BLUE_GREY_500)
-            return ft.Wrap(chips, spacing=8, run_spacing=8)
-
-        def open_edit_profile_dialog():
-            open_profile_dialog(page, edit_profile_dialog, backend_api, profile_user, on_saved=profile_saved)
-
-        avatar_text = (profile_user["full_name"] or profile_user["username"] or "User").split()
-        initials = "".join(part[0].upper() for part in avatar_text[:2]) if avatar_text else "U"
-        avatar_initials = initials[:2]
-
-        profile_header = surface_card(
-            ft.Row([
-                ft.Container(
-                    content=ft.Text(avatar_initials, size=30, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_700),
-                    width=84,
-                    height=84,
-                    border_radius=42,
-                    bgcolor=ft.Colors.with_opacity(0.12, ft.Colors.BLUE_700) if not is_dark else ft.Colors.with_opacity(0.2, ft.Colors.BLUE_700),
-                    alignment=ft.alignment.center,
-                ),
-                ft.Column([
-                    ft.Row([
-                        ft.Text(normalize_display(profile_user["full_name"], "Not provided"), size=28, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_900 if not is_dark else ft.Colors.WHITE),
-                    ], spacing=8),
-                    ft.Row([
-                        ft.Container(
-                            content=ft.Text(normalize_display(profile_user["role"], "Employee"), size=11, weight=ft.FontWeight.W_500, color=ft.Colors.BLUE_700),
-                            padding=ft.Padding(10, 4, 10, 4),
-                            bgcolor=ft.Colors.BLUE_50 if not is_dark else ft.Colors.with_opacity(0.2, ft.Colors.BLUE_700),
-                            border_radius=999,
-                        ),
-                        ft.Container(
-                            content=ft.Text((profile_user["status"] or "Active").title(), size=11, weight=ft.FontWeight.W_500, color=ft.Colors.GREEN_700 if not is_dark else ft.Colors.GREEN_300),
-                            padding=ft.Padding(10, 4, 10, 4),
-                            bgcolor=ft.Colors.GREEN_50 if not is_dark else ft.Colors.with_opacity(0.2, ft.Colors.GREEN_700),
-                            border_radius=999,
-                        ),
-                    ], spacing=8, wrap=True),
-                    ft.Text(normalize_display(profile_user["email"], "Not provided"), size=13, color=ft.Colors.BLUE_GREY_600 if not is_dark else ft.Colors.BLUE_GREY_300),
-                    ft.Text(f"Username: {normalize_display(profile_user['username'], 'Not provided')}", size=13, color=ft.Colors.BLUE_GREY_600 if not is_dark else ft.Colors.BLUE_GREY_300),
-                ], spacing=8, expand=True),
-                ft.Column([
-                    ft.Text("Account Details", size=12, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_300),
-                    ft.Text(f"Role: {normalize_display(profile_user['role'], 'Employee')}", size=12, color=ft.Colors.BLUE_GREY_700 if not is_dark else ft.Colors.BLUE_GREY_200),
-                    ft.Text(f"Status: {(profile_user['status'] or 'Active').title()}", size=12, color=ft.Colors.BLUE_GREY_700 if not is_dark else ft.Colors.BLUE_GREY_200),
-                    ft.Text(f"Created: {format_date(profile_user['created_at'])}", size=12, color=ft.Colors.BLUE_GREY_700 if not is_dark else ft.Colors.BLUE_GREY_200),
-                    ft.Text(f"Updated: {format_date(profile_user['updated_at'])}", size=12, color=ft.Colors.BLUE_GREY_700 if not is_dark else ft.Colors.BLUE_GREY_200),
-                ], spacing=6, alignment=ft.MainAxisAlignment.CENTER),
-            ], spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            padding=22,
-            expand=False,
+        profile_user = load_current_profile(force=True) or {
+            "username": current_user, "role": current_user_role or "Employee", "status": "Active",
+            "permissions": current_user_permissions or []}
+        return build_my_account_view(
+            page,
+            profile=profile_user,
+            pages=[item[1] for item in nav_items if item[3] != MENU_SECTION],
+            edit_profile=lambda: open_profile_dialog(page, edit_profile_dialog, backend_api, profile_user, on_saved=profile_saved),
+            change_password=lambda: open_change_password(None),
+            open_settings=(lambda: open_nav_page("Settings")) if any(item[1] == "Settings" for item in nav_items) else None,
+            two_step=two_step_row(page, two_step_dialog, backend_api, profile_user, on_changed=two_step_changed,
+                                  label_color=TrackingWidgets(page).muted_color())
+            if profile_user.get("role") == "Super Administrator" else None,
         )
-
-        personal_information_card = surface_card(
-            ft.Column([
-                ft.Row([
-                    ft.Text("Personal Information", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_900 if not is_dark else ft.Colors.WHITE),
-                    ft.IconButton(ft.Icons.EDIT_OUTLINED, tooltip="Edit profile", on_click=lambda _: open_edit_profile_dialog()),
-                ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                ft.Text("Update your personal account information.", size=12, color=ft.Colors.BLUE_GREY_600 if not is_dark else ft.Colors.BLUE_GREY_300),
-                ft.Divider(height=1),
-                ft.Row([
-                    ft.Column([
-                        ft.Text("Full Name", size=11, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400),
-                        ft.Text(normalize_display(profile_user["full_name"], "Not provided"), size=14, weight=ft.FontWeight.W_500),
-                    ], expand=True),
-                    ft.Column([
-                        ft.Text("Username", size=11, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400),
-                        ft.Text(normalize_display(profile_user["username"], "Not provided"), size=14, weight=ft.FontWeight.W_500),
-                    ], expand=True),
-                ], spacing=16),
-                ft.Column([
-                    ft.Text("Email", size=11, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400),
-                    ft.Text(normalize_display(profile_user["email"], "Not provided"), size=14, weight=ft.FontWeight.W_500),
-                ], spacing=4),
-            ], spacing=14),
-            padding=18,
-            expand=False,
-        )
-
-        account_information_card = surface_card(
-            ft.Column([
-                ft.Text("Account Information", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_900 if not is_dark else ft.Colors.WHITE),
-                ft.Text("View your account details and metadata.", size=12, color=ft.Colors.BLUE_GREY_600 if not is_dark else ft.Colors.BLUE_GREY_300),
-                ft.Divider(height=1),
-                ft.Row([
-                    ft.Text("Account ID", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=150),
-                    ft.Text(f"#{profile_user.get('id') or 'N/A'}", size=13, weight=ft.FontWeight.W_500),
-                ]),
-                ft.Row([
-                    ft.Text("Role", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=150),
-                    ft.Text(normalize_display(profile_user["role"], "Employee"), size=13, weight=ft.FontWeight.W_500),
-                ]),
-                ft.Row([
-                    ft.Text("Account Status", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=150),
-                    ft.Text((profile_user["status"] or "Active").title(), size=13, weight=ft.FontWeight.W_500),
-                ]),
-                ft.Row([
-                    ft.Text("Account Created", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=150),
-                    ft.Text(format_date(profile_user["created_at"]), size=13, weight=ft.FontWeight.W_500),
-                ]),
-                ft.Row([
-                    ft.Text("Last Updated", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=150),
-                    ft.Text(format_datetime(profile_user["updated_at"]), size=13, weight=ft.FontWeight.W_500),
-                ]),
-            ], spacing=12),
-            padding=18,
-            expand=False,
-        )
-
-        permission_group_controls = []
-        if permission_groups:
-            permission_group_controls = [
-                ft.Column([
-                    ft.Text(group_name, size=12, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_700 if not is_dark else ft.Colors.BLUE_GREY_200),
-                    build_permission_chips(group_name, permitted_values),
-                ], spacing=6)
-                for group_name, permitted_values in permission_groups if permitted_values
-            ]
-
-        access_permissions_card = surface_card(
-            ft.Column([
-                ft.Text("Access & Permissions", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_900 if not is_dark else ft.Colors.WHITE),
-                ft.Text("Your current system role and assigned permissions.", size=12, color=ft.Colors.BLUE_GREY_600 if not is_dark else ft.Colors.BLUE_GREY_300),
-                ft.Divider(height=1),
-                ft.Row([
-                    ft.Container(content=ft.Text("Role", size=11, color=ft.Colors.BLUE_GREY_600 if not is_dark else ft.Colors.BLUE_GREY_300), padding=ft.Padding(8, 4, 8, 4), bgcolor=ft.Colors.BLUE_GREY_50 if not is_dark else ft.Colors.with_opacity(0.12, ft.Colors.BLUE_GREY_700), border_radius=999),
-                    ft.Container(content=ft.Text(normalize_display(profile_user["role"], "Employee"), size=11, weight=ft.FontWeight.W_500), padding=ft.Padding(8, 4, 8, 4), bgcolor=ft.Colors.BLUE_50 if not is_dark else ft.Colors.with_opacity(0.14, ft.Colors.BLUE_700), border_radius=999),
-                    ft.Container(content=ft.Text("Account Status", size=11, color=ft.Colors.BLUE_GREY_600 if not is_dark else ft.Colors.BLUE_GREY_300), padding=ft.Padding(8, 4, 8, 4), bgcolor=ft.Colors.BLUE_GREY_50 if not is_dark else ft.Colors.with_opacity(0.12, ft.Colors.BLUE_GREY_700), border_radius=999),
-                    ft.Container(content=ft.Text((profile_user["status"] or "Active").title(), size=11, weight=ft.FontWeight.W_500, color=status_color), padding=ft.Padding(8, 4, 8, 4), bgcolor=status_bg, border_radius=999),
-                ], spacing=8, wrap=True),
-                ft.Column([
-                    ft.Text("Assigned Permissions", size=13, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_900 if not is_dark else ft.Colors.WHITE),
-                    permission_summary if permission_summary is not None else ft.Text("", size=0),
-                ], spacing=8),
-                *permission_group_controls,
-            ], spacing=12),
-            padding=18,
-            expand=False,
-        )
-
-        security_card = surface_card(
-            ft.Column([
-                ft.Text("Security", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_900 if not is_dark else ft.Colors.WHITE),
-                ft.Text("Manage your account security settings.", size=12, color=ft.Colors.BLUE_GREY_600 if not is_dark else ft.Colors.BLUE_GREY_300),
-                ft.Divider(height=1),
-                ft.Row([
-                    ft.Text("Password", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=120),
-                    ft.Text("••••••••", size=14, weight=ft.FontWeight.W_500),
-                    ft.Container(content=ft.OutlinedButton("Change Password", icon=ft.Icons.LOCK_RESET), padding=0),
-                ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                ft.Row([
-                    ft.Text("Last Login", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=120),
-                    ft.Text(format_datetime(profile_user["last_login"]), size=13, weight=ft.FontWeight.W_500),
-                ]),
-                *([two_step_row(page, two_step_dialog, backend_api, me or {}, on_changed=two_step_changed,
-                                label_color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400)]
-                  if profile_user["role"] == "Super Administrator" else []),
-            ], spacing=12),
-            padding=18,
-            expand=False,
-        )
-
-        account_activity_card = surface_card(
-            ft.Column([
-                ft.Row([
-                    ft.Text("Account Activity", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_900 if not is_dark else ft.Colors.WHITE),
-                ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                ft.Divider(height=1),
-                ft.Row([
-                    ft.Text("Account Created", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=150),
-                    ft.Text(format_date(profile_user["created_at"]), size=13, weight=ft.FontWeight.W_500),
-                ]),
-                ft.Row([
-                    ft.Text("Last Updated", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=150),
-                    ft.Text(format_datetime(profile_user["updated_at"]), size=13, weight=ft.FontWeight.W_500),
-                ]),
-                ft.Row([
-                    ft.Text("Last Login", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=150),
-                    ft.Text(format_datetime(profile_user["last_login"]), size=13, weight=ft.FontWeight.W_500),
-                ]),
-                ft.Row([
-                    ft.Text("Account Status", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400, width=150),
-                    ft.Text((profile_user["status"] or "Active").title(), size=13, weight=ft.FontWeight.W_500),
-                ]),
-            ], spacing=12),
-            padding=18,
-            expand=False,
-        )
-
-        top_row = ft.Row([
-            ft.Icon(ft.Icons.PERSON_OUTLINE, size=20, color=ft.Colors.BLUE_700),
-            ft.Column([
-                ft.Text("My Account", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_900 if not is_dark else ft.Colors.WHITE),
-                ft.Text("Manage your profile, account information, and security settings.", size=12, color=ft.Colors.BLUE_GREY_600 if not is_dark else ft.Colors.BLUE_GREY_300),
-            ], spacing=2, expand=True),
-            ft.OutlinedButton("Change Password", icon=ft.Icons.LOCK_RESET, on_click=open_change_password),
-            ft.ElevatedButton("Edit Profile", icon=ft.Icons.EDIT, on_click=lambda _: open_edit_profile_dialog()),
-        ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER)
-
-        content = ft.Column([
-            ft.Row([
-                ft.Text("My Account", size=12, color=ft.Colors.BLUE_GREY_500 if not is_dark else ft.Colors.BLUE_GREY_400),
-            ], spacing=4),
-            top_row,
-            profile_header,
-            ft.ResponsiveRow([
-                ft.Column([personal_information_card, security_card], col=6, spacing=16),
-                ft.Column([account_information_card, access_permissions_card], col=6, spacing=16),
-            ], run_spacing=16, spacing=16),
-            account_activity_card,
-        ], spacing=16, expand=False)
-
-        return ft.Column([content], expand=False)
 
     def qr_tracking_view():
         return build_qr_tracking_view(
@@ -2620,6 +2321,7 @@ def main(page: ft.Page, session=None):
             unlock_user=unlock_user if current_user_role == "Super Administrator" else None,
             reset_two_step=reset_two_step if has_permission("reset_passwords") else None,
             phone=is_phone(page),
+            phone_check=phone_check if current_user_role == "Super Administrator" else None,
         )
         office_table_holder.content = build_offices_table(
             office_management_data,
@@ -3573,6 +3275,25 @@ def main(page: ft.Page, session=None):
         dialog.open = True
         page.update()
 
+    def phone_check(user, result):
+        """Verify marks the number verified straight away; Undo marks it not verified."""
+        name = user.get("full_name") or user.get("username") or "This user"
+        try:
+            response = http.post(f"{BACKEND_URL}/auth/users/{user.get('id')}/phone-check", json={"result": result},
+                                 headers=get_admin_headers(), verify=False, timeout=15)
+            if response.status_code != 200:
+                detail = response.text
+                try:
+                    detail = response.json().get("detail", detail)
+                except Exception:
+                    pass
+                raise Exception(detail)
+            page.snack_bar = ft.SnackBar(ft.Text(f"{name}'s number is {'verified' if result == 'verified' else 'marked not verified'}."), open=True)
+            load_user_management_data()
+        except Exception as exc:
+            page.snack_bar = ft.SnackBar(ft.Text(f"Unable to update the phone number: {exc}"), open=True)
+            page.update()
+
     def unlock_user(user):
         def confirm_unlock():
             try:
@@ -4110,8 +3831,12 @@ def main(page: ft.Page, session=None):
         page.bgcolor = login_view.PAGE_BG
         page.padding = 0
 
-        username_field = login_view.login_field("Enter your username", ft.Icons.PERSON_OUTLINE, autofocus=True)
-        password_field = login_view.login_field("Enter your password", ft.Icons.LOCK_OUTLINE, password=True, can_reveal_password=True)
+        saved_username = login_view.remembered_username(page)
+        username_field = login_view.login_field("Enter your username", ft.Icons.PERSON_OUTLINE, autofocus=not saved_username,
+                                                value=saved_username)
+        password_field = login_view.login_field("Enter your password", ft.Icons.LOCK_OUTLINE, password=True, can_reveal_password=True,
+                                                autofocus=bool(saved_username))
+        remember_box = login_view.remember_me_box(bool(saved_username))
         # Shown when the backend asks for the second step; recovery codes go in the same field.
         code_field = login_view.login_field("6-digit code or recovery code", ft.Icons.PIN_OUTLINED, visible=False)
         code_box = login_view.field_box(code_field, login_view.field_height(page))
@@ -4142,6 +3867,7 @@ def main(page: ft.Page, session=None):
             current_user_role = role
             current_user_permissions = payload.get("permissions") or []
             login_attempt["done"] = True
+            login_view.remember_username(page, remember_box.value, (username_field.value or "").strip())
             save_session_state()
             if show_qr_authenticated_state():
                 return
@@ -4261,6 +3987,7 @@ def main(page: ft.Page, session=None):
                 on_login=attempt_login,
                 on_back=go_back,
                 system_name=site_name(),
+                remember_box=remember_box,
             )
         )
         page.update()

@@ -153,12 +153,40 @@ def _ribbon_background(content, compact):
     )
 
 
+REMEMBERED_USERNAME = "sb_remembered_username"
+
+
+def remembered_username(page):
+    """The username "Remember me" kept on this browser, or ""."""
+    try:
+        return page.client_storage.get(REMEMBERED_USERNAME) or ""
+    except Exception:
+        return ""
+
+
+def remember_username(page, remember, username):
+    """After a successful login: keep the username for next time, or forget it when the box is unticked.
+    Only the username: a password kept in the browser's storage could be read by anyone at that PC."""
+    try:
+        if remember and username:
+            page.client_storage.set(REMEMBERED_USERNAME, username)
+        else:
+            page.client_storage.remove(REMEMBERED_USERNAME)
+    except Exception:
+        pass
+
+
+def remember_me_box(checked):
+    return ft.Checkbox(label="Remember me", value=checked, label_style=ft.TextStyle(size=13, color=MUTED),
+                       active_color=FIELD_FOCUS)
+
+
 def field_height(page):
     return 57 if (page.width or 1024) <= 720 else 62
 
 
 def build_login_view(page, *, username_field, password_field, code_box, error_text, on_login, on_back,
-                     system_name="Legislative Document Tracking Management System"):
+                     system_name="Legislative Document Tracking Management System", remember_box=None):
     """code_box is field_box(code_field, field_height(page)); the caller shows it when the second step is needed.
     `system_name` is the name set in Settings."""
     width = page.width or 1024
@@ -216,6 +244,7 @@ def build_login_view(page, *, username_field, password_field, code_box, error_te
                 _label("Password"),
                 field_box(password_field, height),
                 ft.Container(height=12),
+                *([remember_box, ft.Container(height=4)] if remember_box is not None else []),
                 code_box,
                 error_text,
                 ft.Container(height=12),

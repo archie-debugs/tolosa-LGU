@@ -8,7 +8,6 @@ import inspect
 
 import flet as ft
 
-from frontend.admin.edit_profile import profile_changes
 from frontend.admin.registration import _field_style, _primary_button, error_detail, upload_finished
 
 from frontend.admin.tracking_ui import TrackingWidgets, local_time
@@ -54,13 +53,12 @@ def initials(profile):
     return "".join(part[0] for part in name.split()[:2]).upper() or "?"
 
 
-def build_employee_settings_view(page, *, profile, change_password, api=None, files=None, reload=None, profile_saved=None):
-    """`profile` is GET /auth/me. `change_password()` opens the existing dialog.
-    With `api` the profile's name and email can be saved (then `profile_saved(account)`) and the system's link and
-    QR code shared; with `files` (a PickerFiles) and `reload()` (rebuilds Settings) also the picture and email verification."""
+def build_employee_settings_view(page, *, profile, change_password, edit_profile=None, api=None, files=None, reload=None):
+    """`profile` is GET /auth/me. `change_password()` opens the existing dialog; `edit_profile()` opens My Account.
+    With `api` the system's link and QR code can be shared; with `files` (a PickerFiles) and `reload()` (rebuilds Settings) also the picture and email verification."""
     ui = TrackingWidgets(page)
     return _settings_page(ui, "Manage your profile, password and preferences.", [
-        ("Profile", [_profile_card(page, ui, profile, api, profile_saved or (reload and (lambda _: reload())),
+        ("Profile", [_profile_card(ui, profile, edit_profile,
                                    note="Your role, office and permissions are managed by a Super Administrator.",
                                    account=_Account(page, api, files, reload) if api and files and reload else None)]),
         ("Security", [_card(ui, "Change Password", "Keep your account secure.", ft.Icons.LOCK_RESET, [
@@ -78,15 +76,15 @@ def build_employee_settings_view(page, *, profile, change_password, api=None, fi
 
 
 def build_super_admin_settings_view(page, *, api, profile, change_password, two_step, open_page, pages,
-                                    files=None, reload=None, profile_saved=None):
+                                    edit_profile=None, files=None, reload=None):
     """`api(method, path, **kwargs)` returns parsed JSON or raises with the backend's detail.
     `two_step` is the two-step login row. `open_page(label)` opens a sidebar page; `pages` are the labels this user has.
     `files` (a PickerFiles) and `reload()` (rebuilds Settings) add the profile picture and email verification.
-    Saving the profile calls `profile_saved(account)`, or else `reload()`."""
+    `edit_profile()` opens My Account, where the name and email are changed."""
     ui = TrackingWidgets(page)
     links = [entry for entry in ADMIN_PAGES if entry[3] in pages]
     return _settings_page(ui, "Manage your account, administration and system configuration.", [
-        ("Profile", [_profile_card(page, ui, profile, api, profile_saved or (reload and (lambda _: reload())),
+        ("Profile", [_profile_card(ui, profile, edit_profile,
                                    account=_Account(page, api, files, reload) if files and reload else None)]),
         ("Security", [_card(ui, "Security & Sessions", "Your password, two-step login and sign-ins.", ft.Icons.SHIELD_OUTLINED, [
             _row(ui, "Password", ft.OutlinedButton("Change password", icon=ft.Icons.LOCK_RESET, on_click=lambda _: change_password())),
@@ -280,8 +278,8 @@ def _email_status(ui, profile):
 def _verify_email_box(ui, profile, account):
     """What the user still has to do to verify their email, with the buttons to do it."""
     if profile.get("email_temporary"):
-        text = ("Your account was made with a temporary email. Change it above to your own Gmail or Google "
-                "email and Save profile, then verify it here with Google.")
+        text = ("Your account was made with a temporary email. Press Edit profile and change it to your own Gmail or "
+                "Google email, then verify it here with Google.")
     else:
         text = "Prove this email is yours: press Verify with Google and sign in to Google with this email."
     return ft.Column([
@@ -299,41 +297,21 @@ def _labelled_field(ui, label, field, below=None):
                      spacing=6, col={"xs": 12, "sm": 6, "xl": 3})
 
 
-def _profile_card(page, ui, profile, api, saved, note=None, account=None):
-    """Your picture, name and email to change in place, and what a Super Administrator manages, read-only.
-    `saved(account)` runs once the backend has saved them."""
+def phone_status(profile):
+    """The line under your phone number: verified, waiting for a call, or how to add one."""
+    if not profile.get("phone"):
+        return "Add one with Edit profile."
+    if profile.get("phone_verified"):
+        return "Verified by a Super Administrator."
+    return "Not verified yet. A Super Administrator will call or text it to confirm."
+
+
+def _profile_card(ui, profile, edit_profile, note=None, account=None):
+    """Your picture and account, read-only; `edit_profile()` (My Account) is where the name and email change."""
     style = _field_style(ui)
-    temporary = bool(profile.get("email_temporary"))
-    # A temporary email starts the box empty, so the user types their own.
-    start = {"name": profile.get("full_name") or "", "email": "" if temporary else profile.get("email") or ""}
-    name = ft.TextField(hint_text="e.g. Juan Dela Cruz", value=start["name"], **style)
-    email = ft.TextField(hint_text="yourname@gmail.com", value=start["email"], **style)
-    message = ft.Text("", size=12, color=ft.Colors.RED_700, visible=False)
 
-    def read_only(value):
-        return ft.TextField(value=value, read_only=True, **{**style,
-                                                            "bgcolor": ui.tone("#F4F6F9", "#1B2430")})
-
-    def say(text):
-        message.value, message.visible = text, bool(text)
-        page.update()
-
-    def cancel(_):
-        name.value, email.value = start["name"], start["email"]
-        say("")
-
-    def save(_):
-        changes, problem = profile_changes(profile, name.value, email.value)
-        if problem:
-            return say(problem)
-        if not api:
-            return say("Saving is not available here.")
-        try:
-            account_now = api("PUT", "/auth/me", json=changes)
-        except Exception as exc:
-            return say(error_detail(exc)[0])
-        if saved:
-            saved(account_now)
+    def read_only(value, missing=None):
+        return ft.TextField(value=value, hint_text=missing, read_only=True, **{**style, "bgcolor": ui.tone("#F4F6F9", "#1B2430")})
 
     photo = [profile_picture(profile)]
     if account:
@@ -343,7 +321,7 @@ def _profile_card(page, ui, profile, api, saved, note=None, account=None):
             *([ft.TextButton("Remove", on_click=account.remove_picture)] if profile.get("avatar") else []),
             ft.Text("JPG or PNG.", size=12, color=ui.muted_color()),
         ]
-    hint = "You can change your name and email."
+    hint = "Press Edit profile to change your name, email and phone number in My Account."
     if note:
         hint = f"{hint} {note}"
     return ft.Container(
@@ -355,8 +333,10 @@ def _profile_card(page, ui, profile, api, saved, note=None, account=None):
             ], spacing=2),
             ft.Row(photo, spacing=16, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.ResponsiveRow([
-                _labelled_field(ui, "Full name", name),
-                _labelled_field(ui, "Email", email, ft.Row([_email_status(ui, profile)])),
+                _labelled_field(ui, "Full name", read_only(profile.get("full_name") or "Not provided")),
+                _labelled_field(ui, "Email", read_only(profile.get("email") or "Not provided"), ft.Row([_email_status(ui, profile)])),
+                _labelled_field(ui, "Phone number", read_only(profile.get("phone") or "", "No phone number yet"),
+                                ft.Text(phone_status(profile), size=11, color=ui.muted_color())),
                 _labelled_field(ui, "Username", read_only(profile.get("username") or "Not provided")),
                 _labelled_field(ui, "Account created", read_only(format_datetime(profile.get("created_at")))),
                 _labelled_field(ui, "Role", read_only(profile.get("role") or "Not provided")),
@@ -364,13 +344,11 @@ def _profile_card(page, ui, profile, api, saved, note=None, account=None):
             ], spacing=16, run_spacing=16),
             *([_verify_email_box(ui, profile, account)] if account and not profile.get("email_verified") else []),
             *([account.message] if account else []),
-            message,
             _note(ui, hint),
             ft.Divider(height=1, color=ui.line_color()),
             ft.Row([
-                ft.OutlinedButton("Cancel", on_click=cancel, height=44, style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10))),
-                _primary_button("Save profile", None, save),
-            ], spacing=10, alignment=ft.MainAxisAlignment.END),
+                _primary_button("Edit profile", ft.Icons.EDIT_OUTLINED, lambda _: edit_profile()),
+            ], alignment=ft.MainAxisAlignment.END, visible=bool(edit_profile)),
         ], spacing=20),
         padding=24,
         bgcolor=ui.card_color(),
