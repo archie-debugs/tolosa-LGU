@@ -119,7 +119,7 @@ PROFILE = {
     "office": "Treasury Office", "status": "Active", "last_login": "2026-10-20T01:00:00+00:00",
 }
 
-ADMIN_SECTIONS = ["Administration", "Security & Sessions", "System Configuration", "System Information",
+ADMIN_SECTIONS = ["Administration", "System Configuration", "System Information",
                   "User & Permission Management", "Office Management", "Audit Logs", "Active Sessions"]
 
 
@@ -171,7 +171,7 @@ def test_employee_settings_show_profile_password_security_and_preferences_only()
     view, actions = employee_view()
     shown = words(view)
 
-    for section in ["My Profile", "Change Password", "Personal Security", "Preferences"]:
+    for section in ["My Profile", "Password & Sign-in", "Preferences"]:
         assert section in shown
     assert {"Treasury Office", "Employee"} <= read_only_values(view)
     for admin_only in ADMIN_SECTIONS + ["Two-step login", "Migration version"]:
@@ -312,3 +312,49 @@ def test_the_profile_shows_the_phone_number_or_says_there_is_none_yet():
     assert "Not verified yet. A Super Administrator will call or text it to confirm." in words(view)
     view, _ = employee_view(phone="0917 123 4567", phone_verified=True)
     assert "Verified by a Super Administrator." in words(view)
+
+
+class SecurityApi(FakeApi):
+    def __init__(self, sessions):
+        super().__init__()
+        self.sessions = sessions
+
+    def __call__(self, method, path, **kwargs):
+        self.calls.append((method, path))
+        if path == "/auth/me/sessions":
+            return self.sessions
+        if path == "/auth/me/logins":
+            assert kwargs == {"params": {"limit": 5}}  # Settings shows only the latest few
+            return {"items": [{"at": "2026-12-17T01:00:00+00:00", "result": "Signed in", "device": "Chrome on Windows", "ip": "100.1.2.3"},
+                              {"at": "2026-12-16T01:00:00+00:00", "result": "Wrong password", "device": None, "ip": None}],
+                    "more": True}
+        if path == "/auth/me/sessions/sign-out-others":
+            self.sessions = [s for s in self.sessions if s["current"]]
+            return {"signed_out": 1}
+        return {}
+
+
+def security_view(api, **profile):
+    return build_employee_settings_view(DummyPage(), profile={**PROFILE, **profile}, change_password=lambda: None, api=api)
+
+
+def test_the_security_tab_lists_password_age_two_step_policy_email_recovery_and_alerts():
+    shown = words(security_view(None, two_step_required=True, password_changed_at=None))
+    for text in ["Password & Sign-in", "Not changed since the account was made", "Account recovery", "Sign-in alerts",
+                 "Required for your role. With the authenticator off, you confirm with Google at each login."]:
+        assert text in shown
+    shown = words(security_view(None, password_changed_at="2026-12-01T02:00:00+00:00"))
+    assert any(w.startswith("Last changed Dec 01, 2026") for w in shown)
+
+
+def test_your_devices_shows_this_device_and_signs_out_the_others():
+    api = SecurityApi([{"device": "Chrome on Windows", "ip": "100.1.2.3", "last_active": "2026-12-17T01:00:00+00:00", "current": True},
+                       {"device": "Safari on iPhone", "ip": "100.9.9.9", "last_active": "2026-12-16T01:00:00+00:00", "current": False}])
+    view = security_view(api)
+    shown = words(view)
+    assert {"Your Devices", "Chrome on Windows", "Safari on iPhone", "This device", "Login History", "Wrong password"} <= set(shown)
+    button = buttons(view, "Sign out of all other devices")[0]
+    assert not button.disabled
+    button.on_click(None)
+    assert ("POST", "/auth/me/sessions/sign-out-others") in api.calls
+    assert "Safari on iPhone" not in words(view) and buttons(view, "Sign out of all other devices")[0].disabled

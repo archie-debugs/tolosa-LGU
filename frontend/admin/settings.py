@@ -53,7 +53,7 @@ def initials(profile):
     return "".join(part[0] for part in name.split()[:2]).upper() or "?"
 
 
-def build_employee_settings_view(page, *, profile, change_password, edit_profile=None, api=None, files=None, reload=None):
+def build_employee_settings_view(page, *, profile, change_password, edit_profile=None, api=None, files=None, reload=None, two_step=None):
     """`profile` is GET /auth/me. `change_password()` opens the existing dialog; `edit_profile()` opens My Account.
     With `api` the system's link and QR code can be shared; with `files` (a PickerFiles) and `reload()` (rebuilds Settings) also the picture and email verification."""
     ui = TrackingWidgets(page)
@@ -61,15 +61,7 @@ def build_employee_settings_view(page, *, profile, change_password, edit_profile
         ("Profile", [_profile_card(ui, profile, edit_profile,
                                    note="Your role, office and permissions are managed by a Super Administrator.",
                                    account=_Account(page, api, files, reload) if api and files and reload else None)]),
-        ("Security", [_card(ui, "Change Password", "Keep your account secure.", ft.Icons.LOCK_RESET, [
-            _row(ui, "Password", ft.OutlinedButton("Change password", icon=ft.Icons.LOCK_RESET, on_click=lambda _: change_password())),
-            _note(ui, "Changing your password signs you out on every other device."),
-        ]),
-        _card(ui, "Personal Security", "Your recent sign-in activity.", ft.Icons.SHIELD_OUTLINED, [
-            _row(ui, "Last login", _value(ui, format_datetime(profile.get("last_login")))),
-            _row(ui, "Account status", _status(ui, profile.get("status") or "Active")),
-            _note(ui, "If you see a sign-in you don't recognise, change your password and tell a Super Administrator.", ft.Icons.WARNING_AMBER),
-        ])]),
+        ("Security", _security_cards(page, ui, api, profile, change_password, two_step, super_admin=False)),
         ("Preferences", [_preferences_card(ui)]),
         *([("Share", [share_system_card(page, ui, api)])] if api else []),
     ])
@@ -86,18 +78,132 @@ def build_super_admin_settings_view(page, *, api, profile, change_password, two_
     return _settings_page(ui, "Manage your account, administration and system configuration.", [
         ("Profile", [_profile_card(ui, profile, edit_profile,
                                    account=_Account(page, api, files, reload) if files and reload else None)]),
-        ("Security", [_card(ui, "Security & Sessions", "Your password, two-step login and sign-ins.", ft.Icons.SHIELD_OUTLINED, [
-            _row(ui, "Password", ft.OutlinedButton("Change password", icon=ft.Icons.LOCK_RESET, on_click=lambda _: change_password())),
-            two_step,
-            _row(ui, "Last login", _value(ui, format_datetime(profile.get("last_login")))),
-            _note(ui, "Changing your password signs you out on every other device. See everyone's sessions in Active Sessions."),
-        ])]),
+        ("Security", _security_cards(page, ui, api, profile, change_password, two_step, super_admin=True)),
         ("Preferences", [_preferences_card(ui)]),
         ("Administration", [_card(ui, "Administration", "User, office, session and audit management have their own pages.",
                                   ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, [_admin_link(ui, entry, open_page) for entry in links] or [
                                       ui.empty_box("Your account has none of the administration pages.")])]),
         ("System", [_system_configuration_card(page, ui, api), _retention_card(page, ui, api)]),
         ("About", [share_system_card(page, ui, api), _system_information_card(ui, api)]),
+    ])
+
+
+def _security_cards(page, ui, api, profile, change_password, two_step, *, super_admin):
+    """The Security tab: password and sign-in settings, where you are signed in, and your recent logins.
+    Without `api` (only in tests) the devices and history cards are left out."""
+    muted = ui.muted_color()
+    changed = profile.get("password_changed_at")
+    rows = [
+        _row(ui, "Password", ft.Row([
+            ft.OutlinedButton("Change password", icon=ft.Icons.LOCK_RESET, on_click=lambda _: change_password()),
+            ft.Text(f"Last changed {format_datetime(changed)}" if changed else "Not changed since the account was made",
+                    size=12, color=muted),
+        ], spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)),
+    ]
+    if two_step is not None:
+        rows.append(two_step)
+    if profile.get("two_step_required"):
+        rows.append(_row(ui, "", ft.Text("Required for your role. With the authenticator off, you confirm with Google at each login.",
+                                         size=12, color=muted)))
+    rows += [
+        _row(ui, "Email", ft.Row([_email_status(ui, profile), *([] if profile.get("email_verified") else [
+            ft.Text("Verify it in the Profile tab.", size=12, color=muted)])], spacing=10, tight=True)),
+        _text_row(ui, "Account recovery", (
+            "Lost your authenticator? Use one of your recovery codes. Forgot your password? Another Super Administrator can reset it."
+            if super_admin else
+            "Forgot your password or lost your authenticator? A Super Administrator can reset it in Users & Roles.")),
+        _text_row(ui, "Sign-in alerts", "On: you get a notification when your account signs in from a new device "
+                                        "or is locked after failed logins."),
+        _row(ui, "Last login", _value(ui, format_datetime(profile.get("last_login")))),
+    ]
+    cards = [_card(ui, "Password & Sign-in", "Your password, two-step login and how to get back in.", ft.Icons.SHIELD_OUTLINED, rows)]
+    if api is not None:
+        cards += [_devices_card(page, ui, api, super_admin), _login_history_card(ui, api, super_admin)]
+    return cards
+
+
+def _text_row(ui, label, text):
+    """_row for a long sentence: it wraps inside the row (a wrapping Row cannot hold an expanding Text)."""
+    return ft.Row([ft.Text(label, size=12, color=ui.muted_color(), width=LABEL_WIDTH),
+                   ft.Text(text, size=12, color=ui.body_color(), expand=True)], spacing=12)
+
+
+def _load(api, path):
+    try:
+        return api("GET", path) or [], None
+    except Exception as exc:
+        return [], str(exc)
+
+
+def _devices_card(page, ui, api, super_admin):
+    """Where this account is signed in now, with Sign out of all other devices."""
+    holder = ft.Column(spacing=10)
+
+    def fill():
+        sessions, problem = _load(api, "/auth/me/sessions")
+        others = sum(not s.get("current") for s in sessions)
+        lines = []
+        for s in sessions:
+            phone = any(word in (s.get("device") or "") for word in ("Android", "iPhone", "iPad"))
+            lines.append(ft.Row([
+                ft.Icon(ft.Icons.SMARTPHONE if phone else ft.Icons.COMPUTER, color=ui.accent()),
+                ft.Column([
+                    ft.Row([_value(ui, s.get("device") or "Unknown device"),
+                            *([ui.chip("This device", ft.Colors.GREEN_700)] if s.get("current") else [])], spacing=8, tight=True),
+                    ft.Text(" · ".join(part for part in (s.get("ip"), f"Active {format_datetime(s.get('last_active'))}") if part),
+                            size=12, color=ui.muted_color()),
+                ], spacing=2, expand=True),
+            ], vertical_alignment=ft.CrossAxisAlignment.CENTER))
+        holder.controls = [
+            *(lines or [ui.empty_box(f"Couldn't load your devices: {problem}" if problem else "No signed-in devices.")]),
+            ft.Row([ft.OutlinedButton("Sign out of all other devices", icon=ft.Icons.LOGOUT, disabled=not others,
+                                      on_click=sign_out_others)]),
+            _note(ui, "Changing your password also signs you out everywhere else."
+                  + (" See everyone's sessions in Active Sessions." if super_admin else "")),
+        ]
+
+    def sign_out_others(_):
+        try:
+            done = api("POST", "/auth/me/sessions/sign-out-others").get("signed_out", 0)
+            message = f"Signed out of {done} other device{'' if done == 1 else 's'}."
+        except Exception as exc:
+            message = f"Couldn't sign out the other devices: {exc}"
+        fill()
+        if ui.page:
+            ui.page.snack_bar = ft.SnackBar(ft.Text(message), open=True)
+            ui.page.update()
+
+    fill()
+    return _card(ui, "Your Devices", "Where your account is signed in now.", ft.Icons.DEVICES_OUTLINED, [holder])
+
+
+LOGINS_SHOWN = 5
+
+
+def login_row(ui, entry):
+    """One login: when, what happened (green when signed in) and from where."""
+    ok = entry.get("result") == "Signed in"
+    return ft.Row([
+        ft.Text(format_datetime(entry.get("at")), size=12, color=ui.body_color(), width=LABEL_WIDTH),
+        ui.chip(entry.get("result") or "-", ft.Colors.GREEN_700 if ok else ft.Colors.RED_700),
+        ft.Text(" · ".join(part for part in (entry.get("device"), entry.get("ip")) if part), size=12, color=ui.muted_color(),
+                expand=True),
+    ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+
+def _login_history_card(ui, api, super_admin):
+    """The latest few logins only; the whole list is in Users & Roles, for a Super Administrator."""
+    try:
+        logins, problem = (api("GET", "/auth/me/logins", params={"limit": LOGINS_SHOWN}) or {}).get("items") or [], None
+    except Exception as exc:
+        logins, problem = [], str(exc)
+    full_list = ("See anyone's full history in Users & Roles: ⋮ → Login History." if super_admin
+                 else "A Super Administrator can see your full history.")
+    return _card(ui, "Login History", f"Your {LOGINS_SHOWN} latest sign-ins and failed attempts.", ft.Icons.HISTORY, [
+        *([login_row(ui, entry) for entry in logins] or [
+            ui.empty_box(f"Couldn't load your login history: {problem}" if problem else "No logins yet.")]),
+        ft.Text(full_list, size=12, color=ui.muted_color()),
+        _note(ui, "See a sign-in you don't recognise? Change your password, then sign out of all other devices.", ft.Icons.WARNING_AMBER),
     ])
 
 

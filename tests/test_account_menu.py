@@ -201,3 +201,74 @@ def test_a_super_admin_marks_a_phone_verified_and_a_new_number_needs_checking_ag
     check("verified")
     assert check("unverified").json()["phone_verified"] is False
     assert check("wrong_number").status_code == 422
+
+
+CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/604.1"
+
+
+def device_login(client, agent, ip="100.1.2.3", password="pw123456"):
+    return client.post("/auth/login", data={"username": "ana", "password": password, "device": agent, "ip": ip})
+
+
+def bearer(response):
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def test_your_devices_and_signing_out_the_others(client):
+    laptop = bearer(device_login(client, CHROME))
+    phone = bearer(device_login(client, IPHONE, ip="100.9.9.9"))
+
+    sessions = client.get("/auth/me/sessions", headers=laptop).json()
+    assert [(s["device"], s["ip"], s["current"]) for s in sessions] == [
+        ("Safari on iPhone", "100.9.9.9", False), ("Chrome on Windows", "100.1.2.3", True)]
+
+    assert client.post("/auth/me/sessions/sign-out-others", headers=laptop).json() == {"signed_out": 1}
+    assert client.get("/auth/me", headers=phone).status_code == 401
+    assert [s["current"] for s in client.get("/auth/me/sessions", headers=laptop).json()] == [True]
+
+
+def test_login_history_lists_sign_ins_and_failed_attempts_newest_first(client):
+    bearer(device_login(client, CHROME))
+    assert device_login(client, CHROME, password="wrong").status_code == 401
+    headers = bearer(device_login(client, CHROME))
+    history = client.get("/auth/me/logins", headers=headers).json()
+    assert [(h["result"], h["device"]) for h in history["items"]] == [
+        ("Signed in", "Chrome on Windows"), ("Wrong password", None), ("Signed in", "Chrome on Windows")]
+    assert history["more"] is False
+
+
+def test_settings_gets_the_latest_five_and_a_super_admin_pages_through_the_rest(client):
+    for _ in range(7):
+        bearer(device_login(client, CHROME))
+    ana = bearer(device_login(client, CHROME))
+    mine = client.get("/auth/me/logins", headers=ana).json()
+    assert len(mine["items"]) == 5 and mine["more"] is True
+
+    ana_id = client.get("/auth/me", headers=ana).json()["id"]
+    admin = headers_for(client, "admin")
+    first = client.get(f"/auth/users/{ana_id}/logins", headers=admin, params={"limit": 6}).json()
+    rest = client.get(f"/auth/users/{ana_id}/logins", headers=admin, params={"offset": 6, "limit": 6}).json()
+    assert (len(first["items"]), first["more"], len(rest["items"]), rest["more"]) == (6, True, 2, False)
+    assert client.get(f"/auth/users/{ana_id}/logins", headers=ana).status_code == 403
+
+
+def test_a_sign_in_from_a_new_device_notifies_the_account(client):
+    headers = bearer(device_login(client, CHROME))
+    bearer(device_login(client, CHROME))  # the same browser again: no alert
+    assert not [i for i in client.get("/notifications", headers=headers).json()["items"] if i["kind"] == "security"]
+
+    bearer(device_login(client, IPHONE, ip="100.9.9.9"))
+    alerts = [i for i in client.get("/notifications", headers=headers).json()["items"] if i["kind"] == "security"]
+    assert len(alerts) == 1 and alerts[0]["title"] == "New sign-in to your account"
+    assert "Safari on iPhone (100.9.9.9)" in alerts[0]["message"]
+    admin = headers_for(client, "admin")
+    assert not [i for i in client.get("/notifications", headers=admin).json()["items"] if i["kind"] == "security"]
+
+
+def test_the_password_change_date_is_kept(client):
+    headers = headers_for(client)
+    assert client.get("/auth/me", headers=headers).json()["password_changed_at"] is None
+    assert change_password(client, headers).status_code == 200
+    assert client.get("/auth/me", headers=headers).json()["password_changed_at"]

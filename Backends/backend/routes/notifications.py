@@ -28,6 +28,9 @@ RECENT_CLOSED_HANDOFF_DAYS = 7
 MAX_ITEMS = 30
 # How long before its date an archived temporary document shows up as due for deletion soon.
 TEMPORARY_WARNING_DAYS = 7
+# How long a sign-in from a new device, or a lockout, stays in the account's own notifications.
+SECURITY_ALERT_DAYS = 7
+SECURITY_ALERTS = {"NEW_DEVICE_LOGIN": "New sign-in to your account", "ACCOUNT_LOCKED": "Failed logins to your account"}
 
 
 def _aware(value):
@@ -194,6 +197,20 @@ def _feedback_items(db):
     return items
 
 
+def _security_items(db, user, now):
+    """Sign-ins from a new device and lockouts after failed logins, for the account they happened to."""
+    entries = db.query(models.AuditLog).filter(
+        models.AuditLog.target_id == user.username, models.AuditLog.action.in_(list(SECURITY_ALERTS)),
+        models.AuditLog.created_at >= now - timedelta(days=SECURITY_ALERT_DAYS),
+    ).order_by(models.AuditLog.id.desc()).limit(MAX_ITEMS)
+    return [{
+        "id": f"security:{entry.id}", "kind": "security", "document_id": None, "tracking_number": "Security",
+        "title": SECURITY_ALERTS[entry.action],
+        "message": (entry.details or "") + ". Not you? Change your password and sign out of other devices in Settings.",
+        "at": _aware(entry.created_at).isoformat(),
+    } for entry in entries]
+
+
 def _system_items(db, now, today):
     items = []
     for handoff in _pending_handoffs(db):
@@ -227,6 +244,7 @@ def list_notifications(db: Session = Depends(get_db), current_user: models.User 
         items += _temporary_items(db, today)
     if normalize_user_role(current_user.role) == "Super Administrator":
         items += _feedback_items(db)
+    items += _security_items(db, current_user, now)
     items.sort(key=lambda item: item["at"], reverse=True)
     # Priority items come first and are never cut off by MAX_ITEMS.
     priority = [item for item in items if item.get("priority")]

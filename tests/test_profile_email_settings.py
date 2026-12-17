@@ -274,7 +274,7 @@ def settings_view(**profile):
     page.launch_url = lambda url: calls.append(("OPEN", url))
 
     def api(method, path, **kwargs):
-        if path != "/system-link":  # the share card's own call
+        if path not in ("/system-link", "/auth/me/sessions", "/auth/me/logins"):  # the share and Security cards load these
             calls.append((method, path, kwargs.get("json")))
         if path == "/documents/uploads/create_tmp_uploads":
             return {"files": [{"ok": True, "tmp_name": "tmp_1_me.png", "upload_url": "https://x/up"}]}
