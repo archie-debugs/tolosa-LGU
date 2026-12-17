@@ -1,4 +1,5 @@
 import base64
+import json
 import io
 import os
 import re
@@ -64,6 +65,23 @@ class ProfileUpdate(BaseModel):
     full_name: str = ""
     email: str = ""
     phone: str | None = None  # None leaves it as it is; "" removes it
+
+
+# Settings -> Preferences: each one's choices, the first being the default. The frontend has the same list.
+PREFERENCE_OPTIONS = {
+    "appearance": ("Light", "Dark", "System Default"),
+    "landing_page": ("Dashboard", "Documents", "QR Tracking"),
+    "records_per_page": ("10", "25", "50", "100"),
+    "guided_tours": ("Enable", "Disable"),
+}
+
+
+def _preferences(user):
+    try:
+        saved = json.loads(user.preferences or "{}")
+    except ValueError:
+        saved = {}
+    return {key: saved.get(key) if saved.get(key) in choices else choices[0] for key, choices in PREFERENCE_OPTIONS.items()}
 
 
 class PhoneCheck(BaseModel):
@@ -573,6 +591,7 @@ def _my_account(user: models.User) -> dict:
         "two_step_recovery_codes_left": two_step.recovery_codes_left(getattr(user, "totp_recovery_codes", None)),
         "two_step_required": two_step_required(user),
         "password_changed_at": user.password_changed_at.isoformat() if user.password_changed_at else None,
+        "preferences": _preferences(user),
     }
 
 
@@ -624,6 +643,19 @@ def update_my_account(
             details=f"{user.username} updated their own profile; fields={','.join(changed)}",
         )
     return _my_account(user)
+
+
+@router.put("/auth/me/preferences")
+def update_my_preferences(changes: dict[str, str], db: Session = Depends(get_db),
+                          current_user: models.User = Depends(get_current_user)):
+    """Change some of your preferences; the others stay. Returns all of them."""
+    for key, value in changes.items():
+        if value not in PREFERENCE_OPTIONS.get(key, ()):
+            raise HTTPException(status_code=400, detail=f"{value!r} is not a choice for {key}.")
+    user = db.query(models.User).filter(models.User.id == current_user.id).one()
+    user.preferences = json.dumps({**_preferences(user), **changes})
+    db.commit()
+    return _preferences(user)
 
 
 @router.post("/auth/me/password")

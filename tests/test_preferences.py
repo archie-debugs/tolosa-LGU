@@ -1,0 +1,59 @@
+import frontend.admin.app  # noqa: F401  (Flet shims)
+import flet as ft
+
+from frontend.admin import preferences, system_help
+from frontend.admin.settings import build_employee_settings_view
+from frontend.admin.system_help import click_handlers, walk
+from tests.test_account_menu_ui import DummyPage
+from tests.test_system_help import Key, texts
+
+PROFILE = {"username": "ana", "full_name": "Ana Bautista", "email": "ana@example.com", "role": "Employee", "status": "Active"}
+
+
+def test_preferences_default_and_ignore_unknown_choices():
+    page = DummyPage()
+    assert preferences.get(page, "records_per_page") == "10"
+    preferences.remember(page, {"appearance": "Dark", "records_per_page": "7"})
+    assert (preferences.get(page, "appearance"), preferences.get(page, "records_per_page")) == ("Dark", "10")
+    assert preferences.apply_appearance(page) is True and page.theme_mode == ft.ThemeMode.DARK
+    assert page.client_storage.get("sb_night_mode") is True
+    page.platform_brightness = ft.Brightness.LIGHT
+    preferences.remember(page, {"appearance": "System Default"})
+    assert preferences.wants_dark(page) is False
+
+
+def pill(view, label):
+    return next(c for c in walk(view) if isinstance(c, ft.Container) and isinstance(c.content, ft.Text) and c.content.value == label
+                and click_handlers(c))
+
+
+def click(control):
+    for handler in click_handlers(control):
+        handler(None)
+
+
+def test_a_pill_saves_the_choice_and_the_preview_follows():
+    page, calls, reloads = DummyPage(), [], []
+
+    def api(method, path, **kwargs):
+        calls.append((method, path, kwargs.get("json")))
+        return {**{k: preferences.get(page, k) for k in preferences.OPTIONS}, **(kwargs.get("json") or {})} if path == "/auth/me/preferences" else {}
+
+    view = build_employee_settings_view(page, profile=PROFILE, change_password=lambda: None, api=api, reload=lambda: reloads.append(1))
+    assert "Showing 1-10 of 240" in texts(view)
+    click(pill(view, "50"))
+    assert calls[-1] == ("PUT", "/auth/me/preferences", {"records_per_page": "50"})
+    assert preferences.get(page, "records_per_page") == "50" and "Showing 1-50 of 240" in texts(view)
+    assert not reloads
+    click(pill(view, "Dark"))  # a new appearance redraws the whole workspace
+    assert reloads == [1] and page.theme_mode == ft.ThemeMode.DARK
+
+
+def test_turning_guided_tours_off_hides_show_me_how():
+    page = DummyPage()
+    preferences.remember(page, {"guided_tours": "Disable"})
+    help_layer = system_help.mount(page, screen=lambda: "Documents", user="clerk", role="Employee", is_dark=False,
+                                   send_feedback=lambda payload: (True, {}))
+    help_layer["keys"](Key("F1"))
+    shown = texts(help_layer["layer"])
+    assert "Help for Documents" in shown and "Show me how this screen works" not in shown

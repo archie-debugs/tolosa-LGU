@@ -22,6 +22,7 @@ from datetime import datetime
 import flet as ft
 import requests
 
+from frontend.admin import preferences
 from frontend.admin.admin_shell import PANEL_ANIMATION_MS
 from frontend.help_feedback import HELP, feedback_form
 
@@ -496,14 +497,15 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
 
     def this_screen():
         name = screen()
+        tours_on = preferences.get(page, "guided_tours") == "Enable"  # Settings -> Preferences
         return ft.Column([
-            ft.Container(
+            *([] if not tours_on else [ft.Container(
                 ft.Row([ft.Icon(ft.Icons.TOUR_OUTLINED, color=ft.Colors.WHITE),
                         ft.Column([ft.Text("Show me how this screen works", size=14, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
                                    ft.Text(f"A short tour of {name}", size=12, color=ft.Colors.with_opacity(0.85, ft.Colors.WHITE))],
                                   spacing=2, expand=True),
                         ft.Icon(ft.Icons.PLAY_ARROW, color=ft.Colors.WHITE)], spacing=12),
-                padding=14, border_radius=12, bgcolor=ft.Colors.BLUE_700, ink=True, on_click=lambda _: start_tour()),
+                padding=14, border_radius=12, bgcolor=ft.Colors.BLUE_700, ink=True, on_click=lambda _: start_tour())]),
             ft.Text(f"Help for {name}", size=13, color=muted),
             *[article_card(a) for a in articles_for(name)],
         ], spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)

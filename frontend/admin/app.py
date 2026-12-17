@@ -191,6 +191,7 @@ from frontend.admin.qr_tracking import build_qr_tracking_view
 from frontend.admin.announcements import build_announcements_view
 from frontend.admin.settings import build_employee_settings_view, build_super_admin_settings_view
 from frontend.admin.my_account import build_my_account_view
+from frontend.admin import preferences
 from frontend.admin.todays_documents import build_archived_temporary_view, build_todays_documents_view
 from frontend.admin.admin_shell import MENU_SECTION, render_shell
 from frontend.admin.change_password import open_change_password_dialog
@@ -2365,8 +2366,8 @@ def main(page: ft.Page, session=None):
     user_page_size = ft.Dropdown(
         label="Per page",
         width=110,
-        options=[ft.dropdown.Option(size) for size in ("10", "25", "50", "All")],
-        value="10",
+        options=[ft.dropdown.Option(size) for size in ("10", "25", "50", "100", "All")],
+        value=preferences.get(page, "records_per_page"),
         on_change=update_users_role_view,
     )
     user_count_text = ft.Text("")
@@ -3360,7 +3361,27 @@ def main(page: ft.Page, session=None):
                 current_profile.update(backend_api("GET", "/auth/me"))
             except Exception:
                 pass
+            preferences.remember(page, current_profile.get("preferences"))
         return current_profile
+
+    def open_first_page():
+        """The account's landing page from Settings -> Preferences, or its first page when it can't open that one."""
+        load_current_profile(force=True)
+        preferences.apply_appearance(page)
+        nav_items[:] = build_nav_items()
+        if not nav_items:
+            show_shell(ft.Column([ft.Text("No available modules for this account.")]), initial_selected_index=0)
+            return
+        wanted = preferences.get(page, "landing_page")
+        index = next((i for i, item in enumerate(nav_items) if item[1] == wanted), 0)
+        show_shell(nav_items[index][2](), initial_selected_index=index)
+
+    def save_night_mode(dark):
+        """The profile menu's Night mode switch is the Appearance preference too."""
+        try:
+            preferences.remember(page, backend_api("PUT", "/auth/me/preferences", json={"appearance": "Dark" if dark else "Light"}))
+        except Exception:
+            pass
 
     def email_notice(profile):
         """Above every page until the email is verified: what to do, and a way to Settings."""
@@ -3396,6 +3417,7 @@ def main(page: ft.Page, session=None):
                 "avatar": profile.get("avatar"),
                 "on_change_password": open_change_password,
                 "notice": email_notice(profile),
+                "on_night_mode": save_night_mode,
             },
             notifications={
                 # The bell keeps checking every 30s; once signed out it has nothing to ask for.
@@ -3896,12 +3918,7 @@ def main(page: ft.Page, session=None):
                 from frontend.employee.app import main as employee_main
                 employee_main(page, session=payload)
                 return
-            nav_items[:] = build_nav_items()
-            if nav_items:
-                initial_view = nav_items[0][2]()
-            else:
-                initial_view = ft.Column([ft.Text("No available modules for this account.")])
-            show_shell(initial_view, initial_selected_index=0)
+            open_first_page()
             show_retention_popup()
             if role not in {"Super Administrator", "Employee", "SB Member"}:
                 page.snack_bar = ft.SnackBar(ft.Text("Your account is not approved for access yet."), open=True)
@@ -4189,9 +4206,7 @@ def main(page: ft.Page, session=None):
                 })
                 return True
             refresh_runtime_token_if_needed(force=True)
-            nav_items[:] = build_nav_items()
-            initial_view = nav_items[0][2]() if nav_items else ft.Column([ft.Text("No available modules for this account.")])
-            show_shell(initial_view, initial_selected_index=0)
+            open_first_page()
             show_retention_popup()
             return True
         except Exception:
@@ -4208,9 +4223,7 @@ def main(page: ft.Page, session=None):
             if runtime_token and not show_qr_authenticated_state():
                 leave_qr_document()
             return
-        nav_items[:] = build_nav_items()
-        initial_view = nav_items[0][2]() if nav_items else ft.Column([ft.Text("No available modules for this account.")])
-        show_shell(initial_view, initial_selected_index=0)
+        open_first_page()
         show_retention_popup()
     elif not restore_saved_session():
         show_login()
