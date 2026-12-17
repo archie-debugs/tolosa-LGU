@@ -234,8 +234,24 @@ def test_login_history_lists_sign_ins_and_failed_attempts_newest_first(client):
     assert device_login(client, CHROME, password="wrong").status_code == 401
     headers = bearer(device_login(client, CHROME))
     history = client.get("/auth/me/logins", headers=headers).json()
-    assert [(h["result"], h["device"]) for h in history] == [
+    assert [(h["result"], h["device"]) for h in history["items"]] == [
         ("Signed in", "Chrome on Windows"), ("Wrong password", None), ("Signed in", "Chrome on Windows")]
+    assert history["more"] is False
+
+
+def test_settings_gets_the_latest_five_and_a_super_admin_pages_through_the_rest(client):
+    for _ in range(7):
+        bearer(device_login(client, CHROME))
+    ana = bearer(device_login(client, CHROME))
+    mine = client.get("/auth/me/logins", headers=ana).json()
+    assert len(mine["items"]) == 5 and mine["more"] is True
+
+    ana_id = client.get("/auth/me", headers=ana).json()["id"]
+    admin = headers_for(client, "admin")
+    first = client.get(f"/auth/users/{ana_id}/logins", headers=admin, params={"limit": 6}).json()
+    rest = client.get(f"/auth/users/{ana_id}/logins", headers=admin, params={"offset": 6, "limit": 6}).json()
+    assert (len(first["items"]), first["more"], len(rest["items"]), rest["more"]) == (6, True, 2, False)
+    assert client.get(f"/auth/users/{ana_id}/logins", headers=ana).status_code == 403
 
 
 def test_a_sign_in_from_a_new_device_notifies_the_account(client):

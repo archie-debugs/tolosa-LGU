@@ -1143,22 +1143,38 @@ def sign_out_my_other_sessions(token: str | None = Depends(oauth2_scheme), db: S
     return {"signed_out": len(others)}
 
 
-LOGIN_HISTORY_SIZE = 15
+def _login_history(db, user, offset, limit):
+    """`user`'s sign-ins (each session) and failed or blocked attempts, newest first: one page of them,
+    and whether there are older ones."""
+    offset, limit = max(0, offset), min(max(1, limit), 100)
+    wanted = offset + limit + 1  # one more than the page shows says whether there are more
+    signed_in = [{"at": _aware(session.created_at).isoformat(), "result": "Signed in", "device": device_name(session.user_agent),
+                  "ip": session.ip_address}
+                 for session in db.query(models.UserSession).filter(models.UserSession.user_id == user.id)
+                 .order_by(models.UserSession.created_at.desc()).limit(wanted)]
+    results = {"FAILED_LOGIN": "Wrong password", "LOGIN_BLOCKED": "Blocked while locked", "ACCOUNT_LOCKED": "Locked after failed logins"}
+    failed = [{"at": _aware(entry.created_at).isoformat(), "result": results[entry.action], "device": None, "ip": None}
+              for entry in db.query(models.AuditLog).filter(models.AuditLog.target_id == user.username,
+                                                            models.AuditLog.action.in_(list(results)))
+              .order_by(models.AuditLog.created_at.desc()).limit(wanted)]
+    both = sorted(signed_in + failed, key=lambda item: item["at"], reverse=True)
+    return {"items": both[offset:offset + limit], "more": len(both) > offset + limit}
 
 
 @router.get("/auth/me/logins")
-def list_my_logins(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    """Your recent sign-ins (each session) and failed or blocked attempts, newest first."""
-    signed_in = [{"at": _aware(session.created_at).isoformat(), "result": "Signed in", "device": device_name(session.user_agent),
-                  "ip": session.ip_address}
-                 for session in db.query(models.UserSession).filter(models.UserSession.user_id == current_user.id)
-                 .order_by(models.UserSession.created_at.desc()).limit(LOGIN_HISTORY_SIZE)]
-    results = {"FAILED_LOGIN": "Wrong password", "LOGIN_BLOCKED": "Blocked while locked", "ACCOUNT_LOCKED": "Locked after failed logins"}
-    failed = [{"at": _aware(entry.created_at).isoformat(), "result": results[entry.action], "device": None, "ip": None}
-              for entry in db.query(models.AuditLog).filter(models.AuditLog.target_id == current_user.username,
-                                                            models.AuditLog.action.in_(list(results)))
-              .order_by(models.AuditLog.created_at.desc()).limit(LOGIN_HISTORY_SIZE)]
-    return sorted(signed_in + failed, key=lambda item: item["at"], reverse=True)[:LOGIN_HISTORY_SIZE]
+def list_my_logins(limit: int = 5, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    """Your latest sign-ins and failed attempts; a Super Administrator sees the whole list in Users & Roles."""
+    return _login_history(db, current_user, 0, limit)
+
+
+@router.get("/auth/users/{user_id}/logins")
+def list_user_logins(user_id: int, offset: int = 0, limit: int = 20, db: Session = Depends(get_db),
+                     current_admin: models.User = Depends(get_current_admin_user)):
+    """A user's whole login history, a page at a time, for a Super Administrator."""
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return _login_history(db, user, offset, limit)
 
 
 def _aware(value):

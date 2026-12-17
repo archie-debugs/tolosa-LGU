@@ -178,6 +178,7 @@ from frontend.admin.users_roles import (
     display_role,
     is_office_user,
     build_users_roles_table,
+    login_history_dialog,
     build_users_roles_view,
 )
 from frontend.admin.attach_file import open_attach_file_dialog
@@ -2324,6 +2325,7 @@ def main(page: ft.Page, session=None):
             reset_two_step=reset_two_step if has_permission("reset_passwords") else None,
             phone=is_phone(page),
             phone_check=phone_check if current_user_role == "Super Administrator" else None,
+            login_history=show_login_history if current_user_role == "Super Administrator" else None,
         )
         office_table_holder.content = build_offices_table(
             office_management_data,
@@ -3273,6 +3275,14 @@ def main(page: ft.Page, session=None):
                 ft.Button("Reset Two-Step", on_click=lambda _: confirm_reset(), bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE),
             ],
         )
+        page.overlay.append(dialog)
+        dialog.open = True
+        page.update()
+
+    def show_login_history(user):
+        dialog = login_history_dialog(page, user, lambda offset: backend_api("GET", f"/auth/users/{user.get('id')}/logins",
+                                                                             params={"offset": offset, "limit": 20}),
+                                      lambda: close_dialog(dialog))
         page.overlay.append(dialog)
         dialog.open = True
         page.update()

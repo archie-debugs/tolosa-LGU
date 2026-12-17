@@ -324,8 +324,10 @@ class SecurityApi(FakeApi):
         if path == "/auth/me/sessions":
             return self.sessions
         if path == "/auth/me/logins":
-            return [{"at": "2026-12-17T01:00:00+00:00", "result": "Signed in", "device": "Chrome on Windows", "ip": "100.1.2.3"},
-                    {"at": "2026-12-16T01:00:00+00:00", "result": "Wrong password", "device": None, "ip": None}]
+            assert kwargs == {"params": {"limit": 5}}  # Settings shows only the latest few
+            return {"items": [{"at": "2026-12-17T01:00:00+00:00", "result": "Signed in", "device": "Chrome on Windows", "ip": "100.1.2.3"},
+                              {"at": "2026-12-16T01:00:00+00:00", "result": "Wrong password", "device": None, "ip": None}],
+                    "more": True}
         if path == "/auth/me/sessions/sign-out-others":
             self.sessions = [s for s in self.sessions if s["current"]]
             return {"signed_out": 1}

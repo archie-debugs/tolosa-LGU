@@ -2,7 +2,7 @@ import frontend.admin.app  # noqa: F401  (Flet shims)
 import flet as ft
 
 from frontend.admin.system_help import click_handlers, walk as walk_controls
-from frontend.admin.users_roles import build_users_roles_table
+from frontend.admin.users_roles import build_users_roles_table, login_history_dialog, _user_actions_menu
 
 USERS = [
     {"id": 1, "full_name": "Maria", "username": "maria", "phone": "0917 123 4567", "phone_verified": False},
@@ -48,3 +48,31 @@ def test_a_super_admin_gets_verify_for_unchecked_numbers_and_undo_for_verified_o
                 handler(None)
     assert calls == [("maria", "verified"), ("jose", "unverified")] * 2
 
+
+
+def test_a_super_admin_has_login_history_in_the_actions_menu():
+    noop = lambda _u: None  # noqa: E731
+    labels = lambda menu: [item.content.value for item in menu.items]  # noqa: E731
+    assert "Login History" not in labels(_user_actions_menu(USERS[0], noop, noop, noop, noop))
+    opened = []
+    menu = _user_actions_menu(USERS[0], noop, noop, noop, noop, login_history=opened.append)
+    next(item for item in menu.items if item.content.value == "Login History").on_click(None)
+    assert opened == [USERS[0]]
+
+
+def test_the_login_history_dialog_shows_more_a_page_at_a_time():
+    entry = {"at": "2026-12-17T01:00:00+00:00", "result": "Signed in", "device": "Chrome on Windows", "ip": "100.1.2.3"}
+    asked = []
+
+    def load(offset):
+        asked.append(offset)
+        return {"items": [entry] * 2, "more": offset == 0}
+
+    class Page:
+        width = 1280
+        theme_mode = ft.ThemeMode.LIGHT
+    dialog = login_history_dialog(Page(), USERS[0], load, lambda: None)
+    more = next(c for c in walk(dialog.content) if isinstance(c, ft.TextButton) and c.text == "Show more")
+    assert more.visible and texts(dialog.content).count("Chrome on Windows · 100.1.2.3") == 2
+    more.on_click(None)
+    assert asked == [0, 2] and not more.visible and texts(dialog.content).count("Chrome on Windows · 100.1.2.3") == 4

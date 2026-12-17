@@ -209,7 +209,7 @@ def _account_status_cell(user, status):
 
 
 def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user=None,
-                       reset_two_step=None):
+                       reset_two_step=None, login_history=None):
     items = [
         ft.PopupMenuItem(content=ft.Text("View"), on_click=lambda _, item=user: open_view_user_dialog(item)),
         ft.PopupMenuItem(content=ft.Text("Edit"), on_click=lambda _, item=user: open_edit_user_dialog(item)),
@@ -221,6 +221,9 @@ def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_
     # For a lost phone: callers pass reset_two_step only to those who may reset passwords.
     if reset_two_step is not None and user.get("two_step_enabled"):
         items.append(ft.PopupMenuItem(content=ft.Text("Reset Two-Step"), on_click=lambda _, item=user: reset_two_step(item)))
+    # A Super Administrator's: callers pass login_history only for them.
+    if login_history is not None:
+        items.append(ft.PopupMenuItem(content=ft.Text("Login History"), on_click=lambda _, item=user: login_history(item)))
     items.append(ft.PopupMenuItem(content=ft.Text("Delete"), on_click=lambda _, item=user: delete_user(item)))
     return ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip="User actions", items=items)
 
@@ -250,6 +253,40 @@ def _phone_check_cell(user, phone_check=None):
                                    on_click=lambda _, item=user: phone_check(item, "verified"))
     return ft.Row([_phone_chip(user), *([action] if action else [])], spacing=6, tight=True,
                   vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+
+def login_history_dialog(page, user, load, close):
+    """A user's whole login history, newest first. `load(offset)` returns a page: {"items": [...], "more": bool}."""
+    from frontend.admin.settings import login_row  # settings is the bigger module; only this needs it
+
+    ui = TrackingWidgets(page)
+    rows = ft.Column(spacing=10, scroll=ft.ScrollMode.AUTO, height=420)
+    more = ft.TextButton("Show more", icon=ft.Icons.EXPAND_MORE, visible=False)
+    loaded = {"count": 0}
+
+    def load_page(_=None):
+        try:
+            answer = load(loaded["count"]) or {}
+        except Exception as exc:
+            rows.controls.append(ui.empty_box(f"Couldn't load the login history: {exc}"))
+            more.visible = False
+        else:
+            items = answer.get("items") or []
+            loaded["count"] += len(items)
+            rows.controls.extend(login_row(ui, entry) for entry in items)
+            more.visible = bool(answer.get("more"))
+            if not loaded["count"]:
+                rows.controls.append(ui.empty_box("No logins yet."))
+        if more.page:
+            more.page.update()
+
+    more.on_click = load_page
+    load_page()
+    return ft.AlertDialog(
+        title=ft.Text(f"Login History: {user.get('full_name') or user.get('username') or 'User'}"),
+        content=ft.Column([rows, more], tight=True, spacing=8, width=640),
+        actions=[ft.TextButton("Close", on_click=lambda _: close())],
+    )
 
 
 def _user_card(user, actions, phone_check=None):
@@ -296,6 +333,7 @@ def build_users_roles_table(
     reset_two_step=None,
     phone=False,
     phone_check=None,
+    login_history=None,
 ):
     """The user accounts as a table, or on a `phone` as one card per user. `phone_check(user, "verified" | "unverified")`
     is given only to Super Administrators."""
@@ -303,7 +341,7 @@ def build_users_roles_table(
         return ft.Column(
             [
                 _user_card(user, _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user,
-                                                       reset_two_step), phone_check)
+                                                       reset_two_step, login_history), phone_check)
                 for user in users_data
             ],
             spacing=8,
@@ -315,7 +353,7 @@ def build_users_roles_table(
         role = user.get("role", "Employee")
         status = user.get("status", "Active")
         action_buttons = _user_actions_menu(
-            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step
+            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step, login_history
         )
 
         user_rows.append(

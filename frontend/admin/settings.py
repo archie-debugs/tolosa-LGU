@@ -118,7 +118,7 @@ def _security_cards(page, ui, api, profile, change_password, two_step, *, super_
     ]
     cards = [_card(ui, "Password & Sign-in", "Your password, two-step login and how to get back in.", ft.Icons.SHIELD_OUTLINED, rows)]
     if api is not None:
-        cards += [_devices_card(page, ui, api, super_admin), _login_history_card(ui, api)]
+        cards += [_devices_card(page, ui, api, super_admin), _login_history_card(ui, api, super_admin)]
     return cards
 
 
@@ -177,19 +177,32 @@ def _devices_card(page, ui, api, super_admin):
     return _card(ui, "Your Devices", "Where your account is signed in now.", ft.Icons.DEVICES_OUTLINED, [holder])
 
 
-def _login_history_card(ui, api):
-    logins, problem = _load(api, "/auth/me/logins")
-    rows = []
-    for entry in logins:
-        ok = entry.get("result") == "Signed in"
-        rows.append(ft.Row([
-            ft.Text(format_datetime(entry.get("at")), size=12, color=ui.body_color(), width=LABEL_WIDTH),
-            ui.chip(entry.get("result") or "-", ft.Colors.GREEN_700 if ok else ft.Colors.RED_700),
-            ft.Text(" · ".join(part for part in (entry.get("device"), entry.get("ip")) if part), size=12, color=ui.muted_color(),
-                    expand=True),
-        ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER))
-    return _card(ui, "Login History", "Your recent sign-ins and failed attempts.", ft.Icons.HISTORY, [
-        *(rows or [ui.empty_box(f"Couldn't load your login history: {problem}" if problem else "No logins yet.")]),
+LOGINS_SHOWN = 5
+
+
+def login_row(ui, entry):
+    """One login: when, what happened (green when signed in) and from where."""
+    ok = entry.get("result") == "Signed in"
+    return ft.Row([
+        ft.Text(format_datetime(entry.get("at")), size=12, color=ui.body_color(), width=LABEL_WIDTH),
+        ui.chip(entry.get("result") or "-", ft.Colors.GREEN_700 if ok else ft.Colors.RED_700),
+        ft.Text(" · ".join(part for part in (entry.get("device"), entry.get("ip")) if part), size=12, color=ui.muted_color(),
+                expand=True),
+    ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+
+def _login_history_card(ui, api, super_admin):
+    """The latest few logins only; the whole list is in Users & Roles, for a Super Administrator."""
+    try:
+        logins, problem = (api("GET", "/auth/me/logins", params={"limit": LOGINS_SHOWN}) or {}).get("items") or [], None
+    except Exception as exc:
+        logins, problem = [], str(exc)
+    full_list = ("See anyone's full history in Users & Roles: ⋮ → Login History." if super_admin
+                 else "A Super Administrator can see your full history.")
+    return _card(ui, "Login History", f"Your {LOGINS_SHOWN} latest sign-ins and failed attempts.", ft.Icons.HISTORY, [
+        *([login_row(ui, entry) for entry in logins] or [
+            ui.empty_box(f"Couldn't load your login history: {problem}" if problem else "No logins yet.")]),
+        ft.Text(full_list, size=12, color=ui.muted_color()),
         _note(ui, "See a sign-in you don't recognise? Change your password, then sign out of all other devices.", ft.Icons.WARNING_AMBER),
     ])
 
