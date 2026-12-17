@@ -233,7 +233,8 @@ def test_closing_the_public_portal_closes_its_data_but_not_the_site_names(client
     assert client.get("/public/announcements").status_code == 503
     site = client.get("/public/site").json()
     assert site == {"organization_name": "Municipality of Tolosa", "system_name": "Records System", "public_portal_enabled": False,
-                    "maintenance_mode": False}
+                    "maintenance_mode": False, "organization_address": "Municipal Hall, Tolosa, Leyte",
+                    "contact_phone": "", "contact_email": "", "organization_logo": ""}
 
     set_settings(client, public_portal_enabled=True)
     assert client.get("/public/documents").status_code == 200
@@ -340,3 +341,26 @@ def test_the_reminder_and_picture_show_in_the_shell_on_every_page():
     settings = next(c for c in walk(root) if isinstance(c, ft.Container) and clickable(c) and "Settings" in texts(c))
     click(settings)
     assert "Settings screen" in texts(page.controls[0]) and "Verify your email" in texts(page.controls[0])
+
+
+# ---------- organization information ----------
+
+def test_a_super_admin_sets_the_organization_contact_and_logo_and_the_public_site_shows_them(client):
+    admin = headers_for(client, "admin")
+    set_settings(client, organization_address="Poblacion, Tolosa, Leyte", contact_phone="0917 123 4567", contact_email="sb@tolosa.gov.ph")
+    tmp_name, put = stage(client, admin, "logo.png", png((600, 300)), purpose="avatar")
+    assert put.status_code == 200, put.text
+    saved = client.post("/system-settings/logo", headers=admin, json={"tmp_name": tmp_name})
+    assert saved.status_code == 200, saved.text
+
+    site = client.get("/public/site").json()
+    assert (site["organization_address"], site["contact_phone"], site["contact_email"]) == (
+        "Poblacion, Tolosa, Leyte", "0917 123 4567", "sb@tolosa.gov.ph")  # the leading 0 is kept
+    logo = Image.open(io.BytesIO(__import__("base64").b64decode(site["organization_logo"])))
+    assert logo.size == (256, 128) and logo.format == "PNG"  # fitted, not cropped
+
+    assert client.put("/system-settings", headers=admin, json={"settings": {"organization_logo": "x"}}).status_code == 400
+    tmp_name, _ = stage(client, headers_for(client), "logo.png", png(), purpose="avatar")
+    assert client.post("/system-settings/logo", headers=headers_for(client), json={"tmp_name": tmp_name}).status_code == 403
+    assert client.delete("/system-settings/logo", headers=admin).status_code == 200
+    assert client.get("/public/site").json()["organization_logo"] == ""

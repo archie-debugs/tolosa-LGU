@@ -270,6 +270,11 @@ DEFAULT_SYSTEM_SETTINGS = {
     # Shown on the login page, the public pages' footer and the browser tab.
     "organization_name": "Municipality of Tolosa",
     "system_name": "Legislative Document Tracking Management System",
+    # Organization Information: shown on the public homepage (and the login page, for the logo).
+    "organization_address": "Municipal Hall, Tolosa, Leyte",
+    "contact_phone": "",
+    "contact_email": "",
+    "organization_logo": "",  # a PNG as base64, set through POST /system-settings/logo; "" keeps the seal
     "public_portal_enabled": True,
     "maintenance_mode": False,
     "session_timeout_minutes": 60,
@@ -285,6 +290,10 @@ DEFAULT_SYSTEM_SETTINGS = {
 SYSTEM_SETTING_TYPES = {
     "organization_name": str,
     "system_name": str,
+    "organization_address": str,
+    "contact_phone": str,
+    "contact_email": str,
+    "organization_logo": str,
     "public_portal_enabled": bool,
     "maintenance_mode": bool,
     "session_timeout_minutes": int,

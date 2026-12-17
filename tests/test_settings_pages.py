@@ -402,3 +402,20 @@ def test_turning_off_word_files_saves_only_pdf_and_photos():
     word.value = False
     next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save system settings").on_click(None)
     assert sent[-1]["allowed_file_types"] == ["pdf", "jpg", "jpeg", "png"]
+
+
+def test_organization_information_saves_the_address_and_contacts():
+    sent = []
+
+    class SavingApi(FakeApi):
+        def __call__(self, method, path, **kwargs):
+            if method == "PUT":
+                sent.append(kwargs["json"]["settings"])
+            return super().__call__(method, path, **kwargs)
+
+    view, _ = admin_view(SavingApi())
+    assert {"Address", "Contact Number", "Email", "Official Logo"} <= set(words(view))
+    fields = {c.value: c for c in walk(view) if isinstance(c, ft.TextField)}
+    fields["Municipal Hall, Tolosa, Leyte"].value = "Poblacion, Tolosa"
+    next(c for c in walk(view) if isinstance(c, ft.FilledButton) and c.text == "Save system settings").on_click(None)
+    assert sent[-1]["organization_address"] == "Poblacion, Tolosa" and sent[-1]["contact_phone"] == ""

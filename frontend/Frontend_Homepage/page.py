@@ -37,6 +37,10 @@ SITE_DEFAULTS = {
     "system_name": "Legislative Document Tracking Management System",
     "public_portal_enabled": True,
     "maintenance_mode": False,
+    "organization_address": "Municipal Hall, Tolosa, Leyte",
+    "contact_phone": "",
+    "contact_email": "",
+    "organization_logo": "",
 }
 
 
@@ -248,6 +252,7 @@ def build_homepage_view(page=None):
         )
 
     site = load_site()
+    theme.remember_logo(site)
     portal_open = site["public_portal_enabled"]
     stats = load_homepage_stats() if portal_open else None
     stat_row = ft.Row(
@@ -466,9 +471,11 @@ def build_homepage_view(page=None):
                     content=ft.Column(
                         [
                             ft.Row(
-                                [ft.Icon(ft.Icons.PLACE_OUTLINED, size=16, color=theme.ACCENT), ft.Text("Municipal Hall, Tolosa, Leyte", size=13, color=theme.ON_BLUE, weight=ft.FontWeight.W_600)],
+                                [ft.Icon(ft.Icons.PLACE_OUTLINED, size=16, color=theme.ACCENT), ft.Text(site["organization_address"], size=13, color=theme.ON_BLUE, weight=ft.FontWeight.W_600)],
                                 spacing=6,
                             ),
+                            *[ft.Row([ft.Icon(icon, size=16, color=theme.ACCENT), ft.Text(value, size=13, color=theme.ON_BLUE, selectable=True)], spacing=6)
+                              for icon, value in ((ft.Icons.PHONE_OUTLINED, site["contact_phone"]), (ft.Icons.EMAIL_OUTLINED, site["contact_email"])) if value],
                             ft.Text("For public information and legislative concerns, visit the Municipal Hall.", size=12, color=theme.ON_BLUE_MUTED),
                         ],
                         spacing=6,

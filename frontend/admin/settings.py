@@ -24,6 +24,10 @@ RETENTION_UNITS = ("Years", "Months", "Permanent")
 DEFAULT_SYSTEM_SETTINGS = {
     "organization_name": "LGU Tolosa",
     "system_name": "LGU Tolosa Legislative Document Tracking System",
+    "organization_address": "Municipal Hall, Tolosa, Leyte",
+    "contact_phone": "",
+    "contact_email": "",
+    "organization_logo": "",
     "public_portal_enabled": True,
     "maintenance_mode": False,
     "session_timeout_minutes": 60,
@@ -89,7 +93,7 @@ def build_super_admin_settings_view(page, *, api, profile, change_password, two_
         ("Administration", [_card(ui, "Administration", "User, office, session and audit management have their own pages.",
                                   ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, [_admin_link(ui, entry, open_page) for entry in links] or [
                                       ui.empty_box("Your account has none of the administration pages.")])]),
-        ("System", [_system_configuration_card(page, ui, api), _retention_card(page, ui, api), _storage_card(page, ui, api)]),
+        ("System", [_system_configuration_card(page, ui, api, files), _retention_card(page, ui, api), _storage_card(page, ui, api)]),
         ("About", [share_system_card(page, ui, api), _system_information_card(ui, api)]),
     ])
 
@@ -656,7 +660,8 @@ def _toggle(ui, title, description, switch):
     )
 
 
-def _system_configuration_card(page, ui, api):
+def _system_configuration_card(page, ui, api, files=None):
+    """`files` (a PickerFiles) lets the official logo be changed; without it the logo is only shown."""
     values = dict(DEFAULT_SYSTEM_SETTINGS)
     message = ft.Text("", size=12, visible=False)
     try:
@@ -669,6 +674,68 @@ def _system_configuration_card(page, ui, api):
 
     org_name = ft.TextField(value=str(values["organization_name"]))
     system_name = ft.TextField(value=str(values["system_name"]))
+    address = ft.TextField(value=str(values["organization_address"]))
+    phone = ft.TextField(value=str(values["contact_phone"]), keyboard_type=ft.KeyboardType.PHONE, hint_text="e.g. 053 123 4567")
+    email = ft.TextField(value=str(values["contact_email"]), keyboard_type=ft.KeyboardType.EMAIL, hint_text="e.g. sb@tolosa.gov.ph")
+    logo_box = ft.Container(width=72, height=72, alignment=ft.Alignment(0, 0), border_radius=12,
+                            border=ft.border.all(1, ui.line_color()), data="logo-preview")
+    logo_buttons = ft.Row(spacing=8, wrap=True)
+
+    def show_logo(png):
+        logo_box.content = (ft.Image(src_base64=png, width=64, height=64, fit=ft.ImageFit.CONTAIN) if png
+                            else ft.Icon(ft.Icons.ACCOUNT_BALANCE, size=34, color=ui.muted_color()))
+        logo_buttons.controls = [
+            *([ft.OutlinedButton("Change logo" if png else "Upload logo", icon=ft.Icons.UPLOAD_OUTLINED, on_click=pick_logo)] if files else []),
+            *([ft.TextButton("Use the seal again", on_click=remove_logo)] if png else []),
+        ]
+
+    def say(text, error=True):
+        message.value, message.color, message.visible = text, ft.Colors.RED_700 if error else ft.Colors.GREEN_700, True
+        page.update()
+
+    def pick_logo(_):
+        files.pick(False, logo_picked, extensions=["jpg", "jpeg", "png"])
+
+    def logo_picked(chosen):
+        if not chosen:
+            return
+        item = chosen[0]
+        try:
+            staged = (api("POST", "/documents/uploads/create_tmp_uploads",
+                          json={"purpose": "avatar", "files": [{"filename": item["name"], "size": item["size"]}]}).get("files") or [{}])[0]
+        except Exception as exc:
+            return say(f"The logo could not be prepared for upload: {error_detail(exc)[0]}")
+        if not staged.get("ok"):
+            return say("Use a JPG or PNG picture.")
+        say("Uploading…", error=False)
+        done = []
+
+        def on_progress(name, value, error):
+            if done:
+                return
+            if error:
+                done.append(True)
+                say(f"The upload failed: {error}")
+            elif upload_finished(value):
+                done.append(True)
+                try:
+                    saved = api("POST", "/system-settings/logo", json={"tmp_name": staged["tmp_name"]})
+                except Exception as exc:
+                    return say(f"Unable to save the logo: {error_detail(exc)[0]}")
+                show_logo((saved.get("settings") or {}).get("organization_logo") or "")
+                say("Logo saved. It shows on the login page and the public homepage.", error=False)
+
+        files.upload([(item["name"], staged["upload_url"])], on_progress)
+
+    def remove_logo(_):
+        try:
+            api("DELETE", "/system-settings/logo")
+        except Exception as exc:
+            return say(f"Unable to remove the logo: {error_detail(exc)[0]}")
+        show_logo("")
+        say("The municipal seal is used again.", error=False)
+
+    show_logo(values["organization_logo"])
     maintenance = ft.Switch(value=bool(values["maintenance_mode"]), active_color=ft.Colors.AMBER_800, tooltip="Maintenance Mode")
     public_portal = ft.Switch(value=bool(values["public_portal_enabled"]), active_color=ft.Colors.GREEN_700, tooltip="Public Portal Enabled")
     session_timeout = ft.TextField(value=str(values["session_timeout_minutes"]), suffix_text="minutes", keyboard_type=ft.KeyboardType.NUMBER)
@@ -683,6 +750,9 @@ def _system_configuration_card(page, ui, api):
             api("PUT", "/system-settings", json={"settings": {
                 "organization_name": (org_name.value or "").strip() or DEFAULT_SYSTEM_SETTINGS["organization_name"],
                 "system_name": (system_name.value or "").strip() or DEFAULT_SYSTEM_SETTINGS["system_name"],
+                "organization_address": (address.value or "").strip(),
+                "contact_phone": (phone.value or "").strip(),
+                "contact_email": (email.value or "").strip(),
                 "maintenance_mode": bool(maintenance.value),
                 "public_portal_enabled": bool(public_portal.value),
                 "session_timeout_minutes": int(str(session_timeout.value or "60").strip() or "60"),
@@ -706,7 +776,15 @@ def _system_configuration_card(page, ui, api):
         ft.ResponsiveRow([
             ft.Container(_field(ui, "Organization Name", org_name), col={"xs": 12, "md": 5}),
             ft.Container(_field(ui, "System Name", system_name), col={"xs": 12, "md": 7}),
+            ft.Container(_field(ui, "Address", address), col={"xs": 12, "md": 12}),
+            ft.Container(_field(ui, "Contact Number", phone), col={"xs": 12, "md": 5}),
+            ft.Container(_field(ui, "Email", email), col={"xs": 12, "md": 7}),
         ], spacing=12, run_spacing=12),
+        ft.Row([logo_box, ft.Column([ft.Text("Official Logo", size=13, weight=ft.FontWeight.W_600, color=ui.heading_color()),
+                                     ft.Text("Shown on the login page and the public homepage instead of the seal. JPG or PNG.",
+                                             size=12, color=ui.muted_color()),
+                                     logo_buttons], spacing=4, expand=True)],
+               spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
         group("Operational Controls"),
         _toggle(ui, "Maintenance Mode", "While it is on, only Super Administrators can log in. Everyone else is "
                                        "signed out at their next click, and the public homepage says so.", maintenance),

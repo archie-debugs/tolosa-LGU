@@ -66,7 +66,11 @@ def _coerce_setting_value(key: str, value: Any) -> Any:
     if expected_type is str:
         if value is None:
             raise HTTPException(status_code=400, detail=f"Setting '{key}' cannot be empty")
-        return str(value)
+        if key == "organization_logo":
+            raise HTTPException(status_code=400, detail="Change the logo with POST /system-settings/logo")
+        if len(str(value)) > 300:
+            raise HTTPException(status_code=400, detail=f"Setting '{key}' is too long")
+        return str(value).strip()
 
     if expected_type is list:
         if not isinstance(value, list):
@@ -135,6 +139,8 @@ def _clean_announcements(items: list) -> list[dict[str, str]]:
 def _decode_stored_value(key: str, raw_value: Any) -> Any:
     if raw_value is None:
         return DEFAULT_SYSTEM_SETTINGS[key]
+    if SYSTEM_SETTING_TYPES.get(key) is str and isinstance(raw_value, str):
+        return raw_value  # stored as typed: "0917…" must not turn into a number, and the logo is checked when set
     if isinstance(raw_value, str):
         try:
             decoded = json.loads(raw_value)
@@ -240,11 +246,69 @@ def update_system_settings(
     return {"message": "System settings updated", "settings": settings}
 
 
+LOGO_PIXELS = 256
+LOGO_MAX_BYTES = 10 * 1024 * 1024
+
+
+class LogoUpload(BaseModel):
+    tmp_name: str
+
+
+def _save_logo(db: Session, admin: models.User, value: str, details: str) -> dict:
+    row = db.query(models.SystemSetting).filter(models.SystemSetting.key == "organization_logo").first()
+    if row is None:
+        db.add(models.SystemSetting(key="organization_logo", value=value, category="system",
+                                    description="System setting: organization_logo", updated_by=admin.username))
+    else:
+        row.value, row.updated_by = value, admin.username
+    record_audit_log(db, actor=admin.username, action="SYSTEM_SETTINGS_UPDATED", target_type="SystemSetting",
+                     target_id="organization_logo", details=details, commit=False)
+    db.commit()
+    return {"settings": _load_settings(db)}
+
+
+@router.post("/system-settings/logo")
+def set_organization_logo(payload: LogoUpload, db: Session = Depends(get_db),
+                          current_admin: models.User = Depends(get_current_admin_user)):
+    """The official logo, from a JPG or PNG staged with purpose "avatar": fitted in 256 pixels, transparency kept."""
+    from PIL import ImageOps, UnidentifiedImageError
+
+    from .documents import AVATAR_EXTENSIONS, TEMP_UPLOAD_DIR, _remove_staged, _tmp_meta  # documents imports this module
+
+    safe_name = os.path.basename(payload.tmp_name)
+    tmp_path = os.path.join(TEMP_UPLOAD_DIR, safe_name)
+    if not safe_name or not os.path.isfile(tmp_path) or _tmp_meta(safe_name).get("username") != current_admin.username:
+        raise HTTPException(status_code=404, detail="Uploaded logo not found. Upload it again.")
+    staged = [tmp_path, f"{tmp_path}.meta.json"]
+    try:
+        if os.path.splitext(safe_name.lower())[1] not in AVATAR_EXTENSIONS or os.path.getsize(tmp_path) > LOGO_MAX_BYTES:
+            raise HTTPException(status_code=400, detail="Use a JPG or PNG picture of up to 10 MB.")
+        with Image.open(tmp_path) as picture:
+            logo = ImageOps.contain(ImageOps.exif_transpose(picture).convert("RGBA"), (LOGO_PIXELS, LOGO_PIXELS))
+            out = io.BytesIO()
+            logo.save(out, "PNG", optimize=True)
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
+        raise HTTPException(status_code=400, detail="That file can't be read as a picture. Use a JPG or PNG.") from error
+    finally:
+        _remove_staged(staged)
+    return _save_logo(db, current_admin, base64.b64encode(out.getvalue()).decode("ascii"), "Changed the official logo")
+
+
+@router.delete("/system-settings/logo")
+def remove_organization_logo(db: Session = Depends(get_db), current_admin: models.User = Depends(get_current_admin_user)):
+    """Back to the municipal seal."""
+    return _save_logo(db, current_admin, "", "Removed the official logo; the seal is used again")
+
+
+PUBLIC_SITE_KEYS = ("organization_name", "system_name", "organization_address", "contact_phone", "contact_email",
+                    "organization_logo", "public_portal_enabled", "maintenance_mode")
+
+
 @router.get("/public/site", tags=["public"])
 def get_public_site(db: Session = Depends(get_db)):
-    """What the login page and public pages show before anyone signs in: the names, and whether the portal is open."""
+    """What the login page and public pages show before anyone signs in: the names, contact, logo, and whether the portal is open."""
     settings = _load_settings(db)
-    return {key: settings[key] for key in ("organization_name", "system_name", "public_portal_enabled", "maintenance_mode")}
+    return {key: settings[key] for key in PUBLIC_SITE_KEYS}
 
 
 @router.get("/public/announcements", tags=["public"], dependencies=[Depends(require_public_portal)])
