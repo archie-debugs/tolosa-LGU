@@ -36,6 +36,7 @@ SITE_DEFAULTS = {
     "organization_name": "Municipality of Tolosa",
     "system_name": "Legislative Document Tracking Management System",
     "public_portal_enabled": True,
+    "maintenance_mode": False,
 }
 
 
@@ -53,6 +54,7 @@ def load_site():
 
 
 PORTAL_CLOSED = "The public portal is closed for now. Staff can still log in."
+UNDER_MAINTENANCE = "The system is under maintenance. Staff logins are paused for now; please try again later."
 
 
 def load_homepage_announcements():
@@ -516,8 +518,13 @@ def build_homepage_view(page=None):
             page.add(build_homepage_view(page))
             page.update()
 
+    maintenance_banner = ft.Container(
+        ft.Row([ft.Icon(ft.Icons.CONSTRUCTION, color=ft.Colors.AMBER_900, size=20),
+                ft.Text(UNDER_MAINTENANCE, size=14, color=ft.Colors.AMBER_900, weight=ft.FontWeight.W_600, expand=True)], spacing=10),
+        bgcolor=ft.Colors.AMBER_100, padding=ft.Padding(16, 10, 16, 10), data="maintenance-banner",
+    )
     view = ft.Column(
-        [pull_to_refresh(navigation, refresh), content_scroll],
+        [*([maintenance_banner] if site["maintenance_mode"] else []), pull_to_refresh(navigation, refresh), content_scroll],
         spacing=0,
         expand=True,
     )

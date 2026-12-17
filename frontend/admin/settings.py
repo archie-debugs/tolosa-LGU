@@ -701,7 +701,8 @@ def _system_configuration_card(page, ui, api):
             ft.Container(_field(ui, "System Name", system_name), col={"xs": 12, "md": 7}),
         ], spacing=12, run_spacing=12),
         group("Operational Controls"),
-        _toggle(ui, "Maintenance Mode", "Reported as under maintenance in System Information while it is on.", maintenance),
+        _toggle(ui, "Maintenance Mode", "While it is on, only Super Administrators can log in. Everyone else is "
+                                       "signed out at their next click, and the public homepage says so.", maintenance),
         _toggle(ui, "Public Portal Enabled", "Whether the public homepage and document tracking are open.", public_portal),
         group("Tracking Deadlines"),
         ft.Row([_field(ui, "Overdue after", overdue_after, width=200)], wrap=True),

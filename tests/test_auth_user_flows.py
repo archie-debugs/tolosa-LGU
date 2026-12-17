@@ -1826,6 +1826,7 @@ def test_system_settings_are_backend_persisted_and_super_admin_only():
     reset_db()
     client = TestClient(main.app)
     super_headers = bearer_headers(client, "superuser", "pw123")
+    employee_headers = bearer_headers(client, "activeuser", "pw123")  # signed in before maintenance starts
 
     settings_response = client.get("/system-settings", headers=super_headers)
     assert settings_response.status_code == 200, settings_response.text
@@ -1855,13 +1856,30 @@ def test_system_settings_are_backend_persisted_and_super_admin_only():
         assert stored["organization_name"] == "LGU Tolosa"
         assert stored["maintenance_mode"] == "true"
 
-    employee_headers = bearer_headers(client, "activeuser", "pw123")
     blocked = client.put(
         "/system-settings",
         headers=employee_headers,
         json={"settings": {"maintenance_mode": False}},
     )
-    assert blocked.status_code == 403
+    assert blocked.status_code == 403  # under maintenance, and not a Super Administrator either way
+
+
+def test_maintenance_mode_lets_only_super_administrators_in():
+    reset_db()
+    client = TestClient(main.app)
+    super_headers = bearer_headers(client, "superuser", "pw123")
+    employee_headers = bearer_headers(client, "activeuser", "pw123")
+    assert client.put("/system-settings", headers=super_headers, json={"settings": {"maintenance_mode": True}}).status_code == 200
+    assert client.get("/public/site").json()["maintenance_mode"] is True
+
+    refused = client.post("/auth/login", data={"username": "activeuser", "password": "pw123"})
+    assert refused.status_code == 401 and "maintenance" in refused.json()["detail"]
+    assert client.get("/auth/me", headers=employee_headers).status_code == 401
+    assert client.get("/auth/me", headers=super_headers).status_code == 200
+    bearer_headers(client, "superuser", "pw123")  # a Super Administrator can still log in
+
+    client.put("/system-settings", headers=super_headers, json={"settings": {"maintenance_mode": False}})
+    bearer_headers(client, "activeuser", "pw123")
 
 
 def test_storage_diagnostics_reports_missing_and_orphan_files():

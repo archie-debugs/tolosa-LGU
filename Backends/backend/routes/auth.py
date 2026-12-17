@@ -34,7 +34,7 @@ from ..core import (
     require_user_management_permission,
     user_has_permission,
 )
-from ..authentication import end_if_idle, get_current_user, get_current_user_for_user_management, oauth2_scheme, session_user
+from ..authentication import check_maintenance, end_if_idle, get_current_user, get_current_user_for_user_management, oauth2_scheme, session_user
 from ..auth_jwt import create_access_token, create_refresh_token, decode_access_token, decode_refresh_token
 from .council import POSITIONS as COUNCIL_POSITIONS
 
@@ -1035,6 +1035,7 @@ def device_name(user_agent):
 
 
 def _start_session(db, user, recovery_codes=None, device=("", "")):
+    check_maintenance(db, user)  # every way of logging in ends here
     """Record the login and give the account a new session and its tokens. A login from a browser the
     account has not used before is logged as NEW_DEVICE_LOGIN, which the user is notified of."""
     user_agent, ip_address = ((device[0] or "").strip()[:400] or None), ((device[1] or "").strip()[:64] or None)

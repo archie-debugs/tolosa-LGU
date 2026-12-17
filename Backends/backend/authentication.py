@@ -34,6 +34,21 @@ class AccountNotAuthenticated(HTTPException):
 DEFAULT_IDLE_MINUTES = 60
 
 
+MAINTENANCE_MESSAGE = "The system is under maintenance. Please try again later."
+
+
+def maintenance_on(db: Session) -> bool:
+    """Maintenance Mode (Settings -> System): only Super Administrators may log in or use the system."""
+    raw = db.query(models.SystemSetting.value).filter(models.SystemSetting.key == "maintenance_mode").scalar()
+    return str(raw).strip().lower() == "true"
+
+
+def check_maintenance(db: Session, user: models.User) -> None:
+    # Older accounts may still say "admin" (core.LEGACY_ROLE_MAP; core imports this module, so not imported here).
+    if (user.role or "").strip().lower() not in {"super administrator", "admin"} and maintenance_on(db):
+        raise AccountNotAuthenticated(MAINTENANCE_MESSAGE)
+
+
 def idle_minutes(db: Session) -> int:
     """The Session Timeout setting: minutes without any request after which a session ends."""
     raw = db.query(models.SystemSetting.value).filter(models.SystemSetting.key == "session_timeout_minutes").scalar()
@@ -111,6 +126,7 @@ def authenticate_access_token(db: Session, token: str | None) -> models.User:
         raise AccountNotAuthenticated("Invalid token payload")
     user = ensure_active_user(session_user(db, payload) or db.query(models.User).filter(models.User.username == username).first())
     validate_registered_session(db, payload, user)
+    check_maintenance(db, user)  # signed out at the next click
     return user
 
 

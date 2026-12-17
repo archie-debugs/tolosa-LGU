@@ -232,7 +232,8 @@ def test_closing_the_public_portal_closes_its_data_but_not_the_site_names(client
     assert client.get("/public/documents").status_code == 503
     assert client.get("/public/announcements").status_code == 503
     site = client.get("/public/site").json()
-    assert site == {"organization_name": "Municipality of Tolosa", "system_name": "Records System", "public_portal_enabled": False}
+    assert site == {"organization_name": "Municipality of Tolosa", "system_name": "Records System", "public_portal_enabled": False,
+                    "maintenance_mode": False}
 
     set_settings(client, public_portal_enabled=True)
     assert client.get("/public/documents").status_code == 200

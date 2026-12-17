@@ -226,7 +226,7 @@ def update_system_settings(
 def get_public_site(db: Session = Depends(get_db)):
     """What the login page and public pages show before anyone signs in: the names, and whether the portal is open."""
     settings = _load_settings(db)
-    return {key: settings[key] for key in ("organization_name", "system_name", "public_portal_enabled")}
+    return {key: settings[key] for key in ("organization_name", "system_name", "public_portal_enabled", "maintenance_mode")}
 
 
 @router.get("/public/announcements", tags=["public"], dependencies=[Depends(require_public_portal)])
