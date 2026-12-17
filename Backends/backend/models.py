@@ -397,6 +397,8 @@ class User(Base):
     phone = Column(String(30), nullable=True)
     # When a Super Administrator called or texted this number and the user confirmed it; cleared when it changes.
     phone_verified_at = Column(DateTime(timezone=True), nullable=True)
+    # Set when the user changes their password or an administrator resets it; None for one never changed.
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)
     # When the user proved this email is theirs by signing in to Google with it; cleared when the email changes.
     email_verified_at = Column(DateTime(timezone=True), nullable=True)
     # Profile picture: a 256×256 JPEG, base64. Kept in the database so every computer shows it.

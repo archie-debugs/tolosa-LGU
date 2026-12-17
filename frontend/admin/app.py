@@ -2170,6 +2170,8 @@ def main(page: ft.Page, session=None):
                 edit_profile=lambda: open_nav_page("My Account"),
                 files=registration_files,
                 reload=lambda: open_nav_page("Settings"),
+                two_step=two_step_row(page, two_step_dialog, backend_api, profile, on_changed=settings_two_step_changed,
+                                      label_color=TrackingWidgets(page).muted_color()),
             )
         return ft.Column([ft.Text("Settings are not available for this account.")])
 
@@ -3421,6 +3423,8 @@ def main(page: ft.Page, session=None):
     def open_notification(item):
         if item.get("kind") == "feedback":
             open_screen_named("Feedback")
+        elif item.get("kind") == "security":
+            open_screen_named("Settings")
         elif item.get("kind") == "retention_due":
             open_retention([item])
         elif item.get("kind") in RETENTION_KINDS:
@@ -3903,6 +3907,8 @@ def main(page: ft.Page, session=None):
             username = (username_field.value or "").strip()
             password = password_field.value or ""
             login_error.value = ""
+            # The backend only sees this server, so it is told which browser is signing in.
+            device = {"device": getattr(page, "client_user_agent", None) or "", "ip": getattr(page, "client_ip", None) or ""}
 
             if not username or not password:
                 login_error.value = "Please fill out both fields."
@@ -3912,14 +3918,14 @@ def main(page: ft.Page, session=None):
             def send_setup_code(code):
                 """A second-step dialog's code: the login payload, or what to tell the user."""
                 try:
-                    res = http.post(f"{BACKEND_URL}/auth/login", data={"username": username, "password": password, "code": code},
+                    res = http.post(f"{BACKEND_URL}/auth/login", data={"username": username, "password": password, "code": code, **device},
                                     verify=False, timeout=10)
                 except Exception as ex:
                     return f"Connection failed: {ex}"
                 return res.json() if res.status_code == 200 else login_detail(res, "That code is not right.")
 
             try:
-                data = {"username": username, "password": password}
+                data = {"username": username, "password": password, **device}
                 if code_field.visible:
                     data["code"] = "".join((code_field.value or "").split())
                 res = http.post(f"{BACKEND_URL}/auth/login", data=data, verify=False, timeout=10)
@@ -3931,7 +3937,7 @@ def main(page: ft.Page, session=None):
                 if login_needs_google(res):
                     def check_google(ticket):
                         try:
-                            answer = http.post(f"{BACKEND_URL}/auth/login/google", json={"ticket": ticket}, verify=False, timeout=10)
+                            answer = http.post(f"{BACKEND_URL}/auth/login/google", json={"ticket": ticket, **device}, verify=False, timeout=10)
                         except Exception:
                             return None  # try again at the next check
                         if answer.status_code == 409:
