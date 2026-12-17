@@ -279,7 +279,7 @@ def test_preferences_start_at_the_defaults_and_save_only_real_choices(client):
     from Backends.backend.routes.auth import PREFERENCE_OPTIONS
     from frontend.admin.preferences import OPTIONS, default
     assert {k: tuple(v) for k, v in OPTIONS.items()} == PREFERENCE_OPTIONS  # the frontend offers what the backend accepts
-    assert client.get("/auth/me", headers=headers).json()["preferences"] == {**{key: default(key) for key in OPTIONS}, "tours_seen": ""}
+    assert client.get("/auth/me", headers=headers).json()["preferences"] == {**{key: default(key) for key in OPTIONS}, "tours_seen": "*"}
     saved = client.put("/auth/me/preferences", headers=headers, json={"appearance": "Dark", "records_per_page": "50"}).json()
     assert (saved["appearance"], saved["records_per_page"], saved["landing_page"]) == ("Dark", "50", "Dashboard")
     for wrong in ({"appearance": "Purple"}, {"font": "Large"}):

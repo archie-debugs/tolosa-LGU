@@ -474,8 +474,8 @@ PREFERENCE_ROWS = [
     ("sidebar", "Sidebar Behavior", "Whether the sidebar starts with names or as icons only (on a computer). "
                                     "Its button at the top switches it any time.", ft.Icons.VIEW_SIDEBAR_OUTLINED),
     ("records_per_page", "Records per Page", "Rows per page in Documents and Users & Roles.", ft.Icons.FORMAT_LIST_NUMBERED),
-    ("guided_tours", "Guided Tours", "On: each screen's tour plays the first time you open it, and Help's "
-                                     '"Show me how this screen works" replays it.', ft.Icons.HELP_OUTLINE),
+    ("guided_tours", "Guided Tours", 'The "Show me how this screen works" tour in Help. Reset tutorials plays '
+                                     "each screen's tour again the next time you open it.", ft.Icons.HELP_OUTLINE),
     ("table_density", "Table Density", "Row height in tables and lists.", ft.Icons.TABLE_ROWS_OUTLINED),
     ("date_format", "Date Format", "How dates are written in lists, details and logs.", ft.Icons.CALENDAR_MONTH_OUTLINED),
     ("time_format", "Time Format", "How times are written.", ft.Icons.SCHEDULE),

@@ -141,12 +141,15 @@ def test_a_collapsed_sidebar_shows_icons_only_and_its_button_brings_the_names_ba
     assert panel.width == SIDEBAR_WIDTH and "Dashboard" in names()
 
 
-def test_a_screens_tour_plays_by_itself_once_and_reset_brings_it_back():
+def test_tours_play_by_themselves_only_after_reset_and_once_per_screen():
     page = DummyPage()
     preferences.remember(page, {})
     saved = []
     help_layer = system_help.mount(page, screen=lambda: "Documents", user="clerk", role="Employee", is_dark=False,
                                    send_feedback=lambda payload: (True, {}), save_tours_seen=saved.append)
+    help_layer["first_visit_tour"]()
+    assert saved == []  # nobody gets a tour they did not ask for
+    preferences.remember(page, {"tours_seen": ""})  # after Reset tutorials
     help_layer["first_visit_tour"]()
     assert saved == ["Documents"] and preferences.tours_seen(page) == {"Documents"}
     help_layer["first_visit_tour"]()  # already seen: no second tour
@@ -162,7 +165,7 @@ def test_a_screens_tour_plays_by_itself_once_and_reset_brings_it_back():
 
 def test_tours_do_not_play_by_themselves_when_turned_off():
     page = DummyPage()
-    preferences.remember(page, {"guided_tours": "Disable"})
+    preferences.remember(page, {"guided_tours": "Disable", "tours_seen": ""})
     saved = []
     help_layer = system_help.mount(page, screen=lambda: "Documents", user="clerk", role="Employee", is_dark=False,
                                    send_feedback=lambda payload: (True, {}), save_tours_seen=saved.append)

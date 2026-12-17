@@ -124,12 +124,15 @@ def remember(page, saved):
     """Keep the account's preferences (from /auth/me) on the page."""
     page.sb_preferences = {key: (saved or {}).get(key) if (saved or {}).get(key) in choices else default(key)
                            for key, choices in OPTIONS.items()}
-    page.sb_preferences["tours_seen"] = (saved or {}).get("tours_seen") or ""
+    seen = (saved or {}).get("tours_seen")
+    # "*": every tour counts as seen (everyone's start); only Reset tutorials ("") makes them play by themselves.
+    page.sb_preferences["tours_seen"] = seen if isinstance(seen, str) else "*"
 
 
 def tours_seen(page):
     """The screens whose guided tour already played for this user."""
-    return {name for name in ((getattr(page, "sb_preferences", None) or {}).get("tours_seen") or "").split("|") if name}
+    text = (getattr(page, "sb_preferences", None) or {}).get("tours_seen", "*")
+    return {name for name in text.split("|") if name}
 
 
 def get(page, key):

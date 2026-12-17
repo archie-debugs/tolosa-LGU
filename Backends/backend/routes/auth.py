@@ -81,6 +81,7 @@ PREFERENCE_OPTIONS = {
 }
 PREFERENCE_DEFAULTS = {"font_size": "Medium"}  # where the default is not the first choice
 # Free text rather than a choice: the screens whose guided tour already played, joined by "|".
+# "*" (everyone's start) means all of them: tours only play by themselves after Reset tutorials sets "".
 TOURS_SEEN = "tours_seen"
 TOURS_SEEN_LIMIT = 4000
 
@@ -93,7 +94,7 @@ def _preferences(user):
     chosen = {key: saved.get(key) if saved.get(key) in choices else PREFERENCE_DEFAULTS.get(key, choices[0])
               for key, choices in PREFERENCE_OPTIONS.items()}
     seen = saved.get(TOURS_SEEN)
-    return {**chosen, TOURS_SEEN: seen if isinstance(seen, str) else ""}
+    return {**chosen, TOURS_SEEN: seen if isinstance(seen, str) else "*"}
 
 
 class PhoneCheck(BaseModel):

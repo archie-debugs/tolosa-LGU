@@ -830,10 +830,10 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
             close()
 
     def first_visit_tour():
-        """Guided Tours on: a screen's tour plays by itself the first time this user opens it."""
+        """After Reset tutorials (with Guided Tours on), a screen's tour plays by itself the next time this user opens it."""
         name = screen()
         seen = preferences.tours_seen(page)
-        if not save_tours_seen or not name or name in seen or preferences.get(page, "guided_tours") != "Enable":
+        if not save_tours_seen or not name or "*" in seen or name in seen or preferences.get(page, "guided_tours") != "Enable":
             return
         if state["tour"] is not None or state["open"]:
             return
