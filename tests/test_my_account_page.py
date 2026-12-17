@@ -58,7 +58,9 @@ def test_the_profile_shows_the_phone_number_or_says_there_is_none_yet():
     page, _ = view()
     assert "No phone number yet" in words(page)
     page, _ = view(phone="0917 123 4567")
-    assert "0917 123 4567" in words(page)
+    assert "0917 123 4567 · Not verified yet" in words(page)
+    page, _ = view(phone="0917 123 4567", phone_verified=True)
+    assert "0917 123 4567 · Verified" in words(page)
 
 
 def test_a_super_administrator_has_full_access_and_the_two_step_row():

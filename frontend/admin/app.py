@@ -178,6 +178,7 @@ from frontend.admin.users_roles import (
     display_role,
     is_office_user,
     build_users_roles_table,
+    phone_check_dialog,
     build_users_roles_view,
 )
 from frontend.admin.attach_file import open_attach_file_dialog
@@ -2321,6 +2322,7 @@ def main(page: ft.Page, session=None):
             unlock_user=unlock_user if current_user_role == "Super Administrator" else None,
             reset_two_step=reset_two_step if has_permission("reset_passwords") else None,
             phone=is_phone(page),
+            phone_check=phone_check if current_user_role == "Super Administrator" else None,
         )
         office_table_holder.content = build_offices_table(
             office_management_data,
@@ -3270,6 +3272,40 @@ def main(page: ft.Page, session=None):
                 ft.Button("Reset Two-Step", on_click=lambda _: confirm_reset(), bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE),
             ],
         )
+        page.overlay.append(dialog)
+        dialog.open = True
+        page.update()
+
+    def phone_check(user, action):
+        """Verify opens the call-or-text dialog; Undo marks the number not verified straight away."""
+        name = user.get("full_name") or user.get("username") or "This user"
+        done = {"verified": f"{name}'s number is verified.", "unverified": f"{name}'s number is marked not verified.",
+                "wrong_number": f"{name}'s number was cleared so they can enter the right one."}
+
+        def submit(result):
+            if dialog is not None:
+                close_dialog(dialog)
+            try:
+                response = http.post(f"{BACKEND_URL}/auth/users/{user.get('id')}/phone-check", json={"result": result},
+                                     headers=get_admin_headers(), verify=False, timeout=15)
+                if response.status_code != 200:
+                    detail = response.text
+                    try:
+                        detail = response.json().get("detail", detail)
+                    except Exception:
+                        pass
+                    raise Exception(detail)
+                page.snack_bar = ft.SnackBar(ft.Text(done[result]), open=True)
+                load_user_management_data()
+            except Exception as exc:
+                page.snack_bar = ft.SnackBar(ft.Text(f"Unable to update the phone number: {exc}"), open=True)
+                page.update()
+
+        dialog = None
+        if action != "verify":
+            submit(action)
+            return
+        dialog = phone_check_dialog(user, submit, lambda: close_dialog(dialog))
         page.overlay.append(dialog)
         dialog.open = True
         page.update()

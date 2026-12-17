@@ -176,3 +176,29 @@ def test_update_me_sets_keeps_and_removes_your_phone_number(client):
     for wrong in ("call me", "123", "0917-123-4567-8901-23"):
         response = update_me(client, headers, **me, phone=wrong)
         assert response.status_code == 400 and response.json()["detail"] == "Enter a valid phone number, such as 0917 123 4567."
+
+
+def test_a_super_admin_marks_a_phone_verified_and_a_new_number_needs_checking_again(client):
+    ana, admin = headers_for(client), headers_for(client, "admin")
+    me = dict(full_name="Ana", email="ana@example.com")
+    ana_id = client.get("/auth/me", headers=ana).json()["id"]
+
+    def check(result, headers=admin):
+        return client.post(f"/auth/users/{ana_id}/phone-check", headers=headers, json={"result": result})
+
+    assert check("verified").json()["detail"] == "This account has no phone number."
+    update_me(client, ana, **me, phone="0917 123 4567")
+    assert check("verified", headers=ana).status_code == 403  # not something you do for yourself
+    assert check("verified").json()["phone_verified"] is True
+    assert client.get("/auth/me", headers=ana).json()["phone_verified"] is True
+    listed = next(u for u in client.get("/auth/users", headers=admin).json() if u["id"] == ana_id)
+    assert (listed["phone"], listed["phone_verified"]) == ("0917 123 4567", True)
+
+    update_me(client, ana, **me, phone="0917 123 4567")  # same number: stays verified
+    assert client.get("/auth/me", headers=ana).json()["phone_verified"] is True
+    assert update_me(client, ana, **me, phone="0918 000 1111").json()["phone_verified"] is False
+
+    check("verified")
+    assert check("unverified").json()["phone_verified"] is False
+    assert check("wrong_number").json()["phone"] is None
+    assert client.get("/auth/me", headers=ana).json()["phone"] is None

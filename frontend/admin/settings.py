@@ -297,6 +297,15 @@ def _labelled_field(ui, label, field, below=None):
                      spacing=6, col={"xs": 12, "sm": 6, "xl": 3})
 
 
+def phone_status(profile):
+    """The line under your phone number: verified, waiting for a call, or how to add one."""
+    if not profile.get("phone"):
+        return "Add one with Edit profile."
+    if profile.get("phone_verified"):
+        return "Verified by a Super Administrator."
+    return "Not verified yet. A Super Administrator will call or text it to confirm."
+
+
 def _profile_card(ui, profile, edit_profile, note=None, account=None):
     """Your picture and account, read-only; `edit_profile()` (My Account) is where the name and email change."""
     style = _field_style(ui)
@@ -327,7 +336,7 @@ def _profile_card(ui, profile, edit_profile, note=None, account=None):
                 _labelled_field(ui, "Full name", read_only(profile.get("full_name") or "Not provided")),
                 _labelled_field(ui, "Email", read_only(profile.get("email") or "Not provided"), ft.Row([_email_status(ui, profile)])),
                 _labelled_field(ui, "Phone number", read_only(profile.get("phone") or "", "No phone number yet"),
-                                *([] if profile.get("phone") else [ft.Text("Add one with Edit profile.", size=11, color=ui.muted_color())])),
+                                ft.Text(phone_status(profile), size=11, color=ui.muted_color())),
                 _labelled_field(ui, "Username", read_only(profile.get("username") or "Not provided")),
                 _labelled_field(ui, "Account created", read_only(format_datetime(profile.get("created_at")))),
                 _labelled_field(ui, "Role", read_only(profile.get("role") or "Not provided")),

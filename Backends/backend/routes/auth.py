@@ -3,6 +3,7 @@ import io
 import os
 import re
 import uuid
+from typing import Literal
 from datetime import timedelta
 
 import qrcode
@@ -63,6 +64,10 @@ class ProfileUpdate(BaseModel):
     full_name: str = ""
     email: str = ""
     phone: str | None = None  # None leaves it as it is; "" removes it
+
+
+class PhoneCheck(BaseModel):
+    result: Literal["verified", "unverified", "wrong_number"]
 
 
 def _sb_position(role, position):
@@ -270,6 +275,8 @@ def list_users(
             "username": user.username,
             "email": getattr(user, "email", None) or None,
             "email_verified": user.email_verified_at is not None,
+            "phone": user.phone or None,
+            "phone_verified": bool(user.phone and user.phone_verified_at),
             "office_id": getattr(user, "office_id", None),
             "department": user.office.name if getattr(user, "office", None) else None,
             "role": normalize_user_role(user.role),
@@ -553,6 +560,7 @@ def _my_account(user: models.User) -> dict:
         "email_verified": user.email_verified_at is not None,
         "email_temporary": is_temporary_email(user.email),
         "phone": user.phone or None,
+        "phone_verified": bool(user.phone and user.phone_verified_at),
         "avatar": user.avatar or None,
         "role": normalize_user_role(user.role),
         "office": user.office.name if getattr(user, "office", None) else None,
@@ -597,6 +605,8 @@ def update_my_account(
     changed = [field for field, value in fields if getattr(user, field) != value]
     if "email" in changed:
         user.email_verified_at = None  # the new address has to be verified again
+    if "phone" in changed:
+        user.phone_verified_at = None  # a new number is checked again
     for field, value in fields:
         setattr(user, field, value)
     db.commit()
@@ -666,6 +676,31 @@ def unlock_user(
         details=f"{current_admin.username} cleared the login lockout for {user.username}",
     )
     return {"message": "Login lockout cleared", "id": user.id}
+
+
+@router.post("/auth/users/{user_id}/phone-check")
+def check_user_phone(
+    user_id: int,
+    payload: PhoneCheck,
+    db: Session = Depends(get_db),
+    current_admin: models.User = Depends(get_current_admin_user),
+):
+    """A Super Administrator called or texted the number: they mark it verified, undo that, or
+    clear a wrong number so the user enters the right one."""
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not user.phone:
+        raise HTTPException(status_code=400, detail="This account has no phone number.")
+    number = user.phone
+    if payload.result == "wrong_number":
+        user.phone = None
+    user.phone_verified_at = datetime.now(timezone.utc) if payload.result == "verified" else None
+    record_audit_log(db, actor=current_admin.username, action="PHONE_CHECKED", target_type="User", target_id=str(user.id),
+                     details=f"{current_admin.username} marked {user.username}'s phone {number} as {payload.result.replace('_', ' ')}",
+                     commit=False)
+    db.commit()
+    return {"id": user.id, "phone": user.phone or None, "phone_verified": payload.result == "verified"}
 
 
 @router.post("/auth/users/{user_id}/two-step/reset")

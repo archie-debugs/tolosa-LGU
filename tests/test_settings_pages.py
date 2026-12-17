@@ -309,3 +309,6 @@ def test_the_profile_shows_the_phone_number_or_says_there_is_none_yet():
 
     view, _ = employee_view(phone="0917 123 4567")
     assert "0917 123 4567" in read_only_values(view) and "Add one with Edit profile." not in words(view)
+    assert "Not verified yet. A Super Administrator will call or text it to confirm." in words(view)
+    view, _ = employee_view(phone="0917 123 4567", phone_verified=True)
+    assert "Verified by a Super Administrator." in words(view)

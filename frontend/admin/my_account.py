@@ -110,7 +110,8 @@ def build_my_account_view(page, *, profile, pages, edit_profile, change_password
     def personal_card(full):
         rows = [field("Full name", profile.get("full_name") or "Not provided"), field("Username", profile.get("username") or "-"),
                 field("Email", email_value() if full else profile.get("email") or "Not provided"),
-                field("Phone number", profile.get("phone") or "No phone number yet")]
+                field("Phone number", (profile.get("phone") + (" · Verified" if profile.get("phone_verified") else " · Not verified yet"))
+                      if profile.get("phone") else "No phone number yet")]
         if full:
             rows += [field("Office", profile.get("office") or "Not assigned"), field("Role", role)]
         return card("Personal information", [ft.ResponsiveRow(rows, spacing=16, run_spacing=14)],
