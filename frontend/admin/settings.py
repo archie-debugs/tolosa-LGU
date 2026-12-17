@@ -478,12 +478,12 @@ def _pills(ui, key, chosen, pick):
     def pill(option):
         on = option == chosen
         return ft.Container(
-            ft.Text(option, size=12, weight=ft.FontWeight.W_600, color=ft.Colors.WHITE if on else ui.body_color()),
-            padding=ft.Padding(12, 7, 12, 7), border_radius=18, bgcolor=ft.Colors.BLUE_700 if on else ui.card_color(),
+            ft.Text(option, size=15, weight=ft.FontWeight.W_600, color=ft.Colors.WHITE if on else ui.body_color()),
+            padding=ft.Padding(18, 10, 18, 10), border_radius=22, bgcolor=ft.Colors.BLUE_700 if on else ui.card_color(),
             border=ft.border.all(1, ft.Colors.BLUE_700 if on else ui.line_color()),
             on_click=None if on else (lambda _, value=option: pick(key, value)), tooltip=None if on else f"Use {option}",
         )
-    return ft.Row([pill(option) for option in preferences.OPTIONS[key]], spacing=6, wrap=True)
+    return ft.Row([pill(option) for option in preferences.OPTIONS[key]], spacing=10, run_spacing=10, wrap=True)
 
 
 def _preferences_preview(ui, chosen):
@@ -493,33 +493,33 @@ def _preferences_preview(ui, chosen):
     bg, ink, line = ("#111827", "#E5E7EB", "#374151") if dark else ("#FFFFFF", "#1F2937", "#E5E7EB")
     pages = [("Dashboard", ft.Icons.DASHBOARD_OUTLINED), ("Documents", ft.Icons.DESCRIPTION_OUTLINED), ("QR Tracking", ft.Icons.QR_CODE_2)]
     sidebar = ft.Container(ft.Column([
-        ft.Container(ft.Row([ft.Icon(icon, size=15, color=ft.Colors.WHITE), ft.Text(label, size=11, color=ft.Colors.WHITE)], spacing=6),
-                     padding=6, border_radius=8,
+        ft.Container(ft.Row([ft.Icon(icon, size=19, color=ft.Colors.WHITE), ft.Text(label, size=14, color=ft.Colors.WHITE)], spacing=8),
+                     padding=9, border_radius=10,
                      bgcolor=ft.Colors.with_opacity(0.25, ft.Colors.WHITE) if label == chosen["landing_page"] else None)
-        for label, icon in pages], spacing=4), width=130, bgcolor="#1D4ED8", padding=8)
-    rows = [ft.Container(ft.Text(f"SB-2026-00{n}", size=11, color=ink), padding=ft.Padding(6, 6, 6, 6),
+        for label, icon in pages], spacing=6), width=170, bgcolor="#1D4ED8", padding=10)
+    rows = [ft.Container(ft.Text(f"SB-2026-00{n}", size=14, color=ink), padding=ft.Padding(8, 10, 8, 10),
                          border=ft.Border(bottom=ft.BorderSide(1, line))) for n in range(1, 5)]
     body = ft.Column([
-        ft.Row([ft.Text(chosen["landing_page"], size=15, weight=ft.FontWeight.BOLD, color=ink, expand=True),
-                *([ft.Icon(ft.Icons.HELP_OUTLINE, size=16, color="#60A5FA" if dark else "#1D4ED8",
+        ft.Row([ft.Text(chosen["landing_page"], size=19, weight=ft.FontWeight.BOLD, color=ink, expand=True),
+                *([ft.Icon(ft.Icons.HELP_OUTLINE, size=20, color="#60A5FA" if dark else "#1D4ED8",
                            tooltip="Show me how is on")] if chosen["guided_tours"] == "Enable" else [])]),
         *rows,
-        ft.Text(f"Showing 1-{chosen['records_per_page']} of 240", size=10, color=ink),
+        ft.Text(f"Showing 1-{chosen['records_per_page']} of 240", size=13, color=ink),
     ], spacing=2, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
     return ft.Column([
-        ft.Text("Preview", size=12, color=ui.muted_color()),
-        ft.Container(ft.Row([sidebar, ft.Container(body, padding=10, expand=True)], spacing=0,
+        ft.Text("Preview", size=15, weight=ft.FontWeight.W_600, color=ui.muted_color()),
+        ft.Container(ft.Row([sidebar, ft.Container(body, padding=14, expand=True)], spacing=0,
                             vertical_alignment=ft.CrossAxisAlignment.STRETCH),
-                     bgcolor=bg, border_radius=12, border=ft.border.all(1, line), height=230, clip_behavior=ft.ClipBehavior.HARD_EDGE),
-        ft.Text("After you log in you land on the highlighted page.", size=11, color=ui.muted_color()),
-    ], spacing=6)
+                     bgcolor=bg, border_radius=14, border=ft.border.all(1, line), height=320, clip_behavior=ft.ClipBehavior.HARD_EDGE),
+        ft.Text("After you log in you land on the highlighted page.", size=14, color=ui.muted_color()),
+    ], spacing=10)
 
 
 def _preferences_card(page, ui, api, reload=None):
     """Every choice shown as pill buttons; a click saves it for this account and the preview follows.
     Without `api` (only in tests) the choices are shown but not saved."""
     holder = ft.Column(spacing=0)
-    problem = ft.Text("", size=12, color=ft.Colors.RED_700)
+    problem = ft.Text("", size=14, color=ft.Colors.RED_700)
 
     def chosen():
         return {key: preferences.get(page, key) for key in preferences.OPTIONS}
@@ -547,21 +547,23 @@ def _preferences_card(page, ui, api, reload=None):
     def fill():
         now = chosen()
         def row(key, name, hint, icon):
-            about = ft.Row([ft.Icon(icon, color=ui.accent()), ft.Column([
-                ft.Text(name, size=13, weight=ft.FontWeight.W_600, color=ui.heading_color()), ui.hint(hint)], spacing=2, expand=True)],
-                spacing=14, expand=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+            about = ft.Row([ft.Icon(icon, size=30, color=ui.accent()), ft.Column([
+                ft.Text(name, size=17, weight=ft.FontWeight.W_600, color=ui.heading_color()),
+                ft.Text(hint, size=14, color=ui.muted_color())], spacing=4, expand=True)],
+                spacing=18, expand=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
             pills = _pills(ui, key, now[key], pick)
             # A phone puts the buttons under the name (a wrapping Row cannot hold the expanding text).
-            content = ft.Column([about, pills], spacing=8) if ui.phone else ft.Row(
-                [about, ft.Container(pills, width=300)], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER)
-            return ft.Container(content, padding=ft.Padding(0, 8, 0, 8), border=ft.Border(bottom=ft.BorderSide(1, ui.line_color())))
+            content = ft.Column([about, pills], spacing=12) if ui.phone else ft.Row(
+                [about, ft.Container(pills, width=400)], spacing=20, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+            return ft.Container(content, padding=ft.Padding(0, 18, 0, 18), border=ft.Border(bottom=ft.BorderSide(1, ui.line_color())))
 
         rows = [row(*entry) for entry in PREFERENCE_ROWS]
-        listing = ft.Column([*rows, problem, ft.Row([ft.TextButton("Restore defaults", icon=ft.Icons.SETTINGS_BACKUP_RESTORE,
+        listing = ft.Column([*rows, problem, ft.Row([ft.TextButton(content=ft.Row([ft.Icon(ft.Icons.SETTINGS_BACKUP_RESTORE, size=22),
+                                                                                ft.Text("Restore defaults", size=15)], tight=True, spacing=8),
                                                                    on_click=restore_defaults)])], spacing=0)
         preview = _preferences_preview(ui, now)
         holder.controls = [listing, ft.Container(height=12), preview] if ui.phone else [
-            ft.Row([ft.Container(listing, expand=True), ft.Container(preview, width=360)], spacing=24,
+            ft.Row([ft.Container(listing, expand=True), ft.Container(preview, width=440)], spacing=32,
                    vertical_alignment=ft.CrossAxisAlignment.START)]
 
     fill()
