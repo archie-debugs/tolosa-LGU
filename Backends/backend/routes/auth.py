@@ -1,8 +1,10 @@
 import base64
+import json
 import io
 import os
 import re
 import uuid
+from typing import Literal
 from datetime import timedelta
 
 import qrcode
@@ -62,6 +64,28 @@ class PasswordReset(BaseModel):
 class ProfileUpdate(BaseModel):
     full_name: str = ""
     email: str = ""
+    phone: str | None = None  # None leaves it as it is; "" removes it
+
+
+# Settings -> Preferences: each one's choices, the first being the default. The frontend has the same list.
+PREFERENCE_OPTIONS = {
+    "appearance": ("Light", "Dark", "System Default"),
+    "landing_page": ("Dashboard", "Documents", "QR Tracking"),
+    "records_per_page": ("10", "25", "50", "100"),
+    "guided_tours": ("Enable", "Disable"),
+}
+
+
+def _preferences(user):
+    try:
+        saved = json.loads(user.preferences or "{}")
+    except ValueError:
+        saved = {}
+    return {key: saved.get(key) if saved.get(key) in choices else choices[0] for key, choices in PREFERENCE_OPTIONS.items()}
+
+
+class PhoneCheck(BaseModel):
+    result: Literal["verified", "unverified"]
 
 
 def _sb_position(role, position):
@@ -75,6 +99,8 @@ def _sb_position(role, position):
 
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# A phone as people type it, e.g. 0917 123 4567 or +63 917-123-4567: 7 to 15 digits.
+PHONE_PATTERN = re.compile(r"^\+?[\d\s()\-]+$")
 
 
 class PasswordChange(BaseModel):
@@ -267,6 +293,8 @@ def list_users(
             "username": user.username,
             "email": getattr(user, "email", None) or None,
             "email_verified": user.email_verified_at is not None,
+            "phone": user.phone or None,
+            "phone_verified": bool(user.phone and user.phone_verified_at),
             "office_id": getattr(user, "office_id", None),
             "department": user.office.name if getattr(user, "office", None) else None,
             "role": normalize_user_role(user.role),
@@ -527,6 +555,7 @@ def reset_user_password(
     password = validate_reset_password(payload.new_password, user.username)
 
     user.hashed_password = get_password_hash(password)
+    user.password_changed_at = datetime.now(timezone.utc)
     # Whoever was signed in as this account (perhaps why it was reset) is signed out.
     _revoke_user_sessions(db, user.id, "password reset by admin")
     db.commit()
@@ -549,6 +578,8 @@ def _my_account(user: models.User) -> dict:
         "email": getattr(user, "email", None) or None,
         "email_verified": user.email_verified_at is not None,
         "email_temporary": is_temporary_email(user.email),
+        "phone": user.phone or None,
+        "phone_verified": bool(user.phone and user.phone_verified_at),
         "avatar": user.avatar or None,
         "role": normalize_user_role(user.role),
         "office": user.office.name if getattr(user, "office", None) else None,
@@ -558,6 +589,9 @@ def _my_account(user: models.User) -> dict:
         "created_at": user.created_at.isoformat() if user.created_at else None,
         "two_step_enabled": bool(getattr(user, "totp_secret", None)),
         "two_step_recovery_codes_left": two_step.recovery_codes_left(getattr(user, "totp_recovery_codes", None)),
+        "two_step_required": two_step_required(user),
+        "password_changed_at": user.password_changed_at.isoformat() if user.password_changed_at else None,
+        "preferences": _preferences(user),
     }
 
 
@@ -573,7 +607,7 @@ def update_my_account(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """Change your own name and email. Username, role, office and permissions stay with the Super Admin."""
+    """Change your own name, email and phone. Username, role, office and permissions stay with the Super Admin."""
     full_name = (payload.full_name or "").strip()
     email = (payload.email or "").strip()
     if not full_name:
@@ -582,15 +616,21 @@ def update_my_account(
         raise HTTPException(status_code=400, detail="Email is required.")
     if not EMAIL_PATTERN.match(email):
         raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    phone = None if payload.phone is None else payload.phone.strip()
+    if phone and not (PHONE_PATTERN.match(phone) and 7 <= sum(ch.isdigit() for ch in phone) <= 15):
+        raise HTTPException(status_code=400, detail="Enter a valid phone number, such as 0917 123 4567.")
 
     user = db.query(models.User).filter(models.User.id == current_user.id).one()
     if is_temporary_email(email) and email != user.email:
         raise HTTPException(status_code=400, detail="Enter your own email address.")
-    changed = [field for field, value in (("full_name", full_name), ("email", email)) if getattr(user, field) != value]
+    fields = (("full_name", full_name), ("email", email), *((("phone", phone or None),) if phone is not None else ()))
+    changed = [field for field, value in fields if getattr(user, field) != value]
     if "email" in changed:
         user.email_verified_at = None  # the new address has to be verified again
-    user.full_name = full_name
-    user.email = email
+    if "phone" in changed:
+        user.phone_verified_at = None  # a new number is checked again
+    for field, value in fields:
+        setattr(user, field, value)
     db.commit()
     db.refresh(user)
     if changed:
@@ -603,6 +643,19 @@ def update_my_account(
             details=f"{user.username} updated their own profile; fields={','.join(changed)}",
         )
     return _my_account(user)
+
+
+@router.put("/auth/me/preferences")
+def update_my_preferences(changes: dict[str, str], db: Session = Depends(get_db),
+                          current_user: models.User = Depends(get_current_user)):
+    """Change some of your preferences; the others stay. Returns all of them."""
+    for key, value in changes.items():
+        if value not in PREFERENCE_OPTIONS.get(key, ()):
+            raise HTTPException(status_code=400, detail=f"{value!r} is not a choice for {key}.")
+    user = db.query(models.User).filter(models.User.id == current_user.id).one()
+    user.preferences = json.dumps({**_preferences(user), **changes})
+    db.commit()
+    return _preferences(user)
 
 
 @router.post("/auth/me/password")
@@ -623,6 +676,7 @@ def change_my_password(
 
     user = db.query(models.User).filter(models.User.id == current_user.id).one()
     user.hashed_password = get_password_hash(password)
+    user.password_changed_at = datetime.now(timezone.utc)
     this_session = decode_access_token(token).get("session_id")
     db.query(models.UserSession).filter(
         models.UserSession.user_id == user.id,
@@ -658,6 +712,27 @@ def unlock_user(
         details=f"{current_admin.username} cleared the login lockout for {user.username}",
     )
     return {"message": "Login lockout cleared", "id": user.id}
+
+
+@router.post("/auth/users/{user_id}/phone-check")
+def check_user_phone(
+    user_id: int,
+    payload: PhoneCheck,
+    db: Session = Depends(get_db),
+    current_admin: models.User = Depends(get_current_admin_user),
+):
+    """A Super Administrator marks the number verified (after checking it with the user), or undoes that."""
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not user.phone:
+        raise HTTPException(status_code=400, detail="This account has no phone number.")
+    user.phone_verified_at = datetime.now(timezone.utc) if payload.result == "verified" else None
+    record_audit_log(db, actor=current_admin.username, action="PHONE_CHECKED", target_type="User", target_id=str(user.id),
+                     details=f"{current_admin.username} marked {user.username}'s phone {user.phone} as {payload.result}",
+                     commit=False)
+    db.commit()
+    return {"id": user.id, "phone": user.phone, "phone_verified": payload.result == "verified"}
 
 
 @router.post("/auth/users/{user_id}/two-step/reset")
@@ -856,8 +931,12 @@ def login_user(
     username: str = Form(...),
     password: str = Form(...),
     code: str = Form(""),
+    device: str = Form(""),
+    ip: str = Form(""),
     db: Session = Depends(get_db),
 ):
+    """`device` and `ip` are the browser's user agent and address: the frontend server makes this request,
+    so only it knows them. They are shown in Settings → Security and decide the new-device alert."""
     if not username or not password:
         raise HTTPException(status_code=400, detail="Username and password are required")
 
@@ -891,7 +970,7 @@ def login_user(
             raise HTTPException(status_code=401, headers=TWO_STEP_GOOGLE_HEADER, detail={"message": GOOGLE_ASK, **offer})
         else:
             recovery_codes = _set_up_two_step_at_login(db, user, code)
-    return _start_session(db, user, recovery_codes)
+    return _start_session(db, user, recovery_codes, device=(device, ip))
 
 
 def _check_account_open(user):
@@ -905,6 +984,8 @@ def _check_account_open(user):
 
 class GoogleLoginTicket(BaseModel):
     ticket: str = ""
+    device: str = ""
+    ip: str = ""
 
 
 @router.post("/auth/login/google")
@@ -921,11 +1002,30 @@ def finish_google_login(payload: GoogleLoginTicket, db: Session = Depends(get_db
     if login_lockout.is_username_locked(db, user.username):
         raise HTTPException(status_code=429, detail=login_lockout.lockout_message(), headers=login_lockout.retry_after_header())
     _check_account_open(user)
-    return _start_session(db, user)
+    return _start_session(db, user, device=(payload.device, payload.ip))
 
 
-def _start_session(db, user, recovery_codes=None):
-    """Record the login and give the account a new session and its tokens."""
+def device_name(user_agent):
+    """A user agent as a person would say it, e.g. "Chrome on Windows"."""
+    agent = user_agent or ""
+    browser = next((name for key, name in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"),
+                                          ("Safari/", "Safari")) if key in agent), None)
+    system = next((name for key, name in (("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"),
+                                         ("Mac OS", "Mac"), ("Linux", "Linux")) if key in agent), None)
+    if browser and system:
+        return f"{browser} on {system}"
+    return browser or system or "Unknown device"
+
+
+def _start_session(db, user, recovery_codes=None, device=("", "")):
+    """Record the login and give the account a new session and its tokens. A login from a browser the
+    account has not used before is logged as NEW_DEVICE_LOGIN, which the user is notified of."""
+    user_agent, ip_address = ((device[0] or "").strip()[:400] or None), ((device[1] or "").strip()[:64] or None)
+    used_before = db.query(models.UserSession.user_agent).filter(models.UserSession.user_id == user.id).distinct().all()
+    if used_before and user_agent and user_agent not in {agent for (agent,) in used_before}:
+        record_audit_log(db, actor=user.username, action="NEW_DEVICE_LOGIN", target_type="Auth", target_id=user.username,
+                         details=f"Signed in from a new device: {device_name(user_agent)}" + (f" ({ip_address})" if ip_address else ""),
+                         commit=False)
     record_audit_log(
         db,
         actor=user.username,
@@ -949,6 +1049,8 @@ def _start_session(db, user, recovery_codes=None):
         created_at=session_now,
         last_activity=session_now,
         expires_at=session_now + timedelta(days=7),
+        user_agent=user_agent,
+        ip_address=ip_address,
     ))
     db.commit()
     access_token = create_access_token({"sub": user.username, "session_id": session_id})
@@ -1038,6 +1140,77 @@ def logout_user(
             db.commit()
             record_audit_log(db, actor=username or "unknown", action="SESSION_REVOKED", target_type="Session", target_id=session_id, details="User logged out")
     return {"message": "Logged out successfully"}
+
+
+def _live_sessions(db, user_id):
+    now = datetime.now(timezone.utc)
+    return db.query(models.UserSession).filter(
+        models.UserSession.user_id == user_id, models.UserSession.revoked_at.is_(None), models.UserSession.expires_at > now,
+    ).order_by(models.UserSession.last_activity.desc()).all()
+
+
+@router.get("/auth/me/sessions")
+def list_my_sessions(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db),
+                     current_user: models.User = Depends(get_current_user)):
+    """Where you are signed in now; `current` marks this browser."""
+    this_session = decode_access_token(token).get("session_id")
+    return [{
+        "device": device_name(session.user_agent), "ip": session.ip_address,
+        "signed_in_at": session.created_at.isoformat(), "last_active": session.last_activity.isoformat(),
+        "current": session.session_id == this_session,
+    } for session in _live_sessions(db, current_user.id)]
+
+
+@router.post("/auth/me/sessions/sign-out-others")
+def sign_out_my_other_sessions(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db),
+                               current_user: models.User = Depends(get_current_user)):
+    this_session = decode_access_token(token).get("session_id")
+    others = [session for session in _live_sessions(db, current_user.id) if session.session_id != this_session]
+    now = datetime.now(timezone.utc)
+    for session in others:
+        session.revoked_at, session.revoke_reason = now, "signed out from another device"
+    record_audit_log(db, actor=current_user.username, action="SESSIONS_SIGNED_OUT", target_type="Auth", target_id=current_user.username,
+                     details=f"Signed out of {len(others)} other device{'' if len(others) == 1 else 's'}", commit=False)
+    db.commit()
+    return {"signed_out": len(others)}
+
+
+def _login_history(db, user, offset, limit):
+    """`user`'s sign-ins (each session) and failed or blocked attempts, newest first: one page of them,
+    and whether there are older ones."""
+    offset, limit = max(0, offset), min(max(1, limit), 100)
+    wanted = offset + limit + 1  # one more than the page shows says whether there are more
+    signed_in = [{"at": _aware(session.created_at).isoformat(), "result": "Signed in", "device": device_name(session.user_agent),
+                  "ip": session.ip_address}
+                 for session in db.query(models.UserSession).filter(models.UserSession.user_id == user.id)
+                 .order_by(models.UserSession.created_at.desc()).limit(wanted)]
+    results = {"FAILED_LOGIN": "Wrong password", "LOGIN_BLOCKED": "Blocked while locked", "ACCOUNT_LOCKED": "Locked after failed logins"}
+    failed = [{"at": _aware(entry.created_at).isoformat(), "result": results[entry.action], "device": None, "ip": None}
+              for entry in db.query(models.AuditLog).filter(models.AuditLog.target_id == user.username,
+                                                            models.AuditLog.action.in_(list(results)))
+              .order_by(models.AuditLog.created_at.desc()).limit(wanted)]
+    both = sorted(signed_in + failed, key=lambda item: item["at"], reverse=True)
+    return {"items": both[offset:offset + limit], "more": len(both) > offset + limit}
+
+
+@router.get("/auth/me/logins")
+def list_my_logins(limit: int = 5, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    """Your latest sign-ins and failed attempts; a Super Administrator sees the whole list in Users & Roles."""
+    return _login_history(db, current_user, 0, limit)
+
+
+@router.get("/auth/users/{user_id}/logins")
+def list_user_logins(user_id: int, offset: int = 0, limit: int = 20, db: Session = Depends(get_db),
+                     current_admin: models.User = Depends(get_current_admin_user)):
+    """A user's whole login history, a page at a time, for a Super Administrator."""
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return _login_history(db, user, offset, limit)
+
+
+def _aware(value):
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 @router.get("/auth/sessions")

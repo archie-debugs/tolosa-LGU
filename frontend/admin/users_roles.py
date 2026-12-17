@@ -209,7 +209,7 @@ def _account_status_cell(user, status):
 
 
 def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user=None,
-                       reset_two_step=None):
+                       reset_two_step=None, login_history=None):
     items = [
         ft.PopupMenuItem(content=ft.Text("View"), on_click=lambda _, item=user: open_view_user_dialog(item)),
         ft.PopupMenuItem(content=ft.Text("Edit"), on_click=lambda _, item=user: open_edit_user_dialog(item)),
@@ -221,11 +221,75 @@ def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_
     # For a lost phone: callers pass reset_two_step only to those who may reset passwords.
     if reset_two_step is not None and user.get("two_step_enabled"):
         items.append(ft.PopupMenuItem(content=ft.Text("Reset Two-Step"), on_click=lambda _, item=user: reset_two_step(item)))
+    # A Super Administrator's: callers pass login_history only for them.
+    if login_history is not None:
+        items.append(ft.PopupMenuItem(content=ft.Text("Login History"), on_click=lambda _, item=user: login_history(item)))
     items.append(ft.PopupMenuItem(content=ft.Text("Delete"), on_click=lambda _, item=user: delete_user(item)))
     return ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip="User actions", items=items)
 
 
-def _user_card(user, actions):
+def _phone_chip(user):
+    if not user.get("phone"):
+        text, color, icon = "No number", ft.Colors.BLUE_GREY_500, ft.Icons.PHONE_DISABLED_OUTLINED
+    elif user.get("phone_verified"):
+        text, color, icon = "Verified", ft.Colors.GREEN_700, ft.Icons.VERIFIED_OUTLINED
+    else:
+        text, color, icon = "Not verified", ft.Colors.AMBER_800, ft.Icons.ERROR_OUTLINE
+    return ft.Container(
+        ft.Row([ft.Icon(icon, size=14, color=color), ft.Text(text, size=11, weight=ft.FontWeight.W_600, color=color)], spacing=4, tight=True),
+        padding=ft.Padding(8, 4, 10, 4), border_radius=12, bgcolor=ft.Colors.with_opacity(0.1, color),
+    )
+
+
+def _phone_check_cell(user, phone_check=None):
+    """The number's Verified / Not verified tag; a Super Administrator (given phone_check) also gets Verify or Undo."""
+    action = None
+    if phone_check is not None and user.get("phone"):
+        if user.get("phone_verified"):
+            action = ft.TextButton("Undo", tooltip="Mark this number not verified",
+                                   on_click=lambda _, item=user: phone_check(item, "unverified"))
+        else:
+            action = ft.TextButton("Verify", icon=ft.Icons.PHONE_IN_TALK_OUTLINED, tooltip="Mark this number verified",
+                                   on_click=lambda _, item=user: phone_check(item, "verified"))
+    return ft.Row([_phone_chip(user), *([action] if action else [])], spacing=6, tight=True,
+                  vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+
+def login_history_dialog(page, user, load, close):
+    """A user's whole login history, newest first. `load(offset)` returns a page: {"items": [...], "more": bool}."""
+    from frontend.admin.settings import login_row  # settings is the bigger module; only this needs it
+
+    ui = TrackingWidgets(page)
+    rows = ft.Column(spacing=10, scroll=ft.ScrollMode.AUTO, height=420)
+    more = ft.TextButton("Show more", icon=ft.Icons.EXPAND_MORE, visible=False)
+    loaded = {"count": 0}
+
+    def load_page(_=None):
+        try:
+            answer = load(loaded["count"]) or {}
+        except Exception as exc:
+            rows.controls.append(ui.empty_box(f"Couldn't load the login history: {exc}"))
+            more.visible = False
+        else:
+            items = answer.get("items") or []
+            loaded["count"] += len(items)
+            rows.controls.extend(login_row(ui, entry) for entry in items)
+            more.visible = bool(answer.get("more"))
+            if not loaded["count"]:
+                rows.controls.append(ui.empty_box("No logins yet."))
+        if more.page:
+            more.page.update()
+
+    more.on_click = load_page
+    load_page()
+    return ft.AlertDialog(
+        title=ft.Text(f"Login History: {user.get('full_name') or user.get('username') or 'User'}"),
+        content=ft.Column([rows, more], tight=True, spacing=8, width=640),
+        actions=[ft.TextButton("Close", on_click=lambda _: close())],
+    )
+
+
+def _user_card(user, actions, phone_check=None):
     """A phone's row for a user: name, role and status, with the ⋮ menu."""
     status = user.get("status", "Active")
     office = user.get("department") or "-"
@@ -248,6 +312,8 @@ def _user_card(user, actions):
                 ),
                 ft.Row([_role_badge(display_role(user)), _account_status_cell(user, status)], spacing=6, run_spacing=6, wrap=True),
                 ft.Text(f"Office: {office} · Last login: {_format_timestamp(user.get('last_login'))}", size=11, color=ft.Colors.BLUE_GREY_600),
+                ft.Row([ft.Text(f"Phone: {user.get('phone') or '-'}", size=11, color=ft.Colors.BLUE_GREY_600),
+                        _phone_check_cell(user, phone_check)], spacing=8, wrap=True),
             ],
             spacing=6,
         ),
@@ -266,13 +332,16 @@ def build_users_roles_table(
     unlock_user=None,
     reset_two_step=None,
     phone=False,
+    phone_check=None,
+    login_history=None,
 ):
-    """The user accounts as a table, or on a `phone` as one card per user."""
+    """The user accounts as a table, or on a `phone` as one card per user. `phone_check(user, "verified" | "unverified")`
+    is given only to Super Administrators."""
     if phone:
         return ft.Column(
             [
                 _user_card(user, _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user,
-                                                       reset_two_step))
+                                                       reset_two_step, login_history), phone_check)
                 for user in users_data
             ],
             spacing=8,
@@ -283,11 +352,8 @@ def build_users_roles_table(
         username = user.get("username", "unknown")
         role = user.get("role", "Employee")
         status = user.get("status", "Active")
-        permissions = user.get("permissions") or []
-        last_login = _format_timestamp(user.get("last_login"))
-        created = _format_timestamp(user.get("created"))
         action_buttons = _user_actions_menu(
-            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step
+            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step, login_history
         )
 
         user_rows.append(
@@ -308,9 +374,8 @@ def build_users_roles_table(
                     ft.DataCell(_role_badge(display_role(user))),
                     ft.DataCell(ft.Text(user.get("department") or "-", size=12)),
                     ft.DataCell(_account_status_cell(user, status)),
-                    ft.DataCell(ft.Text(_permission_summary(user), size=12, color=ft.Colors.BLUE_GREY_700)),
-                    ft.DataCell(ft.Text(last_login, size=12)),
-                    ft.DataCell(ft.Text(created, size=12)),
+                    ft.DataCell(ft.Text(user.get("phone") or "-", size=12)),
+                    ft.DataCell(_phone_check_cell(user, phone_check)),
                 ]
             )
         )
@@ -323,19 +388,18 @@ def build_users_roles_table(
             ft.DataColumn(ft.Text("Role", weight=ft.FontWeight.BOLD, size=12)),
             ft.DataColumn(ft.Text("Office", weight=ft.FontWeight.BOLD, size=12)),
             ft.DataColumn(ft.Text("Account Status", weight=ft.FontWeight.BOLD, size=12)),
-            ft.DataColumn(ft.Text("Permissions", weight=ft.FontWeight.BOLD, size=12)),
-            ft.DataColumn(ft.Text("Last Login", weight=ft.FontWeight.BOLD, size=12)),
-            ft.DataColumn(ft.Text("Created", weight=ft.FontWeight.BOLD, size=12)),
+            ft.DataColumn(ft.Text("Phone", weight=ft.FontWeight.BOLD, size=12)),
+            ft.DataColumn(ft.Text("Phone check", weight=ft.FontWeight.BOLD, size=12)),
         ],
         rows=user_rows,
-        width=1600,
+        width=1400,
         expand=False,
         column_spacing=16,
         **TABLE_STYLE,
     )
 
     return ft.Container(
-        content=ft.Row([ft.Container(content=table, width=1600)], width="100%", scroll=ft.ScrollMode.AUTO, spacing=0, vertical_alignment=ft.CrossAxisAlignment.START),
+        content=ft.Row([ft.Container(content=table, width=1400)], width="100%", scroll=ft.ScrollMode.AUTO, spacing=0, vertical_alignment=ft.CrossAxisAlignment.START),
         width="100%",
         border_radius=12,
         border=ft.border.all(1, ft.Colors.with_opacity(0.15, ft.Colors.BLUE_GREY_400)),

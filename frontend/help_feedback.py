@@ -74,16 +74,16 @@ HELP = {
                 "No Export button? Your account needs the Download the audit log permission. Ask the Super Admin.",
             ]),
             ("Change your profile, picture and password", [
-                "In Settings, Edit profile changes your name and email. Change picture adds a JPG or PNG photo; Remove takes it off.",
+                "In Settings, on the Profile tab, Upload new photo adds a JPG or PNG picture; Remove takes it off. Edit profile opens My Account to change your name and email.",
                 "Email Not verified? Press Verify with Google, sign in to Google with that email, then press Check again.",
-                "Change password signs you out on every other device. Your role and office are set by a Super Administrator in Users & Roles.",
+                "On the Security tab, Change password signs you out on every other device. Your role and office are set by a Super Administrator in Users & Roles.",
             ]),
             ("Share the system's link", [
-                "In Settings, Share the System shows the system's link and QR code. Anyone with either can open the system.",
+                "In Settings (the About tab for Super Administrators, Share for everyone else), Share the System shows the system's link and QR code. Anyone with either can open the system.",
                 "Copy link to paste it in a message, or Open QR image to save or print the code.",
             ]),
             ("Configure the system (Super Administrators)", [
-                "System Configuration: set the names, Maintenance Mode, Public Portal Enabled, Session Timeout and Max Upload Size, then press Save system settings.",
+                "On the System tab, System Configuration: set the names, Maintenance Mode, Public Portal Enabled, Session Timeout and Max Upload Size, then press Save system settings.",
                 "Public Portal Enabled off closes the public site; staff login and QR scanning stay open. Maintenance Mode only marks the system as under maintenance.",
                 "Document Retention: how long each type is kept after it is archived, or Permanent. Press Save retention periods. Nothing is deleted on its own.",
             ]),

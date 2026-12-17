@@ -22,6 +22,7 @@ from datetime import datetime
 import flet as ft
 import requests
 
+from frontend.admin import preferences
 from frontend.admin.admin_shell import PANEL_ANIMATION_MS
 from frontend.help_feedback import HELP, feedback_form
 
@@ -48,7 +49,7 @@ SCREENS_FOR = {
 ARTICLES = [{"title": title, "steps": steps, "screens": SCREENS_FOR.get(title, set())} for title, steps in HELP["staff"]["guides"]]
 # Newest first; add a line here when a change reaches the staff.
 WHATS_NEW = [
-    ("Dec 16", "Settings help", "Show me how on Settings now covers every card, with its own short tour for Employees."),
+    ("Dec 17", "Settings help", "Show me how on Settings walks through every tab, with its own short tour for Employees."),
     ("Dec 16", "Audit log export", "Export downloads the entries your search and filters match as a spreadsheet. "
                                    "Help and Show me how on Audit Logs cover every part of the screen."),
     ("Dec 11", "Help drawer", "Press ? or F1 on any screen for help about it, a guided tour, and a way to report a problem."),
@@ -62,9 +63,15 @@ A = ft.alignment
 ALL_OFFICES = "Office Dashboard · All offices"
 ONE_SESSION = "Sessions · One session"
 EMPLOYEE_SETTINGS = "Settings · Employee"
-PROFILE_STEP = (A.center, "Your profile", "Your name, username, email, role and office. Change picture adds a photo and Remove "
-                                          "takes it off; Edit profile changes your name and email. Email Not verified? Verify with "
+PROFILE_STEP = (A.center, "Your profile", "The Profile tab, the first of the tabs along the top. Your name, username, email, "
+                                          "phone, role and office. Upload new photo adds a picture and Remove takes it off; Edit "
+                                          "profile opens My Account to change your name and email. Email Not verified? Verify with "
                                           "Google, then Check again.")
+SECURITY_STEP = (A.center, "Security", "Change password signs you out on every other device. Two-step login asks for a code from "
+                                       "an authenticator app at each login. Your Devices: Sign out of all other devices. Login "
+                                       "History: your latest sign-ins. One you don't recognise? Change your password.")
+PREFERENCES_STEP = (A.center, "Preferences", "Only for you: Appearance (Night mode in the menu under your name changes it too), "
+                                             "Default Landing Page, Records per Page and Guided Tours. Restore defaults undoes them.")
 SHARE_STEP = (A.center, "Share the System", "The system's link and QR code: anyone with either can open it. Copy link to paste "
                                             "it in a message, or Open QR image to save or print the code.")
 TOURS = {
@@ -207,31 +214,32 @@ TOURS = {
     # An Employee's Settings has fewer cards and its own tour (EMPLOYEE_SETTINGS).
     "Settings": [
         PROFILE_STEP,
-        (A.center, "Password and sign-in", "Change password signs you out on every other device. Two-step login asks for a code "
-                                           "from an authenticator app on your phone at each login. Last login is your latest one. "
-                                           "Below, Preferences: Night mode is in the menu under your name."),
-        SHARE_STEP,
+        SECURITY_STEP,
+        PREFERENCES_STEP,
         (A.center, "Administration", "Shortcuts to the pages that run the system: Users & Roles (accounts, permissions and "
                                      "offices), Active Sessions, Audit Logs and Homepage Announcements. Open goes there."),
-        (A.center, "System Configuration", "Organization Name and System Name, shown on the login page and public site. Maintenance "
-                                           "Mode only marks the system as under maintenance; Public Portal Enabled off closes the public "
-                                           "site. Session Timeout signs out anyone idle that long; Max Upload Size limits each file. "
-                                           "Nothing changes until Save system settings."),
-        (A.center, "Retention and health", "Document Retention: how long each type is kept after it is archived (Keep for and Unit, or "
-                                           "Permanent), then Save retention periods. Nothing is deleted on its own. System Information, "
-                                           "below it, shows whether the database, document storage and backups work, and the last backup."),
+        (A.center, "System Configuration", "The System tab. Organization Name and System Name, shown on the login page and public "
+                                           "site. Maintenance Mode only marks the system as under maintenance; Public Portal Enabled "
+                                           "off closes the public site. Session Timeout signs out anyone idle that long; Max Upload "
+                                           "Size limits each file. Nothing changes until Save system settings."),
+        (A.center, "Document Retention", "Also on System: how long each type is kept after it is archived (Keep for and Unit, or "
+                                         "Permanent), then Save retention periods. Nothing is deleted on its own."),
+        (A.center, "About", "Share the System: the system's link and QR code; Copy link or Open QR image. System Information "
+                            "shows whether the backend, database, document storage and backups work, and the last backup."),
     ],
     EMPLOYEE_SETTINGS: [
-        (A.center, PROFILE_STEP[1], PROFILE_STEP[2] + " Your role, office and permissions are set by a Super Administrator. "
-                                                      "Below, Preferences: Night mode is in the menu under your name."),
-        (A.center, "Password and security", "Change password signs you out on every other device. Personal Security, below it, "
-                                            "shows your last login and account status. A sign-in you don't recognise? Change your "
-                                            "password and tell a Super Administrator."),
+        (A.center, PROFILE_STEP[1], PROFILE_STEP[2] + " Your role, office and permissions are set by a Super Administrator."),
+        SECURITY_STEP,
+        PREFERENCES_STEP,
         SHARE_STEP,
     ],
 }
-TOURS["My Account"] = [PROFILE_STEP, (A.center, "Your details", "Your office and role are set by a Super Administrator "
-                                                                 "in Users & Roles; you can change your name and email.")]
+TOURS["My Account"] = [
+    (A.top_center, "Your account", "Edit profile changes your name, email and phone number; Change password is beside it. "
+                                   "Your role and office are set by a Super Administrator in Users & Roles."),
+    (A.center, "The tabs", "Overview sums it all up. Personal info, Security (with two-step login for Super Administrators) "
+                           "and Access & permissions show each part in full."),
+]
 
 
 # The real section each "Show me how" step points at: the `data` tag set where the screen builds it.
@@ -261,10 +269,12 @@ TOUR_TARGETS = {
                   "tour-analytics-breakdowns", "tour-analytics-recent", "tour-analytics-refresh"],
     "Announcements": ["tour-ann-list", "tour-ann-add", "tour-ann-save"],
     "Feedback": ["tour-fb-tiles", "tour-fb-rows", "tour-fb-filters"],
-    "Settings": ["tour-settings-my-profile", "tour-settings-security-&-sessions", "tour-settings-share-the-system",
-                 "tour-settings-administration", "tour-settings-system-configuration", "tour-settings-document-retention"],
-    EMPLOYEE_SETTINGS: ["tour-settings-my-profile", "tour-settings-change-password", "tour-settings-share-the-system"],
-    "My Account": ["tour-settings-my-profile", "tour-settings-my-profile"],
+    "Settings": ["tour-settings-my-profile", "tour-settings-password-&-sign-in", "tour-settings-preferences",
+                 "tour-settings-administration", "tour-settings-system-configuration", "tour-settings-document-retention",
+                 "tour-settings-share-the-system"],
+    EMPLOYEE_SETTINGS: ["tour-settings-my-profile", "tour-settings-password-&-sign-in", "tour-settings-preferences",
+                        "tour-settings-share-the-system"],
+    "My Account": ["tour-account-header", "tour-account-tabs"],
 }
 
 
@@ -535,14 +545,15 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
 
     def this_screen():
         name = screen()
+        tours_on = preferences.get(page, "guided_tours") == "Enable"  # Settings -> Preferences
         return ft.Column([
-            ft.Container(
+            *([] if not tours_on else [ft.Container(
                 ft.Row([ft.Icon(ft.Icons.TOUR_OUTLINED, color=ft.Colors.WHITE),
                         ft.Column([ft.Text("Show me how this screen works", size=14, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
                                    ft.Text(f"A short tour of {name}", size=12, color=ft.Colors.with_opacity(0.85, ft.Colors.WHITE))],
                                   spacing=2, expand=True),
                         ft.Icon(ft.Icons.PLAY_ARROW, color=ft.Colors.WHITE)], spacing=12),
-                padding=14, border_radius=12, bgcolor=ft.Colors.BLUE_700, ink=True, on_click=lambda _: start_tour()),
+                padding=14, border_radius=12, bgcolor=ft.Colors.BLUE_700, ink=True, on_click=lambda _: start_tour())]),
             ft.Text(f"Help for {name}", size=13, color=muted),
             *[article_card(a) for a in articles_for(name)],
         ], spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)
@@ -645,8 +656,12 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
             return ALL_OFFICES
         if name == "Sessions" and not any(find_path(root, "tour-sessions-list") for root in getattr(page, "controls", [])):
             return ONE_SESSION
-        # Only a Super Administrator's Settings has System Configuration.
-        if name == "Settings" and not any(find_path(root, "tour-settings-system-configuration") for root in getattr(page, "controls", [])):
+        # Only a Super Administrator's Settings has System Configuration: on screen, or named by the tab it is on.
+        if name == "Settings" and not any(
+                find_path(root, "tour-settings-system-configuration")
+                or any(isinstance(getattr(c, "data", None), tuple) and c.data[:1] == ("tour-tab",)
+                       and "tour-settings-system-configuration" in c.data for c in walk(root))
+                for root in getattr(page, "controls", [])):
             return EMPLOYEE_SETTINGS
         return name
 
@@ -733,6 +748,13 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         if not in_details and title != DETAILS_STEP:
             stage.open = False
         path = None
+        roots = getattr(page, "controls", [])
+        if not in_details and not any(find_path(root, key) for root in roots):
+            # A section on a tab that isn't open (Settings): open its tab, as clicking it would.
+            tab = next((c for root in roots for c in walk(root)
+                        if isinstance(getattr(c, "data", None), tuple) and c.data[:1] == ("tour-tab",) and key in c.data), None)
+            for handler in click_handlers(tab) if tab else []:
+                handler(None)
         # A part of the details is looked for in them; anything else on the screen, or else the whole screen
         # (e.g. a session isn't open).
         for wanted in (key,) if in_details else (key, "tour-screen"):

@@ -99,7 +99,8 @@ def render_shell(
     `panel_title` is the line under "SB Tolosa" in the sidebar header.
 
     `account` describes the signed-in user for the profile menu:
-    {"name", "role", "office", "avatar", "on_change_password", "notice"}; missing keys fall back to `current_user`.
+    {"name", "role", "office", "avatar", "on_change_password", "notice", "on_night_mode"}; missing keys fall back to `current_user`.
+    "on_night_mode(dark)" is told when the profile menu's Night mode is switched.
     "avatar" is the profile picture (base64 JPEG); "notice" a control shown above every page.
     `notifications` adds a bell: {"load": () -> {"unread", "items"}, "seen": () -> None, "open": item -> None}.
     `system_help` adds the help drawer (frontend/admin/system_help.py): {"send_feedback": payload -> (ok, body or message),
@@ -357,6 +358,8 @@ def render_shell(
             page.client_storage.set("sb_night_mode", is_dark)
         except Exception:
             pass
+        if account.get("on_night_mode"):
+            account["on_night_mode"](is_dark)
         page.bgcolor = colors["canvas"]
         content_holder.bgcolor = colors["canvas"]
         main_panel.bgcolor = colors["canvas"]

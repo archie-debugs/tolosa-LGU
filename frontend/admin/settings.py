@@ -8,8 +8,9 @@ import inspect
 
 import flet as ft
 
-from frontend.admin.registration import error_detail, upload_finished
+from frontend.admin.registration import _field_style, _primary_button, error_detail, upload_finished
 
+from frontend.admin import preferences
 from frontend.admin.tracking_ui import TrackingWidgets, local_time
 
 LABEL_WIDTH = 150
@@ -53,69 +54,193 @@ def initials(profile):
     return "".join(part[0] for part in name.split()[:2]).upper() or "?"
 
 
-def build_employee_settings_view(page, *, profile, change_password, edit_profile, api=None, files=None, reload=None):
-    """`profile` is GET /auth/me. `change_password()` and `edit_profile()` open the existing dialogs.
-    With `api` the page also offers the system's link and QR code to share, and with `files` (a PickerFiles)
-    and `reload()` (rebuilds Settings) the profile picture and email verification."""
+def build_employee_settings_view(page, *, profile, change_password, edit_profile=None, api=None, files=None, reload=None, two_step=None):
+    """`profile` is GET /auth/me. `change_password()` opens the existing dialog; `edit_profile()` opens My Account.
+    With `api` the system's link and QR code can be shared; with `files` (a PickerFiles) and `reload()` (rebuilds Settings) also the picture and email verification."""
     ui = TrackingWidgets(page)
-    return _settings_page(ui, "Your profile, password and preferences.", left=[
-        _profile_card(ui, profile, edit_profile,
-                      note="Your role, office and permissions are managed by a Super Administrator.",
-                      account=_Account(page, api, files, reload) if api and files and reload else None),
-        _preferences_card(ui),
-    ], right=[
-        _card(ui, "Change Password", "Keep your account secure.", ft.Icons.LOCK_RESET, [
-            _row(ui, "Password", ft.OutlinedButton("Change password", icon=ft.Icons.LOCK_RESET, on_click=lambda _: change_password())),
-            _note(ui, "Changing your password signs you out on every other device."),
-        ]),
-        _card(ui, "Personal Security", "Your recent sign-in activity.", ft.Icons.SHIELD_OUTLINED, [
-            _row(ui, "Last login", _value(ui, format_datetime(profile.get("last_login")))),
-            _row(ui, "Account status", _status(ui, profile.get("status") or "Active")),
-            _note(ui, "If you see a sign-in you don't recognise, change your password and tell a Super Administrator.", ft.Icons.WARNING_AMBER),
-        ]),
-        *([share_system_card(page, ui, api)] if api else []),
+    return _settings_page(ui, "Manage your profile, password and preferences.", [
+        ("Profile", [_profile_card(ui, profile, edit_profile,
+                                   note="Your role, office and permissions are managed by a Super Administrator.",
+                                   account=_Account(page, api, files, reload) if api and files and reload else None)]),
+        ("Security", _security_cards(page, ui, api, profile, change_password, two_step, super_admin=False)),
+        ("Preferences", [_preferences_card(page, ui, api, reload)]),
+        *([("Share", [share_system_card(page, ui, api)])] if api else []),
     ])
 
 
-def build_super_admin_settings_view(page, *, api, profile, change_password, edit_profile, two_step, open_page, pages,
-                                    files=None, reload=None):
+def build_super_admin_settings_view(page, *, api, profile, change_password, two_step, open_page, pages,
+                                    edit_profile=None, files=None, reload=None):
     """`api(method, path, **kwargs)` returns parsed JSON or raises with the backend's detail.
     `two_step` is the two-step login row. `open_page(label)` opens a sidebar page; `pages` are the labels this user has.
-    `files` (a PickerFiles) and `reload()` (rebuilds Settings) add the profile picture and email verification."""
+    `files` (a PickerFiles) and `reload()` (rebuilds Settings) add the profile picture and email verification.
+    `edit_profile()` opens My Account, where the name and email are changed."""
     ui = TrackingWidgets(page)
     links = [entry for entry in ADMIN_PAGES if entry[3] in pages]
-    return _settings_page(ui, "Your account, administration and system configuration.", left=[
-        _profile_card(ui, profile, edit_profile, account=_Account(page, api, files, reload) if files and reload else None),
-        _card(ui, "Security & Sessions", "Your password, two-step login and sign-ins.", ft.Icons.SHIELD_OUTLINED, [
-            _row(ui, "Password", ft.OutlinedButton("Change password", icon=ft.Icons.LOCK_RESET, on_click=lambda _: change_password())),
-            two_step,
-            _row(ui, "Last login", _value(ui, format_datetime(profile.get("last_login")))),
-            _note(ui, "Changing your password signs you out on every other device. See everyone's sessions in Active Sessions."),
-        ]),
-        _preferences_card(ui),
-        share_system_card(page, ui, api),
-    ], right=[
-        _card(ui, "Administration", "User, office, session and audit management have their own pages.",
-              ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, [_admin_link(ui, entry, open_page) for entry in links] or [
-                  ui.empty_box("Your account has none of the administration pages.")]),
-        _system_configuration_card(page, ui, api),
-        _retention_card(page, ui, api),
-        _system_information_card(ui, api),
+    return _settings_page(ui, "Manage your account, administration and system configuration.", [
+        ("Profile", [_profile_card(ui, profile, edit_profile,
+                                   account=_Account(page, api, files, reload) if files and reload else None)]),
+        ("Security", _security_cards(page, ui, api, profile, change_password, two_step, super_admin=True)),
+        ("Preferences", [_preferences_card(page, ui, api, reload)]),
+        ("Administration", [_card(ui, "Administration", "User, office, session and audit management have their own pages.",
+                                  ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, [_admin_link(ui, entry, open_page) for entry in links] or [
+                                      ui.empty_box("Your account has none of the administration pages.")])]),
+        ("System", [_system_configuration_card(page, ui, api), _retention_card(page, ui, api)]),
+        ("About", [share_system_card(page, ui, api), _system_information_card(ui, api)]),
     ])
 
 
-def _settings_page(ui, subtitle, left, right):
+def _security_cards(page, ui, api, profile, change_password, two_step, *, super_admin):
+    """The Security tab: password and sign-in settings, where you are signed in, and your recent logins.
+    Without `api` (only in tests) the devices and history cards are left out."""
+    muted = ui.muted_color()
+    changed = profile.get("password_changed_at")
+    rows = [
+        _row(ui, "Password", ft.Row([
+            ft.OutlinedButton("Change password", icon=ft.Icons.LOCK_RESET, on_click=lambda _: change_password()),
+            ft.Text(f"Last changed {format_datetime(changed)}" if changed else "Not changed since the account was made",
+                    size=12, color=muted),
+        ], spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)),
+    ]
+    if two_step is not None:
+        rows.append(two_step)
+    if profile.get("two_step_required"):
+        rows.append(_row(ui, "", ft.Text("Required for your role. With the authenticator off, you confirm with Google at each login.",
+                                         size=12, color=muted)))
+    rows += [
+        _row(ui, "Email", ft.Row([_email_status(ui, profile), *([] if profile.get("email_verified") else [
+            ft.Text("Verify it in the Profile tab.", size=12, color=muted)])], spacing=10, tight=True)),
+        _text_row(ui, "Account recovery", (
+            "Lost your authenticator? Use one of your recovery codes. Forgot your password? Another Super Administrator can reset it."
+            if super_admin else
+            "Forgot your password or lost your authenticator? A Super Administrator can reset it in Users & Roles.")),
+        _text_row(ui, "Sign-in alerts", "On: you get a notification when your account signs in from a new device "
+                                        "or is locked after failed logins."),
+        _row(ui, "Last login", _value(ui, format_datetime(profile.get("last_login")))),
+    ]
+    cards = [_card(ui, "Password & Sign-in", "Your password, two-step login and how to get back in.", ft.Icons.SHIELD_OUTLINED, rows)]
+    if api is not None:
+        cards += [_devices_card(page, ui, api, super_admin), _login_history_card(ui, api, super_admin)]
+    return cards
+
+
+def _text_row(ui, label, text):
+    """_row for a long sentence: it wraps inside the row (a wrapping Row cannot hold an expanding Text)."""
+    return ft.Row([ft.Text(label, size=12, color=ui.muted_color(), width=LABEL_WIDTH),
+                   ft.Text(text, size=12, color=ui.body_color(), expand=True)], spacing=12)
+
+
+def _load(api, path):
+    try:
+        return api("GET", path) or [], None
+    except Exception as exc:
+        return [], str(exc)
+
+
+def _devices_card(page, ui, api, super_admin):
+    """Where this account is signed in now, with Sign out of all other devices."""
+    holder = ft.Column(spacing=10)
+
+    def fill():
+        sessions, problem = _load(api, "/auth/me/sessions")
+        others = sum(not s.get("current") for s in sessions)
+        lines = []
+        for s in sessions:
+            phone = any(word in (s.get("device") or "") for word in ("Android", "iPhone", "iPad"))
+            lines.append(ft.Row([
+                ft.Icon(ft.Icons.SMARTPHONE if phone else ft.Icons.COMPUTER, color=ui.accent()),
+                ft.Column([
+                    ft.Row([_value(ui, s.get("device") or "Unknown device"),
+                            *([ui.chip("This device", ft.Colors.GREEN_700)] if s.get("current") else [])], spacing=8, tight=True),
+                    ft.Text(" · ".join(part for part in (s.get("ip"), f"Active {format_datetime(s.get('last_active'))}") if part),
+                            size=12, color=ui.muted_color()),
+                ], spacing=2, expand=True),
+            ], vertical_alignment=ft.CrossAxisAlignment.CENTER))
+        holder.controls = [
+            *(lines or [ui.empty_box(f"Couldn't load your devices: {problem}" if problem else "No signed-in devices.")]),
+            ft.Row([ft.OutlinedButton("Sign out of all other devices", icon=ft.Icons.LOGOUT, disabled=not others,
+                                      on_click=sign_out_others)]),
+            _note(ui, "Changing your password also signs you out everywhere else."
+                  + (" See everyone's sessions in Active Sessions." if super_admin else "")),
+        ]
+
+    def sign_out_others(_):
+        try:
+            done = api("POST", "/auth/me/sessions/sign-out-others").get("signed_out", 0)
+            message = f"Signed out of {done} other device{'' if done == 1 else 's'}."
+        except Exception as exc:
+            message = f"Couldn't sign out the other devices: {exc}"
+        fill()
+        if ui.page:
+            ui.page.snack_bar = ft.SnackBar(ft.Text(message), open=True)
+            ui.page.update()
+
+    fill()
+    return _card(ui, "Your Devices", "Where your account is signed in now.", ft.Icons.DEVICES_OUTLINED, [holder])
+
+
+LOGINS_SHOWN = 5
+
+
+def login_row(ui, entry):
+    """One login: when, what happened (green when signed in) and from where."""
+    ok = entry.get("result") == "Signed in"
+    return ft.Row([
+        ft.Text(format_datetime(entry.get("at")), size=12, color=ui.body_color(), width=LABEL_WIDTH),
+        ui.chip(entry.get("result") or "-", ft.Colors.GREEN_700 if ok else ft.Colors.RED_700),
+        ft.Text(" · ".join(part for part in (entry.get("device"), entry.get("ip")) if part), size=12, color=ui.muted_color(),
+                expand=True),
+    ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+
+def _login_history_card(ui, api, super_admin):
+    """The latest few logins only; the whole list is in Users & Roles, for a Super Administrator."""
+    try:
+        logins, problem = (api("GET", "/auth/me/logins", params={"limit": LOGINS_SHOWN}) or {}).get("items") or [], None
+    except Exception as exc:
+        logins, problem = [], str(exc)
+    full_list = ("See anyone's full history in Users & Roles: ⋮ → Login History." if super_admin
+                 else "A Super Administrator can see your full history.")
+    return _card(ui, "Login History", f"Your {LOGINS_SHOWN} latest sign-ins and failed attempts.", ft.Icons.HISTORY, [
+        *([login_row(ui, entry) for entry in logins] or [
+            ui.empty_box(f"Couldn't load your login history: {problem}" if problem else "No logins yet.")]),
+        ft.Text(full_list, size=12, color=ui.muted_color()),
+        _note(ui, "See a sign-in you don't recognise? Change your password, then sign out of all other devices.", ft.Icons.WARNING_AMBER),
+    ])
+
+
+def _settings_page(ui, subtitle, tabs):
+    """A title, a bar of tabs and the chosen tab's cards. `tabs` are (label, cards); the first shows first.
+    Each tab is tagged ("tour-tab", its cards' tour tags…) so "Show me how" can open the tab a step talks about."""
+    panels = [ft.Column(cards, spacing=16, visible=i == 0) for i, (_, cards) in enumerate(tabs)]
+    buttons = []
+
+    def choose(index):
+        for i, (panel, button) in enumerate(zip(panels, buttons)):
+            panel.visible = i == index
+            paint(button, i == index)
+        if ui.page:
+            ui.page.update()
+
+    def paint(button, active):
+        button.bgcolor = ui.card_color() if active else None
+        button.shadow = ft.BoxShadow(blur_radius=4, color=ft.Colors.with_opacity(0.12, ft.Colors.BLACK)) if active else None
+        button.content.weight = ft.FontWeight.W_600 if active else ft.FontWeight.W_500
+        button.content.color = ui.heading_color() if active else ui.muted_color()
+
+    for i, (label, cards) in enumerate(tabs):
+        button = ft.Container(ft.Text(label, size=13), padding=ft.Padding(14, 8, 14, 8), border_radius=8,
+                              on_click=lambda _, i=i: choose(i), ink=True,
+                              data=("tour-tab", *(card.data for card in cards if isinstance(card.data, str))))
+        paint(button, i == 0)
+        buttons.append(button)
     return ft.Column([
-        ui.banner("Settings", subtitle, ft.Icons.SETTINGS),
-        ft.ResponsiveRow(
-            [
-                ft.Column(left, spacing=16, col={"xs": 12, "lg": 5}),
-                ft.Column(right, spacing=16, col={"xs": 12, "lg": 7}),
-            ],
-            spacing=16,
-            run_spacing=16,
-            vertical_alignment=ft.CrossAxisAlignment.START,
-        ),
+        ft.Column([
+            ft.Text("Settings", size=28, weight=ft.FontWeight.BOLD, color=ui.heading_color()),
+            ft.Text(subtitle, size=13, color=ui.muted_color()),
+        ], spacing=4),
+        ft.Container(ft.Row(buttons, spacing=4, scroll=ft.ScrollMode.AUTO), padding=4, border_radius=12,
+                     bgcolor=ui.tone("#EEF1F5", "#1B2430"), border=ft.border.all(1, ui.line_color())),
+        *panels,
     ], spacing=16)
 
 
@@ -260,8 +385,8 @@ def _email_status(ui, profile):
 def _verify_email_box(ui, profile, account):
     """What the user still has to do to verify their email, with the buttons to do it."""
     if profile.get("email_temporary"):
-        text = ("Your account was made with a temporary email. Press Edit profile and change it to your own Gmail or Google "
-                "email, then verify it here with Google.")
+        text = ("Your account was made with a temporary email. Press Edit profile and change it to your own Gmail or "
+                "Google email, then verify it here with Google.")
     else:
         text = "Prove this email is yours: press Verify with Google and sign in to Google with this email."
     return ft.Column([
@@ -274,67 +399,175 @@ def _verify_email_box(ui, profile, account):
     ], spacing=10)
 
 
+def _labelled_field(ui, label, field, below=None):
+    return ft.Column([ft.Text(label, size=12, weight=ft.FontWeight.W_600, color=ui.body_color()), field, *([below] if below else [])],
+                     spacing=6, col={"xs": 12, "sm": 6, "xl": 3})
+
+
+def phone_status(profile):
+    """The line under your phone number: verified, waiting for a call, or how to add one."""
+    if not profile.get("phone"):
+        return "Add one with Edit profile."
+    if profile.get("phone_verified"):
+        return "Verified by a Super Administrator."
+    return "Not verified yet. A Super Administrator will call or text it to confirm."
+
+
 def _profile_card(ui, profile, edit_profile, note=None, account=None):
-    hint = "You can change your name and email."
+    """Your picture and account, read-only; `edit_profile()` (My Account) is where the name and email change."""
+    style = _field_style(ui)
+
+    def read_only(value, missing=None):
+        return ft.TextField(value=value, hint_text=missing, read_only=True, **{**style, "bgcolor": ui.tone("#F4F6F9", "#1B2430")})
+
+    photo = [profile_picture(profile)]
+    if account:
+        photo += [
+            ft.OutlinedButton("Upload new photo", on_click=account.pick_picture,
+                              style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10))),
+            *([ft.TextButton("Remove", on_click=account.remove_picture)] if profile.get("avatar") else []),
+            ft.Text("JPG or PNG.", size=12, color=ui.muted_color()),
+        ]
+    hint = "Press Edit profile to change your name, email and phone number in My Account."
     if note:
         hint = f"{hint} {note}"
-    chips = [ui.chip(profile.get("role") or "No role", ft.Colors.BLUE_700)]
-    chips.append(ui.chip(profile.get("office") or "Not assigned", ft.Colors.TEAL_700 if profile.get("office") else ft.Colors.BLUE_GREY_500))
-    picture_buttons = []
-    if account:
-        picture_buttons = [ft.Row([
-            ft.TextButton("Change picture", icon=ft.Icons.PHOTO_CAMERA_OUTLINED, on_click=account.pick_picture),
-            *([ft.TextButton("Remove", icon=ft.Icons.DELETE_OUTLINE, on_click=account.remove_picture)] if profile.get("avatar") else []),
-        ], spacing=0, wrap=True)]
-    identity = ft.Row(
-        [
-            profile_picture(profile),
-            ft.Column(
-                [
-                    ft.Text(profile.get("full_name") or "Not provided", size=19, weight=ft.FontWeight.BOLD, color=ui.link_color()),
-                    ft.Text(f"@{profile.get('username') or 'Not provided'}", size=13, color=ui.muted_color()),
-                    ft.Row(chips, spacing=6, wrap=True),
-                    *picture_buttons,
-                ],
-                spacing=4,
-                expand=True,
-            ),
-        ],
-        spacing=18,
-        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-    )
     return ft.Container(
         data=tour_key("My Profile"),
         content=ft.Column([
-            ui.card_title("My Profile", ft.Icons.PERSON_OUTLINE, subtitle="Your account information."),
-            ft.Divider(height=1, color=ui.line_color()),
-            identity,
-            ft.Divider(height=1, color=ui.line_color()),
-            _row(ui, "Full name", _value(ui, profile.get("full_name") or "Not provided")),
-            _row(ui, "Username", _value(ui, profile.get("username") or "Not provided")),
-            _row(ui, "Email", ft.Row([_value(ui, profile.get("email") or "Not provided"), _email_status(ui, profile)],
-                                     spacing=8, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)),
+            ft.Column([
+                ft.Text("My Profile", size=17, weight=ft.FontWeight.BOLD, color=ui.heading_color()),
+                ft.Text("This is how other people see you.", size=12, color=ui.muted_color()),
+            ], spacing=2),
+            ft.Row(photo, spacing=16, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.ResponsiveRow([
+                _labelled_field(ui, "Full name", read_only(profile.get("full_name") or "Not provided")),
+                _labelled_field(ui, "Email", read_only(profile.get("email") or "Not provided"), ft.Row([_email_status(ui, profile)])),
+                _labelled_field(ui, "Phone number", read_only(profile.get("phone") or "", "No phone number yet"),
+                                ft.Text(phone_status(profile), size=11, color=ui.muted_color())),
+                _labelled_field(ui, "Username", read_only(profile.get("username") or "Not provided")),
+                _labelled_field(ui, "Account created", read_only(format_datetime(profile.get("created_at")))),
+                _labelled_field(ui, "Role", read_only(profile.get("role") or "Not provided")),
+                _labelled_field(ui, "Office", read_only(profile.get("office") or "Not assigned")),
+            ], spacing=16, run_spacing=16),
             *([_verify_email_box(ui, profile, account)] if account and not profile.get("email_verified") else []),
             *([account.message] if account else []),
-            _row(ui, "Role", _value(ui, profile.get("role") or "Not provided")),
-            _row(ui, "Office", _value(ui, profile.get("office") or "Not assigned")),
-            _row(ui, "Account created", _value(ui, format_datetime(profile.get("created_at")))),
             _note(ui, hint),
+            ft.Divider(height=1, color=ui.line_color()),
             ft.Row([
-                ft.ElevatedButton("Edit profile", icon=ft.Icons.EDIT_OUTLINED, on_click=lambda _: edit_profile()),
-            ], alignment=ft.MainAxisAlignment.END),
-        ], spacing=14),
-        padding=20,
+                _primary_button("Edit profile", ft.Icons.EDIT_OUTLINED, lambda _: edit_profile()),
+            ], alignment=ft.MainAxisAlignment.END, visible=bool(edit_profile)),
+        ], spacing=20),
+        padding=24,
         bgcolor=ui.card_color(),
         border=ft.border.all(1, ui.line_color()),
         border_radius=18,
     )
 
 
-def _preferences_card(ui):
-    return _card(ui, "Preferences", "How the workspace looks on this device.", ft.Icons.PALETTE_OUTLINED, [
-        _row(ui, "Night mode", _value(ui, "Switch it on or off from your profile menu at the top right.")),
-    ])
+# Settings -> Preferences: (key, name, what it changes, icon). The choices are preferences.OPTIONS.
+PREFERENCE_ROWS = [
+    ("appearance", "Appearance", "Light or dark screens, or follow this device. Night mode in your profile menu changes it too.",
+     ft.Icons.CONTRAST),
+    ("landing_page", "Default Landing Page", "The page you see right after logging in.", ft.Icons.HOME_OUTLINED),
+    ("records_per_page", "Records per Page", "Rows per page in Documents and Users & Roles.", ft.Icons.FORMAT_LIST_NUMBERED),
+    ("guided_tours", "Guided Tours", 'The "Show me how this screen works" tour in Help.', ft.Icons.HELP_OUTLINE),
+]
+
+
+def _pills(ui, key, chosen, pick):
+    def pill(option):
+        on = option == chosen
+        return ft.Container(
+            ft.Text(option, size=15, weight=ft.FontWeight.W_600, color=ft.Colors.WHITE if on else ui.body_color()),
+            padding=ft.Padding(18, 10, 18, 10), border_radius=22, bgcolor=ft.Colors.BLUE_700 if on else ui.card_color(),
+            border=ft.border.all(1, ft.Colors.BLUE_700 if on else ui.line_color()),
+            on_click=None if on else (lambda _, value=option: pick(key, value)), tooltip=None if on else f"Use {option}",
+        )
+    return ft.Row([pill(option) for option in preferences.OPTIONS[key]], spacing=10, run_spacing=10, wrap=True)
+
+
+def _preferences_preview(ui, chosen):
+    """A small copy of the workspace drawn with the chosen preferences."""
+    dark = chosen["appearance"] == "Dark" or (chosen["appearance"] == "System Default" and ui.page is not None
+                                              and getattr(ui.page, "platform_brightness", None) == ft.Brightness.DARK)
+    bg, ink, line = ("#111827", "#E5E7EB", "#374151") if dark else ("#FFFFFF", "#1F2937", "#E5E7EB")
+    pages = [("Dashboard", ft.Icons.DASHBOARD_OUTLINED), ("Documents", ft.Icons.DESCRIPTION_OUTLINED), ("QR Tracking", ft.Icons.QR_CODE_2)]
+    sidebar = ft.Container(ft.Column([
+        ft.Container(ft.Row([ft.Icon(icon, size=19, color=ft.Colors.WHITE), ft.Text(label, size=14, color=ft.Colors.WHITE)], spacing=8),
+                     padding=9, border_radius=10,
+                     bgcolor=ft.Colors.with_opacity(0.25, ft.Colors.WHITE) if label == chosen["landing_page"] else None)
+        for label, icon in pages], spacing=6), width=170, bgcolor="#1D4ED8", padding=10)
+    rows = [ft.Container(ft.Text(f"SB-2026-00{n}", size=14, color=ink), padding=ft.Padding(8, 10, 8, 10),
+                         border=ft.Border(bottom=ft.BorderSide(1, line))) for n in range(1, 5)]
+    body = ft.Column([
+        ft.Row([ft.Text(chosen["landing_page"], size=19, weight=ft.FontWeight.BOLD, color=ink, expand=True),
+                *([ft.Icon(ft.Icons.HELP_OUTLINE, size=20, color="#60A5FA" if dark else "#1D4ED8",
+                           tooltip="Show me how is on")] if chosen["guided_tours"] == "Enable" else [])]),
+        *rows,
+        ft.Text(f"Showing 1-{chosen['records_per_page']} of 240", size=13, color=ink),
+    ], spacing=2, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+    return ft.Column([
+        ft.Text("Preview", size=15, weight=ft.FontWeight.W_600, color=ui.muted_color()),
+        ft.Container(ft.Row([sidebar, ft.Container(body, padding=14, expand=True)], spacing=0,
+                            vertical_alignment=ft.CrossAxisAlignment.STRETCH),
+                     bgcolor=bg, border_radius=14, border=ft.border.all(1, line), height=320, clip_behavior=ft.ClipBehavior.HARD_EDGE),
+        ft.Text("After you log in you land on the highlighted page.", size=14, color=ui.muted_color()),
+    ], spacing=10)
+
+
+def _preferences_card(page, ui, api, reload=None):
+    """Every choice shown as pill buttons; a click saves it for this account and the preview follows.
+    Without `api` (only in tests) the choices are shown but not saved."""
+    holder = ft.Column(spacing=0)
+    problem = ft.Text("", size=14, color=ft.Colors.RED_700)
+
+    def chosen():
+        return {key: preferences.get(page, key) for key in preferences.OPTIONS}
+
+    def pick(key, value):
+        problem.value = ""
+        try:
+            preferences.remember(page, api("PUT", "/auth/me/preferences", json={key: value}) if api else {**chosen(), key: value})
+        except Exception as exc:
+            problem.value = f"Couldn't save that: {exc}"
+        if key == "appearance" and not problem.value:
+            preferences.apply_appearance(page)
+            if reload:
+                reload()  # the whole workspace redraws in the new colours
+                return
+        fill()
+        if ui.page:
+            ui.page.update()
+
+    def restore_defaults(_):
+        for key, choices in preferences.OPTIONS.items():
+            if preferences.get(page, key) != choices[0]:
+                pick(key, choices[0])
+
+    def fill():
+        now = chosen()
+        def row(key, name, hint, icon):
+            about = ft.Row([ft.Icon(icon, size=30, color=ui.accent()), ft.Column([
+                ft.Text(name, size=17, weight=ft.FontWeight.W_600, color=ui.heading_color()),
+                ft.Text(hint, size=14, color=ui.muted_color())], spacing=4, expand=True)],
+                spacing=18, expand=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+            pills = _pills(ui, key, now[key], pick)
+            # A phone puts the buttons under the name (a wrapping Row cannot hold the expanding text).
+            content = ft.Column([about, pills], spacing=12) if ui.phone else ft.Row(
+                [about, ft.Container(pills, width=400)], spacing=20, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+            return ft.Container(content, padding=ft.Padding(0, 18, 0, 18), border=ft.Border(bottom=ft.BorderSide(1, ui.line_color())))
+
+        rows = [row(*entry) for entry in PREFERENCE_ROWS]
+        listing = ft.Column([*rows, problem, ft.Row([ft.TextButton(content=ft.Row([ft.Icon(ft.Icons.SETTINGS_BACKUP_RESTORE, size=22),
+                                                                                ft.Text("Restore defaults", size=15)], tight=True, spacing=8),
+                                                                   on_click=restore_defaults)])], spacing=0)
+        preview = _preferences_preview(ui, now)
+        holder.controls = [listing, ft.Container(height=12), preview] if ui.phone else [
+            ft.Row([ft.Container(listing, expand=True), ft.Container(preview, width=440)], spacing=32,
+                   vertical_alignment=ft.CrossAxisAlignment.START)]
+
+    fill()
+    return _card(ui, "Preferences", "Only for you, on every computer you log in from.", ft.Icons.TUNE, [holder])
 
 
 def _admin_link(ui, entry, open_page):

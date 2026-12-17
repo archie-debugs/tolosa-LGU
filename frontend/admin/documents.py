@@ -5,9 +5,10 @@ from datetime import datetime, timezone
 
 import flet as ft
 
+from frontend.admin import preferences
 from frontend.admin.tracking_ui import TrackingWidgets, document_reference, format_elapsed, parse_time, stage_color
 
-PAGE_SIZES = (10, 25, 50)
+PAGE_SIZES = (10, 25, 50, 100)
 SORTS = {
     "Newest number": ("tracking_number", "desc"),
     "Oldest number": ("tracking_number", "asc"),
@@ -97,7 +98,7 @@ def build_documents_view(
     widgets = TrackingWidgets(page)
     sorts = ARCHIVED_SORTS if archived else SORTS
     default_sort = next(iter(sorts))
-    state = {"page": 1, "page_size": PAGE_SIZES[0], "total": 0, "total_pages": 1, "quick": None, "summary": {}}
+    state = {"page": 1, "page_size": int(preferences.get(page, "records_per_page")), "total": 0, "total_pages": 1, "quick": None, "summary": {}}
 
     accent = widgets.accent()
     tint = widgets.tint()
