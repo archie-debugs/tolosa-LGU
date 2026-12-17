@@ -167,7 +167,7 @@ from frontend.admin.screen import DESKTOP, dialog_width, is_phone, screen_size
 from frontend.admin.document_edit import open_edit_document_dialog as open_edit_dialog
 from frontend.admin.audit_logs import build_audit_logs_view
 from frontend.admin.analytics import build_analytics_view
-from frontend.admin.permission_picker import build_permission_list, permission_key
+from frontend.admin.permission_picker import DESCRIPTIONS as PERMISSION_DESCRIPTIONS, build_permission_list, permission_key
 from frontend.admin.users_roles import (
     OFFICE_EMPLOYEE_PERMISSION_GROUP,
     EMPLOYEE_PERMISSION_GROUPS,
@@ -2866,43 +2866,79 @@ def main(page: ft.Page, session=None):
         dialog.open = True
         page.update()
 
-    def open_view_user_dialog(user):
-        role = user.get("role", "Employee")
-        access_summary = ft.Column([])
-        if role == "Super Administrator":
-            access_summary.controls.append(ft.Text("Full System Access", weight=ft.FontWeight.BOLD, size=14))
-            access_summary.controls.append(ft.Text("All permissions are permanently enabled.", color=ft.Colors.BLUE_GREY_700))
-        elif role == "SB Member":
-            access_summary.controls.append(ft.Text("Read-Only Access", weight=ft.FontWeight.BOLD, size=14))
-            for item in ["View Documents", "Search Documents", "Filter Documents", "View Document Details", "Download Documents", "Print Documents"]:
-                access_summary.controls.append(ft.Checkbox(label=item, value=True, disabled=True, scale=0.9))
-        else:
-            access_summary.controls.append(ft.Text("Assigned Permissions", weight=ft.FontWeight.BOLD, size=14))
-            for perm in user.get("permissions") or ["View Documents"]:
-                access_summary.controls.append(ft.Checkbox(label=perm, value=True, disabled=True, scale=0.9))
+    def readable_moment(value, missing):
+        """2026-12-17T05:45:28+00:00 reads as Dec 17, 2026 01:45 PM, in local time."""
+        if not value or value in ("-", "—"):
+            return missing
+        if len(str(value)) == 10:  # a date alone, e.g. a just-created account's
+            try:
+                return date.fromisoformat(str(value)).strftime("%b %d, %Y")
+            except ValueError:
+                return str(value)
+        moment = local_time(value)
+        return moment.strftime("%b %d, %Y %I:%M %p") if moment else str(value)
 
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text("User Details"),
-            content=ft.Container(
-                content=ft.Column([
-                    ft.Text("User Information", weight=ft.FontWeight.BOLD, size=16),
-                    ft.Text(f"Full Name: {user.get('full_name', '-')}") ,
-                    ft.Text(f"Username: {user.get('username', '-')}") ,
-                    ft.Text(f"Email: {user.get('email', '-')}") ,
-                    ft.Text(f"Role: {user.get('role', '-')}") ,
-                    ft.Text(f"Department/Office: {user.get('department') or 'Unassigned'}") ,
-                    ft.Text(f"Account Status: {user.get('status', 'Active')}") ,
-                    ft.Text(f"Created Date: {user.get('created', '-')}") ,
-                    ft.Text(f"Last Login: {user.get('last_login', '-')}") ,
-                    ft.Divider(height=1),
-                    ft.Text("Access Summary", weight=ft.FontWeight.BOLD, size=16),
-                    access_summary,
-                ], width=520, spacing=8),
-                width=560,
-            ),
-            actions=[ft.TextButton("Close", on_click=lambda _: close_dialog(dialog))],
-        )
+    def open_view_user_dialog(user):
+        """The account at a glance, in the same sectioned look as Create User Account."""
+        widgets = TrackingWidgets(page)
+        role = user.get("role") or "Employee"
+        status = user.get("status") or "Active"
+
+        def detail(label, value):
+            shown = value if isinstance(value, ft.Control) else ft.Text(
+                str(value), size=13, weight=ft.FontWeight.W_500, color=widgets.heading_color(), selectable=True, expand=True)
+            return ft.Row([ft.Text(label, size=12, color=widgets.muted_color(), width=120), shown],
+                          spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+        active = status.strip().lower() == "active"
+        status_chip = widgets.chip(status, ft.Colors.GREEN_700 if active else ft.Colors.RED_700)
+        if role == "Super Administrator":
+            access = [widgets.chip("Full system access", ft.Colors.BLUE_700),
+                      widgets.hint("Every permission is always on for a Super Administrator.")]
+        else:
+            if role == "SB Member":
+                keys = ["view_documents", "search_documents", "filter_documents", "view_document_details",
+                        "download_documents", "print_documents"]
+                heading = "Read-only access"
+            else:
+                keys = [permission_key(item) for item in user.get("permissions") or []]
+                heading = f"{len(keys)} permission{'' if len(keys) == 1 else 's'}"
+            access = [widgets.chip(heading, ft.Colors.BLUE_700)]
+            access += [ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE_OUTLINE, size=16, color=ft.Colors.GREEN_700),
+                               ft.Text(key.replace("_", " ").capitalize(), size=13, color=widgets.heading_color(), tooltip=PERMISSION_DESCRIPTIONS.get(key))],
+                              spacing=8) for key in keys] or [widgets.hint("No permissions yet. Edit the user to give some.")]
+
+        name = user.get("full_name") or user.get("username") or "Unnamed user"
+        identity = ft.Row([
+            ft.Container(ft.Text("".join(part[0] for part in name.split()[:2]).upper(), size=18, weight=ft.FontWeight.BOLD,
+                                 color=ft.Colors.WHITE),
+                         width=52, height=52, border_radius=26, alignment=ft.Alignment(0, 0),
+                         gradient=ft.LinearGradient(begin=ft.Alignment(-1, -1), end=ft.Alignment(1, 1), colors=["#1A56B5", "#0E3A86"])),
+            ft.Column([
+                ft.Text(name, size=17, weight=ft.FontWeight.BOLD, color=widgets.link_color()),
+                ft.Row([widgets.chip(role, ft.Colors.BLUE_700), status_chip], spacing=6, wrap=True),
+            ], spacing=4, expand=True),
+        ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+        content = ft.Column([
+            identity,
+            _section(widgets, ft.Icons.PERSON_OUTLINE, "Account", [
+                detail("Username", f"@{user.get('username') or '-'}"),
+                detail("Email", user.get("email") or "Not provided"),
+                detail("Office", user.get("department") or "Unassigned"),
+            ]),
+            _section(widgets, ft.Icons.HISTORY, "Activity", [
+                detail("Created", readable_moment(user.get("created"), "Not recorded")),
+                detail("Last login", readable_moment(user.get("last_login"), "Never")),
+            ]),
+            _section(widgets, ft.Icons.SHIELD_OUTLINED, "Access", access),
+        ], spacing=14, tight=True, scroll=ft.ScrollMode.AUTO)
+
+        dialog = ft.AlertDialog(modal=True)
+        _style_dialog(dialog, widgets, "User Details", content,
+                      [ft.TextButton("Close", on_click=lambda _: close_dialog(dialog))],
+                      min(560, _dialog_width(page, False)), subtitle="Who this account belongs to and what it can do.",
+                      icon=ft.Icons.BADGE_OUTLINED, on_close=lambda: close_dialog(dialog))
         page.overlay.append(dialog)
         dialog.open = True
         page.update()
