@@ -14,6 +14,7 @@ FOOTER_SECTION = "Account"
 # Nav items in this section are opened from the profile menu instead of the sidebar.
 MENU_SECTION = "Menu"
 SIDEBAR_WIDTH = 250
+SLIM_SIDEBAR_WIDTH = 80  # Settings -> Preferences -> Sidebar Behavior: Collapsed, icons only
 # The most characters of a nav label that fit beside its icon.
 NAV_LABEL_FITS = 20
 # Served from the shared assets folder; the sidebar shows plain colour when it is missing.
@@ -118,6 +119,11 @@ def render_shell(
     size = screen_size(page)
     compact = size != DESKTOP
     drawer_open = False
+    # A desktop's sidebar can be icons only; it starts the way Preferences says, and its button toggles it.
+    slim = {"on": preferences.get(page, "sidebar") == "Collapsed"}
+
+    def narrow():
+        return slim["on"] and not compact
     is_dark = page.theme_mode == ft.ThemeMode.DARK
     try:
         stored_night_mode = page.client_storage.get("sb_night_mode")
@@ -373,6 +379,12 @@ def render_shell(
     # =========================================================
 
     def nav_tile(icon, label, on_click, selected=False, sub_item=False, trailing=None):
+        if narrow():
+            return ft.Container(
+                content=ft.Icon(icon, color=ft.Colors.WHITE, size=22), alignment=ft.Alignment(0, 0),
+                padding=ft.Padding(0, 11, 0, 11), width=SLIM_SIDEBAR_WIDTH - 24, border_radius=12, tooltip=label,
+                bgcolor=colors["selected"] if selected else None, on_click=on_click, ink=not selected,
+            )
         row = [
             ft.Icon(icon, color=ft.Colors.WHITE, size=17 if sub_item else 21),
             ft.Container(width=10),
@@ -402,6 +414,9 @@ def render_shell(
         )
 
     def section_header(title):
+        if narrow():
+            return ft.Container(height=1, bgcolor=ft.Colors.with_opacity(0.35, colors["section"]), margin=ft.Padding(8, 12, 8, 8),
+                                tooltip=title)
         return ft.Container(
             content=ft.Row(
                 [
@@ -433,9 +448,27 @@ def render_shell(
             ink=True,
         )
 
+    def toggle_slim(_=None):
+        slim["on"] = not slim["on"]
+        sidebar_panel.width = SLIM_SIDEBAR_WIDTH if narrow() else SIDEBAR_WIDTH
+        build_nav()
+        page.update()
+
+    def slim_button():
+        return ft.IconButton(ft.Icons.MENU if narrow() else ft.Icons.MENU_OPEN, icon_color=ft.Colors.WHITE, icon_size=22,
+                             tooltip="Show the menu names" if narrow() else "Show icons only", on_click=toggle_slim,
+                             data="sidebar-toggle")
+
     def build_nav():
         nav_container.controls.clear()
         footer_container.controls.clear()
+        if narrow():
+            nav_container.controls.append(ft.Column([
+                ft.Container(ft.Image(src=SEAL_IMAGE, fit=ft.ImageFit.CONTAIN,
+                                      error_content=ft.Icon(ft.Icons.ACCOUNT_BALANCE, color=ft.Colors.WHITE, size=26)),
+                             width=44, height=44, alignment=ft.Alignment(0, 0)),
+                slim_button(),
+            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=4, width=SLIM_SIDEBAR_WIDTH - 24))
 
         # -----------------------------------------------------
         # SIDEBAR HEADER
@@ -469,7 +502,10 @@ def render_shell(
                 ),
                 padding=ft.Padding(left=14, top=12, right=0, bottom=18),
             )
-        )
+        ) if not narrow() else None
+        if not compact and not narrow():
+            nav_container.controls[-1].content.controls.append(ft.Container(expand=True))
+            nav_container.controls[-1].content.controls.append(slim_button())
 
         # -----------------------------------------------------
         # NAVIGATION ITEMS
@@ -481,10 +517,10 @@ def render_shell(
 
         for idx, (icon, label, _, section, parent, text) in enumerate(shell_nav_items):
 
-            if parent and parent not in open_groups:
-                continue
+            if parent and (parent not in open_groups or narrow()):
+                continue  # icons only: a group's own icon opens its page, without the document types under it
             is_selected = idx == selected_index
-            toggle = group_toggle(label) if label in parents else None
+            toggle = group_toggle(label) if label in parents and not narrow() else None
             tile = nav_tile(icon, text, lambda e, i=idx: switch_view(i), selected=is_selected, sub_item=bool(parent), trailing=toggle)
 
             if section == MENU_SECTION:
@@ -878,6 +914,7 @@ def render_shell(
             main_panel.left, main_panel.top, main_panel.right, main_panel.bottom = 0, 0, 0, 0
             return ft.Stack([main_panel, scrim, sidebar_panel], expand=True)
         sidebar_panel.height = float("inf")
+        sidebar_panel.width = SLIM_SIDEBAR_WIDTH if narrow() else SIDEBAR_WIDTH
         sidebar_panel.left = sidebar_panel.top = sidebar_panel.bottom = None
         sidebar_panel.visible = True
         main_panel.left = main_panel.top = main_panel.right = main_panel.bottom = None

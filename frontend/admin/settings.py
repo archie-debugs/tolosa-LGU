@@ -471,6 +471,8 @@ PREFERENCE_ROWS = [
     ("appearance", "Appearance", "Light or dark screens, or follow this device. Night mode in your profile menu changes it too.",
      ft.Icons.CONTRAST),
     ("landing_page", "Default Landing Page", "The page you see right after logging in.", ft.Icons.HOME_OUTLINED),
+    ("sidebar", "Sidebar Behavior", "Whether the sidebar starts with names or as icons only (on a computer). "
+                                    "Its button at the top switches it any time.", ft.Icons.VIEW_SIDEBAR_OUTLINED),
     ("records_per_page", "Records per Page", "Rows per page in Documents and Users & Roles.", ft.Icons.FORMAT_LIST_NUMBERED),
     ("guided_tours", "Guided Tours", 'The "Show me how this screen works" tour in Help.', ft.Icons.HELP_OUTLINE),
     ("table_density", "Table Density", "Row height in tables and lists.", ft.Icons.TABLE_ROWS_OUTLINED),
@@ -498,12 +500,15 @@ def _preferences_preview(ui, chosen):
                                               and getattr(ui.page, "platform_brightness", None) == ft.Brightness.DARK)
     bg, ink, line = ("#111827", "#E5E7EB", "#374151") if dark else ("#FFFFFF", "#1F2937", "#E5E7EB")
     pad = 4 if chosen["table_density"] == "Compact" else 10
+    slim = chosen["sidebar"] == "Collapsed"
     pages = [("Dashboard", ft.Icons.DASHBOARD_OUTLINED), ("Documents", ft.Icons.DESCRIPTION_OUTLINED), ("QR Tracking", ft.Icons.QR_CODE_2)]
     sidebar = ft.Container(ft.Column([
-        ft.Container(ft.Row([ft.Icon(icon, size=19, color=ft.Colors.WHITE), ft.Text(label, size=14, color=ft.Colors.WHITE)], spacing=8),
-                     padding=9, border_radius=10,
+        ft.Container(ft.Row([ft.Icon(icon, size=19, color=ft.Colors.WHITE),
+                             *([] if slim else [ft.Text(label, size=14, color=ft.Colors.WHITE)])], spacing=8,
+                            alignment=ft.MainAxisAlignment.CENTER if slim else ft.MainAxisAlignment.START),
+                     padding=9, border_radius=10, tooltip=label if slim else None,
                      bgcolor=ft.Colors.with_opacity(0.25, ft.Colors.WHITE) if label == chosen["landing_page"] else None)
-        for label, icon in pages], spacing=6), width=170, bgcolor="#1D4ED8", padding=10)
+        for label, icon in pages], spacing=6), width=64 if slim else 170, bgcolor="#1D4ED8", padding=10)
     when = PREVIEW_MOMENT.strftime(f"{preferences.DATE_PATTERNS[chosen['date_format']][0]} "
                                    f"{preferences.TIME_PATTERNS[chosen['time_format']]}")
     rows = [ft.Container(ft.Row([ft.Text(f"SB-00{n}", size=14, color=ink, expand=True, no_wrap=True), ft.Text(when, size=13, color=ink)]),

@@ -124,3 +124,18 @@ def test_a_bound_page_sizes_what_it_adds_and_updates():
     page.overlay.append(ft.AlertDialog(content=later))
     page.update()
     assert later.size == 18
+
+
+def test_a_collapsed_sidebar_shows_icons_only_and_its_button_brings_the_names_back():
+    from frontend.admin.admin_shell import render_shell, SIDEBAR_WIDTH, SLIM_SIDEBAR_WIDTH
+    page = DummyPage(width=1400)
+    preferences.remember(page, {"sidebar": "Collapsed"})
+    nav = [(ft.Icons.DASHBOARD_OUTLINED, "Dashboard", lambda: ft.Text("home"), None),
+           (ft.Icons.DESCRIPTION_OUTLINED, "Documents", lambda: ft.Text("docs"), "Documents")]
+    render_shell(page, "ana", lambda *_: None, nav, ft.Text("home"))
+    panel = next(c for c in walk(page.controls[0]) if getattr(c, "data", None) == "tour-menu")
+    names = lambda: [c.value for c in walk(panel) if isinstance(c, ft.Text)]  # noqa: E731
+    assert panel.width == SLIM_SIDEBAR_WIDTH and "Dashboard" not in names()
+    toggle = next(c for c in walk(panel) if getattr(c, "data", None) == "sidebar-toggle")
+    toggle.on_click(None)
+    assert panel.width == SIDEBAR_WIDTH and "Dashboard" in names()

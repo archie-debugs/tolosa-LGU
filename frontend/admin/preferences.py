@@ -17,6 +17,7 @@ OPTIONS = {
     "date_format": ("Mon DD, YYYY", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD"),
     "time_format": ("12-hour", "24-hour"),
     "font_size": ("Small", "Medium", "Large"),
+    "sidebar": ("Expanded", "Collapsed"),
 }
 # Where the default is not the first choice.
 DEFAULTS = {"font_size": "Medium"}
