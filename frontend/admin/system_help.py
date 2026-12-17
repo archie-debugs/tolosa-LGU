@@ -74,6 +74,8 @@ PREFERENCES_STEP = (A.center, "Preferences", "Only for you: Appearance (Night mo
                                              "Default Landing Page, Records per Page and Guided Tours. Restore defaults undoes them.")
 SHARE_STEP = (A.center, "Share the System", "The system's link and QR code: anyone with either can open it. Copy link to paste "
                                             "it in a message, or Open QR image to save or print the code.")
+ABOUT_TEXT = ("About This System: its name, version, technical support contact and release notes. Open user manual shows "
+              "the staff guides; Privacy notice and Terms of use open in the browser.")
 TOURS = {
     "default": [
         (A.center_left, "The menu", "Every screen you can use is on the left. Groups like Documents open to show their parts."),
@@ -224,14 +226,14 @@ TOURS = {
                                            "Size limits each file. Nothing changes until Save system settings."),
         (A.center, "Document Retention", "Also on System: how long each type is kept after it is archived (Keep for and Unit, or "
                                          "Permanent), then Save retention periods. Nothing is deleted on its own."),
-        (A.center, "About", "Share the System: the system's link and QR code; Copy link or Open QR image. System Information "
+        (A.center, "About", ABOUT_TEXT + " Share the System: the system's link and QR code; Copy link or Open QR image. System Information "
                             "shows whether the backend, database, document storage and backups work, and the last backup."),
     ],
     EMPLOYEE_SETTINGS: [
         (A.center, PROFILE_STEP[1], PROFILE_STEP[2] + " Your role, office and permissions are set by a Super Administrator."),
         SECURITY_STEP,
         PREFERENCES_STEP,
-        SHARE_STEP,
+        (A.center, "About", ABOUT_TEXT + " " + SHARE_STEP[1] + ": " + SHARE_STEP[2]),
     ],
 }
 TOURS["My Account"] = [
@@ -271,9 +273,9 @@ TOUR_TARGETS = {
     "Feedback": ["tour-fb-tiles", "tour-fb-rows", "tour-fb-filters"],
     "Settings": ["tour-settings-my-profile", "tour-settings-password-&-sign-in", "tour-settings-preferences",
                  "tour-settings-administration", "tour-settings-system-configuration", "tour-settings-document-retention",
-                 "tour-settings-share-the-system"],
+                 "tour-settings-about-this-system"],
     EMPLOYEE_SETTINGS: ["tour-settings-my-profile", "tour-settings-password-&-sign-in", "tour-settings-preferences",
-                        "tour-settings-share-the-system"],
+                        "tour-settings-about-this-system"],
     "My Account": ["tour-account-header", "tour-account-tabs"],
 }
 

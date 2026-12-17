@@ -347,14 +347,15 @@ def test_the_super_administrators_settings_tour_spotlights_each_group_of_cards()
         ("Your profile", "tour-settings-my-profile"), ("Security", "tour-settings-password-&-sign-in"),
         ("Preferences", "tour-settings-preferences"), ("Administration", "tour-settings-administration"),
         ("System Configuration", "tour-settings-system-configuration"), ("Document Retention", "tour-settings-document-retention"),
-        ("About", "tour-settings-share-the-system")]
+        ("About", "tour-settings-about-this-system")]
     words = " ".join(text for _, _, text in system_help.tour_for("Settings"))
     for control in ("Upload new photo", "Remove", "Edit profile", "Verify with Google", "Check again", "Change password",
                     "Two-step login", "Sign out of all other devices", "Login History", "Appearance", "Default Landing Page",
                     "Records per Page", "Guided Tours", "Restore defaults", "Night mode", "Copy link", "Open QR image",
                     "Users & Roles", "Active Sessions", "Audit Logs", "Announcements", "Open", "Organization Name", "System Name",
                     "Maintenance Mode", "Public Portal Enabled", "Session Timeout", "Max Upload Size", "Save system settings",
-                    "Keep for", "Unit", "Permanent", "Save retention periods", "System Information"):
+                    "Keep for", "Unit", "Permanent", "Save retention periods", "System Information",
+                    "Open user manual", "Privacy notice", "Terms of use"):
         assert control in words, control
 
 
@@ -365,7 +366,7 @@ def test_an_employees_settings_get_their_own_short_tour():
     view = build_employee_settings_view(page, api=FakeApi(), profile=dict(PROFILE), change_password=print, edit_profile=print)
     assert walk_tour(page, view, "Settings") == [
         ("Your profile", "tour-settings-my-profile"), ("Security", "tour-settings-password-&-sign-in"),
-        ("Preferences", "tour-settings-preferences"), ("Share the System", "tour-settings-share-the-system")]
+        ("Preferences", "tour-settings-preferences"), ("About", "tour-settings-about-this-system")]
     words = " ".join(text for _, _, text in system_help.tour_for(system_help.EMPLOYEE_SETTINGS))
     assert "System Configuration" not in words and "Login History" in words and "Night mode" in words
 

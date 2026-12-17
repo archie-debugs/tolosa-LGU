@@ -274,6 +274,9 @@ DEFAULT_SYSTEM_SETTINGS = {
     "organization_address": "Municipal Hall, Tolosa, Leyte",
     "contact_phone": "",
     "contact_email": "",
+    # Technical Support: who staff contact when the system has a problem; shown in Settings → About.
+    "support_email": "",
+    "support_phone": "",
     "organization_logo": "",  # a PNG as base64, set through POST /system-settings/logo; "" keeps the seal
     "public_portal_enabled": True,
     "maintenance_mode": False,
@@ -293,6 +296,8 @@ SYSTEM_SETTING_TYPES = {
     "organization_address": str,
     "contact_phone": str,
     "contact_email": str,
+    "support_email": str,
+    "support_phone": str,
     "organization_logo": str,
     "public_portal_enabled": bool,
     "maintenance_mode": bool,
