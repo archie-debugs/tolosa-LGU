@@ -246,34 +246,10 @@ def _phone_check_cell(user, phone_check=None):
             action = ft.TextButton("Undo", tooltip="Mark this number not verified",
                                    on_click=lambda _, item=user: phone_check(item, "unverified"))
         else:
-            action = ft.TextButton("Verify", icon=ft.Icons.PHONE_IN_TALK_OUTLINED, tooltip="Call or text them, then mark it verified",
-                                   on_click=lambda _, item=user: phone_check(item, "verify"))
+            action = ft.TextButton("Verify", icon=ft.Icons.PHONE_IN_TALK_OUTLINED, tooltip="Mark this number verified",
+                                   on_click=lambda _, item=user: phone_check(item, "verified"))
     return ft.Row([_phone_chip(user), *([action] if action else [])], spacing=6, tight=True,
                   vertical_alignment=ft.CrossAxisAlignment.CENTER)
-
-
-def phone_check_dialog(user, submit, close):
-    """Call or text the number first; then the Super Administrator records what they heard."""
-    number = user.get("phone") or ""
-    digits = "".join(ch for ch in number if ch.isdigit() or ch == "+")
-    return ft.AlertDialog(
-        modal=True,
-        title=ft.Text(f"Verify {user.get('full_name') or user.get('username') or 'this user'}'s number"),
-        content=ft.Column([
-            ft.Text(number, size=22, weight=ft.FontWeight.BOLD),
-            ft.Text("Call or text this number and ask them to confirm it is theirs.", size=13, color=ft.Colors.BLUE_GREY_600),
-            ft.Row([
-                ft.OutlinedButton("Call", icon=ft.Icons.CALL_OUTLINED, url=f"tel:{digits}"),
-                ft.OutlinedButton("Text", icon=ft.Icons.SMS_OUTLINED, url=f"sms:{digits}"),
-            ]),
-        ], tight=True, spacing=10, width=380),
-        actions=[
-            ft.TextButton("Wrong number", tooltip="Clears it so they can enter the right one",
-                          on_click=lambda _: submit("wrong_number"), style=ft.ButtonStyle(color=ft.Colors.RED_700)),
-            ft.TextButton("Cancel", on_click=lambda _: close()),
-            ft.FilledButton("They confirmed - mark verified", on_click=lambda _: submit("verified")),
-        ],
-    )
 
 
 def _user_card(user, actions, phone_check=None):
@@ -321,7 +297,7 @@ def build_users_roles_table(
     phone=False,
     phone_check=None,
 ):
-    """The user accounts as a table, or on a `phone` as one card per user. `phone_check(user, "verify" | "unverified")`
+    """The user accounts as a table, or on a `phone` as one card per user. `phone_check(user, "verified" | "unverified")`
     is given only to Super Administrators."""
     if phone:
         return ft.Column(

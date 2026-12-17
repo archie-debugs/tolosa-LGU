@@ -2,7 +2,7 @@ import frontend.admin.app  # noqa: F401  (Flet shims)
 import flet as ft
 
 from frontend.admin.system_help import click_handlers, walk as walk_controls
-from frontend.admin.users_roles import build_users_roles_table, phone_check_dialog
+from frontend.admin.users_roles import build_users_roles_table
 
 USERS = [
     {"id": 1, "full_name": "Maria", "username": "maria", "phone": "0917 123 4567", "phone_verified": False},
@@ -46,14 +46,5 @@ def test_a_super_admin_gets_verify_for_unchecked_numbers_and_undo_for_verified_o
         for button in found.values():
             for handler in click_handlers(button) or [button.on_click]:
                 handler(None)
-    assert calls == [("maria", "verify"), ("jose", "unverified")] * 2
+    assert calls == [("maria", "verified"), ("jose", "unverified")] * 2
 
-
-def test_the_dialog_links_to_call_and_text_and_records_what_they_said():
-    results = []
-    dialog = phone_check_dialog(USERS[0], results.append, lambda: results.append("closed"))
-    links = {c.text: c.url for c in walk(dialog.content) if isinstance(c, ft.OutlinedButton)}
-    assert links == {"Call": "tel:09171234567", "Text": "sms:09171234567"}
-    for action in dialog.actions:
-        action.on_click(None)
-    assert results == ["wrong_number", "closed", "verified"]

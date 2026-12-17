@@ -67,7 +67,7 @@ class ProfileUpdate(BaseModel):
 
 
 class PhoneCheck(BaseModel):
-    result: Literal["verified", "unverified", "wrong_number"]
+    result: Literal["verified", "unverified"]
 
 
 def _sb_position(role, position):
@@ -685,22 +685,18 @@ def check_user_phone(
     db: Session = Depends(get_db),
     current_admin: models.User = Depends(get_current_admin_user),
 ):
-    """A Super Administrator called or texted the number: they mark it verified, undo that, or
-    clear a wrong number so the user enters the right one."""
+    """A Super Administrator marks the number verified (after checking it with the user), or undoes that."""
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if not user.phone:
         raise HTTPException(status_code=400, detail="This account has no phone number.")
-    number = user.phone
-    if payload.result == "wrong_number":
-        user.phone = None
     user.phone_verified_at = datetime.now(timezone.utc) if payload.result == "verified" else None
     record_audit_log(db, actor=current_admin.username, action="PHONE_CHECKED", target_type="User", target_id=str(user.id),
-                     details=f"{current_admin.username} marked {user.username}'s phone {number} as {payload.result.replace('_', ' ')}",
+                     details=f"{current_admin.username} marked {user.username}'s phone {user.phone} as {payload.result}",
                      commit=False)
     db.commit()
-    return {"id": user.id, "phone": user.phone or None, "phone_verified": payload.result == "verified"}
+    return {"id": user.id, "phone": user.phone, "phone_verified": payload.result == "verified"}
 
 
 @router.post("/auth/users/{user_id}/two-step/reset")

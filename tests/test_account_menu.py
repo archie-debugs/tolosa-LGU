@@ -200,5 +200,4 @@ def test_a_super_admin_marks_a_phone_verified_and_a_new_number_needs_checking_ag
 
     check("verified")
     assert check("unverified").json()["phone_verified"] is False
-    assert check("wrong_number").json()["phone"] is None
-    assert client.get("/auth/me", headers=ana).json()["phone"] is None
+    assert check("wrong_number").status_code == 422
