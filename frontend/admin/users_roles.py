@@ -334,6 +334,7 @@ def build_users_roles_table(
     phone=False,
     phone_check=None,
     login_history=None,
+    compact=False,
 ):
     """The user accounts as a table, or on a `phone` as one card per user. `phone_check(user, "verified" | "unverified")`
     is given only to Super Administrators."""
@@ -395,7 +396,7 @@ def build_users_roles_table(
         width=1400,
         expand=False,
         column_spacing=16,
-        **TABLE_STYLE,
+        **{**TABLE_STYLE, **({"data_row_min_height": 38} if compact else {})},  # Table Density
     )
 
     return ft.Container(
@@ -407,7 +408,7 @@ def build_users_roles_table(
     )
 
 
-def build_offices_table(offices_data, open_edit_office_dialog, view_office_users, phone=False):
+def build_offices_table(offices_data, open_edit_office_dialog, view_office_users, phone=False, compact=False):
     """The offices as a table, or on a `phone` as one line per office."""
     if not offices_data:
         return ft.Container(
@@ -476,7 +477,7 @@ def build_offices_table(offices_data, open_edit_office_dialog, view_office_users
         ],
         rows=rows,
         column_spacing=28,
-        **TABLE_STYLE,
+        **{**TABLE_STYLE, **({"data_row_min_height": 38} if compact else {})},
     )
 
 

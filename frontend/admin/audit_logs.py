@@ -5,6 +5,8 @@ The admin app owns the table, filters and loading; this lays them out in the sha
 
 import flet as ft
 
+from frontend.admin import preferences
+
 from frontend.admin.tracking_ui import TrackingWidgets
 
 if not hasattr(ft, "Colors") and hasattr(ft, "colors"):
@@ -22,8 +24,9 @@ def style_audit_table(widgets, table):
     table.horizontal_lines = ft.BorderSide(1, widgets.line_color())
     table.border_radius = 12
     table.heading_row_height = 42
-    table.data_row_min_height = 48
-    table.data_row_max_height = 56
+    compact = preferences.compact(widgets.page)  # Settings -> Preferences -> Table Density
+    table.data_row_min_height = 34 if compact else 48
+    table.data_row_max_height = 40 if compact else 56
     table.show_checkbox_column = False
 
 

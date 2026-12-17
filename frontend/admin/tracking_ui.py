@@ -4,6 +4,8 @@ from datetime import date, datetime, timezone
 
 import flet as ft
 
+from frontend.admin import preferences
+
 from frontend.admin.screen import DESKTOP, is_phone, screen_size
 
 # Served from the shared assets folder; banners show plain colour when it is missing.
@@ -272,9 +274,10 @@ class TrackingWidgets:
                 column.expand = False  # expanding inside a Column would claim height, not width
             controls = [ft.Column([*text, *([ft.Row(rest, spacing=8, run_spacing=6, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)] if rest else [])],
                                   spacing=4, expand=True)]
+        gap = 4 if preferences.compact(self.page) else 10  # Settings -> Preferences -> Table Density
         return ft.Container(
             content=ft.Row(controls, spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            padding=ft.Padding(4, 10, 4, 10),
+            padding=ft.Padding(4, gap, 4, gap),
             border=ft.Border(bottom=ft.BorderSide(1, self.line_color())),
             on_click=on_click,
             ink=on_click is not None,

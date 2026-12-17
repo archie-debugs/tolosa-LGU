@@ -11,6 +11,7 @@ OPTIONS = {
     "landing_page": ("Dashboard", "Documents", "QR Tracking"),
     "records_per_page": ("10", "25", "50", "100"),
     "guided_tours": ("Enable", "Disable"),
+    "table_density": ("Comfortable", "Compact"),
 }
 
 
@@ -22,6 +23,11 @@ def remember(page, saved):
 
 def get(page, key):
     return (getattr(page, "sb_preferences", None) or {}).get(key) or OPTIONS[key][0]
+
+
+def compact(page):
+    """Table Density: Compact rows."""
+    return get(page, "table_density") == "Compact"
 
 
 def wants_dark(page):

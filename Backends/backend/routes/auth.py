@@ -73,6 +73,7 @@ PREFERENCE_OPTIONS = {
     "landing_page": ("Dashboard", "Documents", "QR Tracking"),
     "records_per_page": ("10", "25", "50", "100"),
     "guided_tours": ("Enable", "Disable"),
+    "table_density": ("Comfortable", "Compact"),
 }
 
 

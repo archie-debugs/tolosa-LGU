@@ -471,6 +471,7 @@ PREFERENCE_ROWS = [
     ("landing_page", "Default Landing Page", "The page you see right after logging in.", ft.Icons.HOME_OUTLINED),
     ("records_per_page", "Records per Page", "Rows per page in Documents and Users & Roles.", ft.Icons.FORMAT_LIST_NUMBERED),
     ("guided_tours", "Guided Tours", 'The "Show me how this screen works" tour in Help.', ft.Icons.HELP_OUTLINE),
+    ("table_density", "Table Density", "Row height in tables and lists.", ft.Icons.TABLE_ROWS_OUTLINED),
 ]
 
 
@@ -491,13 +492,14 @@ def _preferences_preview(ui, chosen):
     dark = chosen["appearance"] == "Dark" or (chosen["appearance"] == "System Default" and ui.page is not None
                                               and getattr(ui.page, "platform_brightness", None) == ft.Brightness.DARK)
     bg, ink, line = ("#111827", "#E5E7EB", "#374151") if dark else ("#FFFFFF", "#1F2937", "#E5E7EB")
+    pad = 4 if chosen["table_density"] == "Compact" else 10
     pages = [("Dashboard", ft.Icons.DASHBOARD_OUTLINED), ("Documents", ft.Icons.DESCRIPTION_OUTLINED), ("QR Tracking", ft.Icons.QR_CODE_2)]
     sidebar = ft.Container(ft.Column([
         ft.Container(ft.Row([ft.Icon(icon, size=19, color=ft.Colors.WHITE), ft.Text(label, size=14, color=ft.Colors.WHITE)], spacing=8),
                      padding=9, border_radius=10,
                      bgcolor=ft.Colors.with_opacity(0.25, ft.Colors.WHITE) if label == chosen["landing_page"] else None)
         for label, icon in pages], spacing=6), width=170, bgcolor="#1D4ED8", padding=10)
-    rows = [ft.Container(ft.Text(f"SB-2026-00{n}", size=14, color=ink), padding=ft.Padding(8, 10, 8, 10),
+    rows = [ft.Container(ft.Text(f"SB-2026-00{n}", size=14, color=ink), padding=ft.Padding(8, pad, 8, pad),
                          border=ft.Border(bottom=ft.BorderSide(1, line))) for n in range(1, 5)]
     body = ft.Column([
         ft.Row([ft.Text(chosen["landing_page"], size=19, weight=ft.FontWeight.BOLD, color=ink, expand=True),

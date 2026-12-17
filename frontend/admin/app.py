@@ -2327,12 +2327,14 @@ def main(page: ft.Page, session=None):
             phone=is_phone(page),
             phone_check=phone_check if current_user_role == "Super Administrator" else None,
             login_history=show_login_history if current_user_role == "Super Administrator" else None,
+            compact=preferences.compact(page),
         )
         office_table_holder.content = build_offices_table(
             office_management_data,
             open_edit_office_dialog,
             open_view_office_users_dialog,
             phone=is_phone(page),
+            compact=preferences.compact(page),
         )
         user_no_users_notice.visible = len(visible_users) == 0
         page.update()

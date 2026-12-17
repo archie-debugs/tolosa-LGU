@@ -57,3 +57,17 @@ def test_turning_guided_tours_off_hides_show_me_how():
     help_layer["keys"](Key("F1"))
     shown = texts(help_layer["layer"])
     assert "Help for Documents" in shown and "Show me how this screen works" not in shown
+
+
+def test_compact_table_density_shortens_list_rows_and_tables():
+    from frontend.admin.tracking_ui import TrackingWidgets
+    from frontend.admin.users_roles import build_users_roles_table
+    page = DummyPage()
+    row = lambda: TrackingWidgets(page).list_row([ft.Text("x")]).padding.top  # noqa: E731
+    assert row() == 10
+    preferences.remember(page, {"table_density": "Compact"})
+    assert row() == 4
+    noop = lambda _u: None  # noqa: E731
+    table = lambda **kw: next(c for c in walk(build_users_roles_table([{"id": 1}], noop, noop, noop, noop, **kw))  # noqa: E731
+                              if isinstance(c, ft.DataTable))
+    assert table().data_row_min_height == 56 and table(compact=True).data_row_min_height == 38
