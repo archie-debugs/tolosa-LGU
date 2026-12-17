@@ -1,16 +1,20 @@
 from datetime import datetime, timedelta, timezone
 import csv
 import io
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from .. import models
-from ..authentication import get_current_user
+from ..auth_jwt import create_download_token, decode_download_token
+from ..authentication import ensure_active_user, get_current_user
 from ..core import LGU_TIMEZONE, describe_audit_details, require_permission
+from .documents import _public_base_url
 
 def _entered_datetime(value: str) -> datetime:
     """A date or time typed into a filter, read as LGU local time unless it carries a zone."""
@@ -30,26 +34,9 @@ def _derive_status_value(action: str | None) -> str:
     return "Success"
 
 
-@router.get("/audit/logs")
-def list_audit_logs(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-    page: int = Query(1, ge=1),
-    limit: int = Query(25, ge=1, le=100),
-    search: str | None = Query(None),
-    date_range: str | None = Query("today"),
-    user: str | None = Query(None),
-    action: str | None = Query(None),
-    module: str | None = Query(None),
-    target_id: str | None = Query(None),
-    affected_document: str | None = Query(None),
-    affected_account: str | None = Query(None),
-    status: str | None = Query(None),
-    from_date: str | None = Query(None),
-    to_date: str | None = Query(None),
-):
-    require_permission(current_user, "view_audit_logs")
-
+def _filtered_logs(db: Session, *, search=None, user=None, action=None, module=None, target_id=None, status=None,
+                   date_range=None, from_date=None, to_date=None):
+    """The audit log narrowed by the screen's search and filters; no date_range means every date."""
     query = db.query(models.AuditLog)
 
     if search and search.strip():
@@ -70,9 +57,8 @@ def list_audit_logs(
         query = query.filter(models.AuditLog.action == action)
     if module:
         query = query.filter(models.AuditLog.target_type == module)
-    selected_target_id = target_id or affected_document or affected_account
-    if selected_target_id:
-        query = query.filter(models.AuditLog.target_id == selected_target_id)
+    if target_id:
+        query = query.filter(models.AuditLog.target_id == target_id)
     if status:
         normalized_status = str(status).strip().lower()
         if normalized_status == "failed":
@@ -135,6 +121,32 @@ def list_audit_logs(
             except ValueError:
                 pass
     # all_time: no date filter
+    return query, now
+
+
+@router.get("/audit/logs")
+def list_audit_logs(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+    page: int = Query(1, ge=1),
+    limit: int = Query(25, ge=1, le=100),
+    search: str | None = Query(None),
+    date_range: str | None = Query("today"),
+    user: str | None = Query(None),
+    action: str | None = Query(None),
+    module: str | None = Query(None),
+    target_id: str | None = Query(None),
+    affected_document: str | None = Query(None),
+    affected_account: str | None = Query(None),
+    status: str | None = Query(None),
+    from_date: str | None = Query(None),
+    to_date: str | None = Query(None),
+):
+    require_permission(current_user, "view_audit_logs")
+
+    query, now = _filtered_logs(db, search=search, user=user, action=action, module=module,
+                                target_id=target_id or affected_document or affected_account, status=status,
+                                date_range=date_range, from_date=from_date, to_date=to_date)
 
     total = query.count()
     pages = max(1, (total + limit - 1) // limit) if total else 1
@@ -197,42 +209,28 @@ def list_audit_logs(
     }
 
 
-@router.get("/audit/logs/export")
-def export_audit_logs(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-    search: str | None = Query(None),
-    user: str | None = Query(None),
-    action: str | None = Query(None),
-    module: str | None = Query(None),
-    target_id: str | None = Query(None),
-    from_date: str | None = Query(None),
-    to_date: str | None = Query(None),
-):
-    require_permission(current_user, "export_audit_logs")
-    query = db.query(models.AuditLog)
-    if search and search.strip():
-        like = f"%{search.strip()}%"
-        query = query.filter(or_(
-            models.AuditLog.actor.ilike(like),
-            models.AuditLog.action.ilike(like),
-            models.AuditLog.target_type.ilike(like),
-            models.AuditLog.target_id.ilike(like),
-            models.AuditLog.details.ilike(like),
-        ))
-    if user:
-        query = query.filter(models.AuditLog.actor == user)
-    if action:
-        query = query.filter(models.AuditLog.action == action)
-    if module:
-        query = query.filter(models.AuditLog.target_type == module)
-    if target_id:
-        query = query.filter(models.AuditLog.target_id == target_id)
-    if from_date:
-        query = query.filter(models.AuditLog.created_at >= _entered_datetime(from_date))
-    if to_date:
-        query = query.filter(models.AuditLog.created_at <= _entered_datetime(to_date))
+EXPORT_FILTERS = ("search", "user", "action", "module", "target_id", "status", "date_range", "from_date", "to_date")
 
+
+class ExportLinkRequest(BaseModel):
+    """The screen's search and filters, as it sends them to /audit/logs."""
+    search: str | None = None
+    user: str | None = None
+    action: str | None = None
+    module: str | None = None
+    target_id: str | None = None
+    status: str | None = None
+    date_range: str | None = None
+    from_date: str | None = None
+    to_date: str | None = None
+
+
+def _export_csv(db: Session, **filters) -> StreamingResponse:
+    """Every entry the filters match, newest first, as audit_logs.csv. From and To without a date range
+    still narrow it, as they did before the date range was added."""
+    if not filters.get("date_range") and (filters.get("from_date") or filters.get("to_date")):
+        filters["date_range"] = "custom_range"
+    query, _ = _filtered_logs(db, **filters)
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["id", "created_at", "actor", "action", "target_type", "target_id", "status", "details"])
@@ -251,5 +249,47 @@ def export_audit_logs(
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=audit_logs.csv"},
+        headers={"Content-Disposition": "attachment; filename=audit_logs.csv", "Cache-Control": "no-store"},
     )
+
+
+@router.get("/audit/logs/export")
+def export_audit_logs(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+    search: str | None = Query(None),
+    user: str | None = Query(None),
+    action: str | None = Query(None),
+    module: str | None = Query(None),
+    target_id: str | None = Query(None),
+    status: str | None = Query(None),
+    date_range: str | None = Query(None),
+    from_date: str | None = Query(None),
+    to_date: str | None = Query(None),
+):
+    require_permission(current_user, "export_audit_logs")
+    return _export_csv(db, search=search, user=user, action=action, module=module, target_id=target_id, status=status,
+                       date_range=date_range, from_date=from_date, to_date=to_date)
+
+
+@router.post("/audit/logs/export/link")
+def create_export_link(payload: ExportLinkRequest, current_user: models.User = Depends(get_current_user)):
+    """A short-lived link to the CSV for the viewer's browser to download, since it can't send the app's sign-in."""
+    require_permission(current_user, "export_audit_logs")
+    filters = {key: value for key, value in payload.model_dump().items() if value not in (None, "")}
+    token = create_download_token({"sub": current_user.username, "audit_export": filters})
+    return {"url": f"{_public_base_url()}/audit/logs/export/file?download_token={quote(token, safe='')}"}
+
+
+@router.get("/audit/logs/export/file")
+def export_audit_logs_by_link(download_token: str = Query(...), db: Session = Depends(get_db)):
+    payload = decode_download_token(download_token)
+    filters = payload.get("audit_export")
+    if not isinstance(filters, dict):
+        raise HTTPException(status_code=403, detail="Link is not an audit log export link")
+    user = db.query(models.User).filter(models.User.username == payload.get("sub")).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Link user not found")
+    ensure_active_user(user)
+    require_permission(user, "export_audit_logs")
+    return _export_csv(db, **{key: filters.get(key) for key in EXPORT_FILTERS})

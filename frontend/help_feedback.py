@@ -58,6 +58,35 @@ HELP = {
                 "Complaints and documents sent from the public site arrive here.",
                 "Opening one tells the sender it was viewed; Mark received tells them the office officially received it.",
             ]),
+            ("Read the audit log", [
+                "Audit Logs records who did what and when: sign-ins, registrations, handoffs, edits and deletions, each one Success or Failed.",
+                "The counts at the top cover the whole log: Total Activities, Today, This Week, This Month, and Failed Actions (blocked or rejected, like a wrong password).",
+                "The list shows ten entries a page, newest first. Click one to see all of it.",
+            ]),
+            ("Find an entry in the audit log", [
+                "Type a user, an action or words from the details in Search.",
+                "Narrow it by Date Range, User, Module (the part of the system), Action and Status, then press Apply, or Enter in Search.",
+                "Clear goes back to the last 30 days, with every user, module, action and status.",
+            ]),
+            ("Export the audit log", [
+                "Set the search and filters and press Apply: Export takes every entry they match, on every page.",
+                "Press Export. Your browser downloads audit_logs.csv, which opens in Excel or Google Sheets.",
+                "No Export button? Your account needs the Download the audit log permission. Ask the Super Admin.",
+            ]),
+            ("Change your profile, picture and password", [
+                "In Settings, on the Profile tab, Upload new photo adds a JPG or PNG picture; Remove takes it off. Edit profile opens My Account to change your name and email.",
+                "Email Not verified? Press Verify with Google, sign in to Google with that email, then press Check again.",
+                "On the Security tab, Change password signs you out on every other device. Your role and office are set by a Super Administrator in Users & Roles.",
+            ]),
+            ("Share the system's link", [
+                "In Settings (the About tab for Super Administrators, Share for everyone else), Share the System shows the system's link and QR code. Anyone with either can open the system.",
+                "Copy link to paste it in a message, or Open QR image to save or print the code.",
+            ]),
+            ("Configure the system (Super Administrators)", [
+                "On the System tab, System Configuration: set the names, Maintenance Mode, Public Portal Enabled, Session Timeout and Max Upload Size, then press Save system settings.",
+                "Public Portal Enabled off closes the public site; staff login and QR scanning stay open. Maintenance Mode only marks the system as under maintenance.",
+                "Document Retention: how long each type is kept after it is archived, or Permanent. Press Save retention periods. Nothing is deleted on its own.",
+            ]),
             ("Your account", [
                 "Open the menu under your name for My Account, Night mode and Log out.",
                 "After your password, staff sign in with Continue with Google using the email on their account.",
