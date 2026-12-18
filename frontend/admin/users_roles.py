@@ -212,22 +212,41 @@ def _account_status_cell(user, status):
 
 def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user=None,
                        reset_two_step=None, login_history=None):
+    # Grouped like the Documents row menu: looking and editing, then sign-in fixes, then Delete in red on its own.
     items = [
-        ft.PopupMenuItem(content=ft.Text("View"), on_click=lambda _, item=user: open_view_user_dialog(item)),
-        ft.PopupMenuItem(content=ft.Text("Edit"), on_click=lambda _, item=user: open_edit_user_dialog(item)),
-        ft.PopupMenuItem(content=ft.Text("Reset Password"), on_click=lambda _, item=user: open_reset_password_dialog(item)),
+        menu_item("View", ft.Icons.VISIBILITY_OUTLINED, lambda _, item=user: open_view_user_dialog(item)),
+        menu_item("Edit", ft.Icons.EDIT_OUTLINED, lambda _, item=user: open_edit_user_dialog(item)),
+        ft.PopupMenuItem(),
+        menu_item("Reset Password", ft.Icons.LOCK_RESET, lambda _, item=user: open_reset_password_dialog(item)),
     ]
     # Unlocking is a Super Administrator action, so callers pass unlock_user only for them.
     if unlock_user is not None and user.get("locked"):
-        items.append(ft.PopupMenuItem(content=ft.Text("Unlock Login"), on_click=lambda _, item=user: unlock_user(item)))
+        items.append(menu_item("Unlock Login", ft.Icons.LOCK_OPEN_OUTLINED, lambda _, item=user: unlock_user(item)))
     # For a lost phone: callers pass reset_two_step only to those who may reset passwords.
     if reset_two_step is not None and user.get("two_step_enabled"):
-        items.append(ft.PopupMenuItem(content=ft.Text("Reset Two-Step"), on_click=lambda _, item=user: reset_two_step(item)))
+        items.append(menu_item("Reset Two-Step", ft.Icons.PHONELINK_LOCK, lambda _, item=user: reset_two_step(item)))
     # A Super Administrator's: callers pass login_history only for them.
     if login_history is not None:
-        items.append(ft.PopupMenuItem(content=ft.Text("Login History"), on_click=lambda _, item=user: login_history(item)))
-    items.append(ft.PopupMenuItem(content=ft.Text("Delete"), on_click=lambda _, item=user: delete_user(item)))
+        items.append(menu_item("Login History", ft.Icons.HISTORY, lambda _, item=user: login_history(item)))
+    items += [ft.PopupMenuItem(), menu_item("Delete", ft.Icons.DELETE_OUTLINE, lambda _, item=user: delete_user(item), danger=True)]
     return ft.PopupMenuButton(icon=ft.Icons.MORE_VERT, tooltip="User actions", items=items)
+
+
+def menu_item(text, icon, on_click, danger=False):
+    """A ⋮ menu entry: its icon, then its name; `danger` draws it red."""
+    color = ft.Colors.RED_600 if danger else None
+    return ft.PopupMenuItem(
+        content=ft.Row([ft.Icon(icon, size=18, color=color or ft.Colors.BLUE_GREY_400),
+                        ft.Text(text, size=14, color=color, weight=ft.FontWeight.W_500 if danger else None)],
+                       spacing=12, tight=True),
+        on_click=on_click,
+    )
+
+
+def menu_labels(menu):
+    """The names in a ⋮ menu, dividers left out."""
+    return [c.value for item in menu.items if item.content is not None
+            for c in [item.content, *getattr(item.content, "controls", [])] if isinstance(c, ft.Text)]
 
 
 def _phone_chip(user):
@@ -259,10 +278,11 @@ def _phone_check_cell(user, phone_check=None):
 
 def login_history_dialog(page, user, load, close):
     """A user's whole login history, newest first. `load(offset)` returns a page: {"items": [...], "more": bool}."""
+    from frontend.admin.registration import _dialog_width, _section, _style_dialog
     from frontend.admin.settings import login_row  # settings is the bigger module; only this needs it
 
     ui = TrackingWidgets(page)
-    rows = ft.Column(spacing=10, scroll=ft.ScrollMode.AUTO, height=420)
+    rows = ft.Column(spacing=10, scroll=ft.ScrollMode.AUTO, height=min(400, (getattr(page, "height", None) or 800) - 320))
     more = ft.TextButton("Show more", icon=ft.Icons.EXPAND_MORE, visible=False)
     loaded = {"count": 0}
 
@@ -284,11 +304,13 @@ def login_history_dialog(page, user, load, close):
 
     more.on_click = load_page
     load_page()
-    return ft.AlertDialog(
-        title=ft.Text(f"Login History: {user.get('full_name') or user.get('username') or 'User'}"),
-        content=ft.Column([rows, more], tight=True, spacing=8, width=640),
-        actions=[ft.TextButton("Close", on_click=lambda _: close())],
-    )
+    name = user.get("full_name") or user.get("username") or "User"
+    dialog = ft.AlertDialog()
+    _style_dialog(dialog, ui, "Login History", _section(ui, ft.Icons.HISTORY, "Sign-ins, newest first", [rows, ft.Row([more])]),
+                  [ft.TextButton("Close", on_click=lambda _: close())], min(640, _dialog_width(page, False)),
+                  subtitle=f"Every sign-in to {name}'s account: when, the result, and the device.",
+                  icon=ft.Icons.HISTORY, on_close=close)
+    return dialog
 
 
 def _user_card(user, actions, phone_check=None):
@@ -340,24 +362,26 @@ def build_users_roles_table(
 ):
     """The user accounts as a table, or on a `phone` as one card per user. `phone_check(user, "verified" | "unverified")`
     is given only to Super Administrators."""
+
+    def actions_menu(user, first):
+        menu = _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user,
+                                  reset_two_step, login_history)
+        if first:
+            menu.data = "tour-users-actions"  # what "Show me how" points at for the user actions
+        return menu
+
     if phone:
         return ft.Column(
-            [
-                _user_card(user, _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user,
-                                                       reset_two_step, login_history), phone_check)
-                for user in users_data
-            ],
+            [_user_card(user, actions_menu(user, n == 0), phone_check) for n, user in enumerate(users_data)],
             spacing=8,
         )
     user_rows = []
-    for user in users_data:
+    for n, user in enumerate(users_data):
         full_name = user.get("full_name", "Unknown User")
         username = user.get("username", "unknown")
         role = user.get("role", "Employee")
         status = user.get("status", "Active")
-        action_buttons = _user_actions_menu(
-            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step, login_history
-        )
+        action_buttons = actions_menu(user, n == 0)
 
         user_rows.append(
             ft.DataRow(
@@ -428,8 +452,8 @@ def build_offices_table(offices_data, open_edit_office_dialog, view_office_users
             icon=ft.Icons.MORE_VERT,
             tooltip="Office actions",
             items=[
-                ft.PopupMenuItem(content=ft.Text("Edit"), on_click=lambda _, item=office: open_edit_office_dialog(item)),
-                ft.PopupMenuItem(content=ft.Text("View Users"), on_click=lambda _, item=office: view_office_users(item)),
+                menu_item("Edit", ft.Icons.EDIT_OUTLINED, lambda _, item=office: open_edit_office_dialog(item)),
+                menu_item("View Users", ft.Icons.PEOPLE_OUTLINE, lambda _, item=office: view_office_users(item)),
             ],
         )
         if phone:
@@ -655,6 +679,7 @@ def build_users_roles_view(
                         ft.FilledButton(
                             "Create User", icon=ft.Icons.PERSON_ADD, on_click=open_create_user_dialog, height=40,
                             style=ft.ButtonStyle(shape=pill, bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE),
+                            data="tour-users-create",
                         ),
                     ], spacing=14, tight=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                 ),
@@ -684,24 +709,24 @@ def build_users_roles_view(
             "Add Office", icon=ft.Icons.ADD, on_click=create_office, height=40,
             style=ft.ButtonStyle(shape=pill, bgcolor=ft.Colors.BLUE_700, color=ft.Colors.WHITE),
         )]
-        sections.append(
-            surface_card(
-                ft.Column(
-                    [
-                        widgets.card_title(
-                            "Office Management", ft.Icons.ACCOUNT_BALANCE_OUTLINED,
-                            subtitle="The offices documents are passed between, and the employees in each.",
-                            trailing=ft.Row(office_actions, spacing=10, tight=True),
-                        ),
-                        office_table if widgets.phone else ft.Row([office_table], scroll=ft.ScrollMode.AUTO),
-                    ],
-                    spacing=16,
-                    data="tour-users-offices",
-                ),
-                padding=20,
-                expand=False,
-            )
+        offices_card = surface_card(
+            ft.Column(
+                [
+                    widgets.card_title(
+                        "Office Management", ft.Icons.ACCOUNT_BALANCE_OUTLINED,
+                        subtitle="The offices documents are passed between, and the employees in each.",
+                        trailing=ft.Row(office_actions, spacing=10, tight=True),
+                    ),
+                    office_table if widgets.phone else ft.Row([office_table], scroll=ft.ScrollMode.AUTO),
+                ],
+                spacing=16,
+            ),
+            padding=20,
+            expand=False,
         )
+        # The whole card, as User Accounts is: the screen's scroll then brings all of it into view.
+        offices_card.data = "tour-users-offices"
+        sections.append(offices_card)
     return ft.Column(
         sections,
         spacing=16,

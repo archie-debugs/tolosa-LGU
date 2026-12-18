@@ -375,3 +375,65 @@ def test_settings_help_is_a_few_short_articles():
     assert titles[:3] == ["Change your profile, picture and password", "Share the system's link",
                           "Configure the system (Super Administrators)"]
     assert all(len(article["steps"]) <= 3 for article in system_help.articles_for("Settings"))
+
+
+def users_roles_screen():
+    """The Users & Roles screen as the app builds it: one user, one office."""
+    from frontend.admin.users_roles import build_offices_table, build_users_roles_table, build_users_roles_view
+    page = DummyPage()
+    pick = lambda: ft.Dropdown(options=[ft.dropdown.Option("All")], value="All")
+    users = [{"full_name": "Ana Cruz", "username": "ana", "role": "Employee", "status": "Active"}]
+    table = ft.Container(content=build_users_roles_table(users, print, print, print, print))
+    offices = ft.Container(content=build_offices_table([{"name": "SB Office", "office_code": "SB", "is_active": True}], print, print))
+    view = build_users_roles_view(users, ft.TextField(), pick(), pick(), pick(), pick(), print, print, print, print, print, page,
+                                  lambda content, **_: ft.Container(content=content), table, ft.Container(),
+                                  offices_data=[], office_table_holder=offices)
+    scroller = ft.Column([view], scroll=ft.ScrollMode.AUTO)
+    page.controls = [ft.Row([ft.Text("sidebar"), scroller])]
+    return page, scroller
+
+
+def test_the_users_and_roles_tour_starts_with_create_user_and_spotlights_each_part():
+    assert [title for _, title, _ in system_help.tour_for("Users & Roles")] == ["Create User", "User Accounts", "User actions", "Offices"]
+    page, scroller = users_roles_screen()
+    scrolled = []
+    scroller.scroll_to = lambda **kw: scrolled.append(kw["key"])
+    help_layer = system_help.mount(page, screen=lambda: "Users & Roles", user="u", role="r", is_dark=False,
+                                   send_feedback=None, scroller=scroller)
+    help_layer["keys"](Key("F1"))
+    click(tappable(help_layer["layer"], "Show me how this screen works"))
+    tour = lambda: next(item for item in page.overlay if getattr(item, "data", None) == "help-tour")
+    # The tour's own walk, which also looks inside table cells.
+    lit = lambda: next(c for c in system_help.walk(page.controls[0]) if str(getattr(c, "key", "")).startswith("tour-step-"))
+
+    assert lit().content.text == "Create User"
+    click(button(tour(), "Next"))
+    assert lit().content.data == "tour-users-accounts"
+    click(button(tour(), "Next"))
+    # The first user's ⋮, inside the table, not the whole card.
+    assert isinstance(lit().content, ft.PopupMenuButton) and lit().content.tooltip == "User actions"
+    assert scrolled[-1] == lit().key
+    click(button(tour(), "Next"))
+    # The whole Office Management card, which the screen scrolls down to.
+    assert lit().content.data == "tour-users-offices" and "Office Management" in texts(lit())
+    assert scrolled[-1] == lit().key
+    help_layer["keys"](Key("Escape"))
+
+
+def test_the_create_user_form_has_its_own_help_for_each_section():
+    from frontend.admin.app import CREATE_USER_HELP
+    from frontend.admin.registration import _section
+    from frontend.admin.tracking_ui import TrackingWidgets
+    widgets = TrackingWidgets(DummyPage())
+    sections = {_section(widgets, ft.Icons.PERSON, title, []).data for title in ("Account details", "Password", "Role and access")}
+    # Every section of the form has a step named like it, so its Show me how lights each one up.
+    assert sections <= {f"section:{title}" for title, _ in CREATE_USER_HELP}
+
+
+def test_a_step_about_the_bottom_of_the_screen_puts_its_card_at_the_top():
+    # The screen scrolls such a section to its bottom edge; a bottom-right card would cover it (Announcements' Save).
+    A = ft.alignment
+    assert system_help.card_corner(A.bottom_center) == A.top_right
+    assert system_help.card_corner(A.center) == A.bottom_right and system_help.card_corner(A.top_center) == A.bottom_right
+    where = {title: where for where, title, _ in system_help.tour_for("Announcements")}
+    assert system_help.card_corner(where["Edit the list"]) == system_help.card_corner(where["Save"]) == A.top_right
