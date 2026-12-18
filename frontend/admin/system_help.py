@@ -168,10 +168,14 @@ TOURS = {
         (A.top_left, "All sessions", "Goes back to the list of sessions in the term."),
     ],
     "Users & Roles": [
+        (A.top_right, "Create User", "Adds an Employee or SB Member account: their name and username, a temporary password, "
+                                     "and their role, office and permissions. In the form, the ? beside its title explains each "
+                                     "part and has its own Show me how."),
         (A.top_center, "User Accounts", "Every account with its Role (Super Administrator, Employee or SB Member), Office and "
                                         "Status. Search and filter to find one."),
-        (A.center, "User actions", "Create User, Edit, Reset Password, Unlock Login after too many tries, or "
-                                   "deactivate someone who left. Permissions pick exactly what an employee may do."),
+        (A.center, "User actions", "The ⋮ on each user: View, Edit, Reset Password and Delete, plus Unlock Login "
+                                   "and Login History when they apply. Edit changes their role, office, permissions and status: "
+                                   "set someone who left to Inactive."),
         (A.bottom_center, "Offices", "Add Office with its Office Name and Office Code. Documents move between these offices."),
     ],
     "Active Sessions": [
@@ -203,7 +207,7 @@ TOURS = {
     ],
     "Announcements": [
         (A.top_center, "Homepage announcements", "What the public homepage shows under Announcements."),
-        (A.center, "Edit the list", "Add announcement with a Title, Category and Date. Move up and Move down set the order; Remove drops one."),
+        (A.bottom_center, "Edit the list", "Add announcement with a Title, Category and Date. Move up and Move down set the order; Remove drops one."),
         (A.bottom_center, "Save", "Nothing reaches the homepage until you press Save announcements."),
     ],
     "Feedback": [
@@ -264,7 +268,7 @@ TOUR_TARGETS = {
     "Sessions": ["tour-sessions-term", "tour-sessions-rows", "tour-sessions-first"],
     ONE_SESSION: ["tour-session-status", "tour-session-attendance", "tour-session-business", "tour-session-attendance",
                   "tour-session-back"],
-    "Users & Roles": ["tour-users-accounts", "tour-users-accounts", "tour-users-offices"],
+    "Users & Roles": ["tour-users-create", "tour-users-accounts", "tour-users-actions", "tour-users-offices"],
     "Active Sessions": ["tour-active-sessions", "tour-active-sessions"],
     "Audit Logs": ["tour-audit-counts", "tour-audit-filters", "tour-audit-results", "tour-audit-pages", "tour-audit-top"],
     "Analytics": ["tour-analytics-totals", "tour-analytics-status", "tour-analytics-monthly", "tour-analytics-processing",
@@ -360,13 +364,27 @@ MEMBER_TOUR_TARGETS = {
 }
 
 
-def walk(root):
-    """Every control under `root`, itself first, through .controls and .content."""
-    yield root
+def children(root):
+    """A control's children: its .controls and .content, and a table's cells (a DataCell holds its own .content)."""
     kids = list(getattr(root, "controls", None) or [])
     if isinstance(getattr(root, "content", None), ft.Control):
         kids.append(root.content)
-    for kid in kids:
+    if isinstance(root, ft.DataTable):
+        kids += [cell for row in root.rows or [] for cell in row.cells or []]
+    return kids
+
+
+def card_corner(where):
+    """Where a step's card sits while its section is lit up: bottom right, out of the way, except for a step about
+    the bottom of the screen (its `where` is a bottom one). The screen scrolls such a section down to the bottom
+    edge, where a bottom-right card would cover it (Announcements' Add and Save buttons), so its card goes top right."""
+    return ft.alignment.top_right if getattr(where, "y", 0) >= 1 else ft.alignment.bottom_right
+
+
+def walk(root):
+    """Every control under `root`, itself first, through .controls, .content and table cells."""
+    yield root
+    for kid in children(root):
         yield from walk(kid)
 
 
@@ -380,7 +398,8 @@ def click_handlers(control):
 
 
 def find_path(root, key):
-    """[root, ..., control tagged with this name], or None. Walks .controls and .content, skipping hidden controls.
+    """[root, ..., control tagged with this name], or None. Walks .controls, .content and table cells, skipping
+    hidden controls.
 
     Screens tag a tour's sections with `data="tour-..."`, not a Flet key: Flet 0.21 gives a keyed control a new
     key on every redraw, so its browser side is rebuilt from scratch each time (a keyed screen loses its scroll)."""
@@ -388,10 +407,7 @@ def find_path(root, key):
         return None
     if getattr(root, "data", None) == key:
         return [root]
-    kids = list(getattr(root, "controls", None) or [])
-    if isinstance(getattr(root, "content", None), ft.Control):
-        kids.append(root.content)
-    for kid in kids:
+    for kid in children(root):
         path = find_path(kid, key)
         if path:
             return [root, *path]
@@ -795,7 +811,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         # The details stage sits under that layer: it is shown, not used.
         return [stage, ft.Container(bgcolor=ft.Colors.with_opacity(0 if found else 0.45, ft.Colors.BLACK), left=0, top=0, right=0, bottom=0,
                              on_click=lambda _: None),
-                ft.Container(card, alignment=ft.alignment.bottom_right if found else where, padding=40, left=0, top=0, right=0, bottom=0)]
+                ft.Container(card, alignment=card_corner(where) if found else where, padding=40, left=0, top=0, right=0, bottom=0)]
 
     def light_up(path):
         """Phase 1 turns the animations on, phase 2 makes the changes, so every change animates."""

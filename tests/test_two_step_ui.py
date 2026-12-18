@@ -119,7 +119,7 @@ def test_the_backend_reason_is_shown():
 
 
 def test_users_and_roles_no_longer_offers_reset_two_step():
-    from frontend.admin.users_roles import _user_actions_menu
+    from frontend.admin.users_roles import _user_actions_menu, menu_labels
 
     menu = _user_actions_menu({"two_step_enabled": True}, None, None, None, None)
-    assert "Reset Two-Step" not in [item.content.value for item in menu.items]
+    assert "Reset Two-Step" not in menu_labels(menu)

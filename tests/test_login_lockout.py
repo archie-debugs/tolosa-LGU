@@ -145,11 +145,10 @@ def test_user_list_reports_which_accounts_are_locked():
 
 
 def _menu_labels(user, unlock_user):
-    from frontend.admin.users_roles import _user_actions_menu
+    from frontend.admin.users_roles import _user_actions_menu, menu_labels
 
     noop = lambda item: None
-    menu = _user_actions_menu(user, noop, noop, noop, noop, unlock_user)
-    return [item.content.value for item in menu.items]
+    return menu_labels(_user_actions_menu(user, noop, noop, noop, noop, unlock_user))
 
 
 def test_unlock_menu_item_only_shows_for_locked_users_when_unlocking_is_allowed():

@@ -257,8 +257,11 @@ def _pill_button(widgets, text, icon, on_click):
 _STATE = getattr(ft, "ControlState", None) or ft.MaterialState
 
 
-def _primary_button(text, icon, on_click):
-    """The blue Register button: one rounded shape, greyed out while it is disabled."""
+def _primary_button(text, icon, on_click, color=ft.Colors.BLUE_700):
+    """The blue Register button: one rounded shape, greyed out while it is disabled.
+
+    The colour lives in the button's own style: a bgcolor set on the button itself is painted as a box behind
+    the theme's shape, which showed as a red rectangle around a blue pill."""
     return ft.FilledButton(
         text,
         icon=icon,
@@ -266,11 +269,16 @@ def _primary_button(text, icon, on_click):
         height=44,
         style=ft.ButtonStyle(
             shape=ft.RoundedRectangleBorder(radius=10),
-            bgcolor={_STATE.DISABLED: ft.Colors.BLUE_GREY_200, _STATE.DEFAULT: ft.Colors.BLUE_700},
+            bgcolor={_STATE.DISABLED: ft.Colors.BLUE_GREY_200, _STATE.DEFAULT: color},
             color={_STATE.DISABLED: ft.Colors.WHITE, _STATE.DEFAULT: ft.Colors.WHITE},
             padding=ft.Padding(22, 0, 22, 0),
         ),
     )
+
+
+def _danger_button(text, icon, on_click):
+    """_primary_button in red, for what can't be undone (Delete)."""
+    return _primary_button(text, icon, on_click, color=ft.Colors.RED_600)
 
 
 def _upload_box(widgets, heading, hint, *buttons):
@@ -467,8 +475,9 @@ def _dialog_width(page, wide):
     return dialog_width(page, 760 if wide else 680, padding=PHONE_DIALOG_PADDING)
 
 
-def _style_dialog(dialog, widgets, title, content, actions, width, *, subtitle=None, icon=None, on_close=None, help=None):
-    """`icon`, `subtitle` and `on_close` draw the form header: icon tile, title, subtitle and a close button.
+def _style_dialog(dialog, widgets, title, content, actions, width, *, subtitle=None, icon=None, on_close=None, help=None,
+                  icon_color=ft.Colors.BLUE_700):
+    """`icon`, `subtitle` and `on_close` draw the form header: icon tile (in `icon_color`), title, subtitle and a close button.
     `help`, [(title, text)], adds a ? beside it that shows or hides that help at the top of the form."""
     help_button = None
     if help and icon:
@@ -562,8 +571,8 @@ def _style_dialog(dialog, widgets, title, content, actions, width, *, subtitle=N
                     content=ft.Icon(icon, color=ft.Colors.WHITE, size=22 if phone else 28),
                     width=tile, height=tile, border_radius=12 if phone else 14,
                     alignment=ft.Alignment(0, 0),
-                    bgcolor=ft.Colors.BLUE_700,
-                    border=ft.border.all(4, ft.Colors.with_opacity(0.15, ft.Colors.BLUE_700)),
+                    bgcolor=icon_color,
+                    border=ft.border.all(4, ft.Colors.with_opacity(0.15, icon_color)),
                 ),
                 ft.Column(
                     [
