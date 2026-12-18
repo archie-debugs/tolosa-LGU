@@ -341,7 +341,7 @@ def test_the_super_administrators_settings_tour_spotlights_each_group_of_cards()
     from tests.test_settings_pages import PROFILE, FakeApi
     page = DummyPage()
     view = build_super_admin_settings_view(page, api=FakeApi(), profile={**PROFILE, "role": "Super Administrator"},
-                                           change_password=print, edit_profile=print, two_step=ft.Text("Two-step login"),
+                                           change_password=print, edit_profile=print,
                                            open_page=print, pages={"Users & Roles", "Audit Logs"})
     assert walk_tour(page, view, "Settings") == [
         ("Your profile", "tour-settings-my-profile"), ("Security", "tour-settings-password-&-sign-in"),

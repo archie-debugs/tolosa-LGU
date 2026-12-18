@@ -23,10 +23,9 @@ def _date(value):
     return moment.strftime("%B %d, %Y") if moment else "Not provided"
 
 
-def build_my_account_view(page, *, profile, pages, edit_profile, change_password, open_settings=None, two_step=None):
+def build_my_account_view(page, *, profile, pages, edit_profile, change_password, open_settings=None):
     """`profile` is GET /auth/me. `pages` are the sidebar pages this account can open.
-    `edit_profile()` and `change_password()` open their dialogs; `open_settings()` goes to Settings (the breadcrumb).
-    `two_step` is the two-step login row, for the accounts that have it (Super Administrators)."""
+    `edit_profile()` and `change_password()` open their dialogs; `open_settings()` goes to Settings (the breadcrumb)."""
     ui = TrackingWidgets(page)
     heading, body, muted, line = ui.heading_color(), ui.body_color(), ui.muted_color(), ui.line_color()
     role = profile.get("role") or "Employee"
@@ -61,9 +60,10 @@ def build_my_account_view(page, *, profile, pages, edit_profile, change_password
         return ft.Row([ft.Text(profile.get("email") or "Not provided", size=13, weight=ft.FontWeight.W_500, color=body), verified],
                       spacing=8, wrap=True)
 
-    two_step_on = bool(profile.get("two_step_enabled"))
-    two_step_text = ft.Text("On" if two_step_on else "Off", size=13, weight=ft.FontWeight.W_600,
-                            color=ft.Colors.GREEN_700 if two_step_on else ft.Colors.RED_700)
+    # Logins are confirmed with Google once the Gmail is verified.
+    two_step_on = bool(profile.get("email_verified"))
+    two_step_text = ft.Text("Continue with Google" if two_step_on else "Starts once your Gmail is verified", size=13,
+                            weight=ft.FontWeight.W_600, color=ft.Colors.GREEN_700 if two_step_on else ft.Colors.RED_700)
 
     # ----- the header -----
     band = ft.Container(
@@ -121,10 +121,7 @@ def build_my_account_view(page, *, profile, pages, edit_profile, change_password
     def security_card(full):
         rows = [line_row("Password", "••••••••" if not full else ft.Row([
                     ft.Text("••••••••", size=13, color=body), pill_button("Change password", lambda _: change_password())], spacing=12))]
-        if full and two_step is not None:
-            rows.append(ft.Container(two_step, padding=ft.Padding(0, 10, 0, 10), border=ft.Border(top=ft.BorderSide(1, line))))
-        else:
-            rows.append(line_row("Two-step verification", two_step_text))
+        rows.append(line_row("Two-step verification", two_step_text))
         rows.append(line_row("Last login", format_datetime(profile.get("last_login"))))
         if full:
             rows.append(ft.Text("Changing your password signs you out on every other device.", size=12, color=muted))

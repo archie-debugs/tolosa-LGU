@@ -103,9 +103,9 @@ def test_member_settings_have_only_what_a_member_can_use(monkeypatch):
                    "About This System"):
         assert wanted in everything, wanted
     assert any(getattr(c, "text", None) == "Open user manual" for c in walk(shell(page)))
-    # Staff-only things: photo uploads (the documents service refuses members), two-step login, the bell's alerts,
+    # Staff-only things: photo uploads (the documents service refuses members), the bell's alerts,
     # staff pages in Preferences, release notes and the system's share link.
-    for staff_only in ("Upload new photo", "Two-step login", "Sign-in alerts", "Default Landing Page", "Records per Page",
+    for staff_only in ("Upload new photo", "Sign-in alerts", "Default Landing Page", "Records per Page",
                        "Table Density", "Release notes", "Share the System", "Office"):
         assert staff_only not in everything, staff_only
 

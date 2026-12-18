@@ -12,6 +12,7 @@ from sqlalchemy import text
 load_dotenv()
 
 from .lan import refresh_development_public_urls
+from .authentication import remember_request_path
 from .database import engine, get_database_info
 from .core import ensure_default_super_admin_account
 from .schema import run_database_migrations
@@ -82,6 +83,7 @@ force_https = not dev_http and os.getenv("FORCE_HTTPS", "1").lower() not in ("0"
 if force_https:
     app.add_middleware(HTTPSRedirectMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
+app.middleware("http")(remember_request_path)  # sessions still verifying their Gmail reach only those steps
 
 
 try:

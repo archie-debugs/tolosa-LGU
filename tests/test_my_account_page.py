@@ -7,7 +7,7 @@ from tests.test_account_menu_ui import DummyPage
 from tests.test_settings_pages import walk, words
 
 ME = {"id": 7, "username": "ana", "full_name": "Ana Bautista", "email": "ana@gmail.com", "email_verified": True, "role": "Employee",
-      "office": "Treasury Office", "status": "Active", "created_at": "2026-10-22T05:19:00+00:00", "two_step_enabled": False,
+      "office": "Treasury Office", "status": "Active", "created_at": "2026-10-22T05:19:00+00:00",
       "permissions": ["view_documents", "edit_documents"]}
 
 
@@ -63,11 +63,14 @@ def test_the_profile_shows_the_phone_number_or_says_there_is_none_yet():
     assert "0917 123 4567 · Verified" in words(page)
 
 
-def test_a_super_administrator_has_full_access_and_the_two_step_row():
+def test_a_super_administrator_has_full_access_and_logs_in_with_google():
     page = build_my_account_view(DummyPage(), profile={**ME, "role": "Super Administrator"}, pages=["Users & Roles"],
-                                 edit_profile=lambda: None, change_password=lambda: None, two_step=ft.Text("Two-step row"))
+                                 edit_profile=lambda: None, change_password=lambda: None)
     shown = words(page)
-    assert "Super Administrator has full access to every module." in shown and "Two-step row" in shown
+    assert "Super Administrator has full access to every module." in shown and "Continue with Google" in shown
+    unverified = words(build_my_account_view(DummyPage(), profile={**ME, "email_verified": False}, pages=[],
+                                             edit_profile=lambda: None, change_password=lambda: None))
+    assert "Starts once your Gmail is verified" in unverified
 
 
 def test_the_my_account_tour_points_at_the_header_and_the_tabs():

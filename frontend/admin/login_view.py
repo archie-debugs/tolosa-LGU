@@ -188,10 +188,9 @@ def field_height(page):
     return 54 if (page.width or 1024) <= 720 or (page.height or 900) < 860 else 62
 
 
-def build_login_view(page, *, username_field, password_field, code_box, error_text, on_login, on_back,
+def build_login_view(page, *, username_field, password_field, error_text, on_login, on_back,
                      system_name="Legislative Document Tracking Management System", remember_box=None):
-    """code_box is field_box(code_field, field_height(page)); the caller shows it when the second step is needed.
-    `system_name` is the name set in Settings."""
+    """`system_name` is the name set in Settings."""
     width = page.width or 1024
     compact = width <= 720
     short = (page.height or 900) < 860  # a short window (laptop screen, browser zoom): tighter spacing so the card fits
@@ -249,7 +248,6 @@ def build_login_view(page, *, username_field, password_field, code_box, error_te
                 field_box(password_field, height),
                 ft.Container(height=12),
                 *([remember_box, ft.Container(height=4)] if remember_box is not None else []),
-                code_box,
                 error_text,
                 ft.Container(height=12),
                 login_button,

@@ -33,7 +33,7 @@ def test_the_login_card_shows_the_checkbox_under_the_password():
     page.width = 1280
     box = login_view.remember_me_box(True)
     field = lambda: login_view.login_field("x", ft.Icons.PERSON_OUTLINE)  # noqa: E731
-    view = login_view.build_login_view(page, username_field=field(), password_field=field(), code_box=ft.Container(),
+    view = login_view.build_login_view(page, username_field=field(), password_field=field(),
                                        error_text=ft.Text(""), on_login=None, on_back=None, remember_box=box)
     from frontend.admin.system_help import walk
     assert box in list(walk(view)) and box.label == "Remember me" and box.value is True
@@ -45,7 +45,7 @@ def test_the_login_card_scrolls_and_tightens_on_a_short_window_so_go_back_is_rea
     for height, fields in ((1000, 62), (700, 54)):
         page = Page()
         page.width, page.height = 1280, height
-        view = login_view.build_login_view(page, username_field=field(), password_field=field(), code_box=ft.Container(),
+        view = login_view.build_login_view(page, username_field=field(), password_field=field(),
                                            error_text=ft.Text(""), on_login=None, on_back=None)
         controls = list(walk(view))
         go_back = next(c for c in controls if isinstance(c, ft.TextButton))

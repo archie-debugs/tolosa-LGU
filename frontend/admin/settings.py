@@ -70,7 +70,7 @@ def initials(profile):
     return "".join(part[0] for part in name.split()[:2]).upper() or "?"
 
 
-def build_employee_settings_view(page, *, profile, change_password, edit_profile=None, api=None, files=None, reload=None, two_step=None):
+def build_employee_settings_view(page, *, profile, change_password, edit_profile=None, api=None, files=None, reload=None):
     """`profile` is GET /auth/me. `change_password()` opens the existing dialog; `edit_profile()` opens My Account.
     With `api` the system's link and QR code can be shared; with `files` (a PickerFiles) and `reload()` (rebuilds Settings) also the picture and email verification."""
     ui = TrackingWidgets(page)
@@ -78,7 +78,7 @@ def build_employee_settings_view(page, *, profile, change_password, edit_profile
         ("Profile", [_profile_card(ui, profile, edit_profile,
                                    note="Your role, office and permissions are managed by a Super Administrator.",
                                    account=_Account(page, api, files, reload) if api and files and reload else None)]),
-        ("Security", _security_cards(page, ui, api, profile, change_password, two_step, super_admin=False)),
+        ("Security", _security_cards(page, ui, api, profile, change_password, super_admin=False)),
         ("Preferences", [_preferences_card(page, ui, api, reload)]),
         ("About", [about_card(page, ui, api), *([share_system_card(page, ui, api)] if api else [])]),
     ])
@@ -94,16 +94,16 @@ def build_member_settings_view(page, *, api, profile, change_password, edit_prof
         ("Profile", [_profile_card(ui, profile, edit_profile, account=_Account(page, api, None, reload) if reload else None,
                                    photos=False, place=("Position", position or "SB Member"),
                                    note="Your role and position are set by the SB Secretariat.")]),
-        ("Security", _security_cards(page, ui, api, profile, change_password, None, super_admin=False, member=True)),
+        ("Security", _security_cards(page, ui, api, profile, change_password, super_admin=False, member=True)),
         ("Preferences", [_preferences_card(page, ui, api, reload, rows=MEMBER_PREFERENCE_ROWS, member=True)]),
         ("About", [about_card(page, ui, api, audience="member")]),
     ])
 
 
-def build_super_admin_settings_view(page, *, api, profile, change_password, two_step, open_page, pages,
+def build_super_admin_settings_view(page, *, api, profile, change_password, open_page, pages,
                                     edit_profile=None, files=None, reload=None):
     """`api(method, path, **kwargs)` returns parsed JSON or raises with the backend's detail.
-    `two_step` is the two-step login row. `open_page(label)` opens a sidebar page; `pages` are the labels this user has.
+    `open_page(label)` opens a sidebar page; `pages` are the labels this user has.
     `files` (a PickerFiles) and `reload()` (rebuilds Settings) add the profile picture and email verification.
     `edit_profile()` opens My Account, where the name and email are changed."""
     ui = TrackingWidgets(page)
@@ -111,7 +111,7 @@ def build_super_admin_settings_view(page, *, api, profile, change_password, two_
     return _settings_page(ui, "Manage your account, administration and system configuration.", [
         ("Profile", [_profile_card(ui, profile, edit_profile,
                                    account=_Account(page, api, files, reload) if files and reload else None)]),
-        ("Security", _security_cards(page, ui, api, profile, change_password, two_step, super_admin=True)),
+        ("Security", _security_cards(page, ui, api, profile, change_password, super_admin=True)),
         ("Preferences", [_preferences_card(page, ui, api, reload)]),
         ("Administration", [_card(ui, "Administration", "User, office, session and audit management have their own pages.",
                                   ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, [_admin_link(ui, entry, open_page) for entry in links] or [
@@ -121,7 +121,7 @@ def build_super_admin_settings_view(page, *, api, profile, change_password, two_
     ])
 
 
-def _security_cards(page, ui, api, profile, change_password, two_step, *, super_admin, member=False):
+def _security_cards(page, ui, api, profile, change_password, *, super_admin, member=False):
     """The Security tab: password and sign-in settings, where you are signed in, and your recent logins.
     Without `api` (only in tests) the devices and history cards are left out."""
     muted = ui.muted_color()
@@ -133,19 +133,16 @@ def _security_cards(page, ui, api, profile, change_password, two_step, *, super_
                     size=12, color=muted),
         ], spacing=12, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER)),
     ]
-    if two_step is not None:
-        rows.append(two_step)
-    if profile.get("two_step_required"):
-        rows.append(_row(ui, "", ft.Text("Required for your role. With the authenticator off, you confirm with Google at each login.",
-                                         size=12, color=muted)))
     rows += [
+        _text_row(ui, "Two-step login", "After your password, each login is confirmed by signing in to your verified Gmail "
+                                        "with Google (Continue with Google)."),
         _row(ui, "Email", ft.Row([_email_status(ui, profile), *([] if profile.get("email_verified") else [
             ft.Text("Verify it in the Profile tab.", size=12, color=muted)])], spacing=10, tight=True)),
         _text_row(ui, "Account recovery", (
-            "Lost your authenticator? Use one of your recovery codes. Forgot your password? Another Super Administrator can reset it."
+            "Forgot your password? Another Super Administrator can reset it."
             if super_admin else
             "Forgot your password? Use Forgot password on the login page, or ask the SB Secretariat to reset it." if member else
-            "Forgot your password or lost your authenticator? A Super Administrator can reset it in Users & Roles.")),
+            "Forgot your password? A Super Administrator can reset it in Users & Roles.")),
         *([] if member else [_text_row(ui, "Sign-in alerts", "On: you get a notification when your account signs in from a new "
                                                              "device or is locked after failed logins.")]),
         _row(ui, "Last login", _value(ui, format_datetime(profile.get("last_login")))),

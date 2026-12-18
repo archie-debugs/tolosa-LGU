@@ -61,11 +61,11 @@ def test_a_super_admin_has_login_history_in_the_actions_menu():
 
 def test_the_actions_menu_has_icons_groups_and_a_red_delete():
     noop = lambda _u: None  # noqa: E731
-    menu = _user_actions_menu({**USERS[0], "locked": True, "two_step_enabled": True}, noop, noop, noop, noop,
-                              unlock_user=noop, reset_two_step=noop, login_history=noop)
+    menu = _user_actions_menu({**USERS[0], "locked": True}, noop, noop, noop, noop,
+                              unlock_user=noop, login_history=noop)
     shown = [item.content and menu_labels(ft.PopupMenuButton(items=[item]))[0] for item in menu.items]
     # Dividers (None) split viewing, sign-in fixes and Delete.
-    assert shown == ["View", "Edit", None, "Reset Password", "Unlock Login", "Reset Two-Step", "Login History", None, "Delete"]
+    assert shown == ["View", "Edit", None, "Reset Password", "Unlock Login", "Login History", None, "Delete"]
     assert all(isinstance(item.content.controls[0], ft.Icon) for item in menu.items if item.content)
     delete = menu.items[-1].content.controls
     assert delete[0].color == delete[1].color == ft.Colors.RED_600

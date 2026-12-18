@@ -1,19 +1,15 @@
-import base64
 import json
-import io
-import os
 import re
 import uuid
 from typing import Literal
 from datetime import timedelta
 
-import qrcode
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 from ..database import get_db
-from .. import login_lockout, models, two_step
+from .. import login_lockout, models
 from ..core import (
     get_password_hash,
     pwd_context,
@@ -33,7 +29,7 @@ from ..core import (
     require_user_management_permission,
     user_has_permission,
 )
-from ..authentication import check_maintenance, end_if_idle, get_current_user, get_current_user_for_user_management, oauth2_scheme, session_user
+from ..authentication import check_maintenance, end_if_idle, google_step_applies, must_verify_gmail, get_current_user, get_current_user_for_user_management, oauth2_scheme, session_user
 from ..auth_jwt import create_access_token, create_refresh_token, decode_access_token, decode_refresh_token
 from .council import POSITIONS as COUNCIL_POSITIONS
 
@@ -325,7 +321,6 @@ def list_users(
             "sb_position": user.sb_position,
             "status": getattr(user, "status", "Active"),
             "locked": login_lockout.is_username_locked(db, user.username),
-            "two_step_enabled": bool(user.totp_secret),
             "permissions": sorted(list(normalize_permissions(getattr(user, "permissions", None)))),
             "last_login": user.last_login.isoformat() if user.last_login else None,
             "created": user.created_at.isoformat() if user.created_at else None,
@@ -611,9 +606,7 @@ def _my_account(user: models.User) -> dict:
         "permissions": sorted(normalize_permissions(getattr(user, "permissions", None))),
         "last_login": user.last_login.isoformat() if user.last_login else None,
         "created_at": user.created_at.isoformat() if user.created_at else None,
-        "two_step_enabled": bool(getattr(user, "totp_secret", None)),
-        "two_step_recovery_codes_left": two_step.recovery_codes_left(getattr(user, "totp_recovery_codes", None)),
-        "two_step_required": two_step_required(user),
+        "verify_gmail": must_verify_gmail(user),
         "password_changed_at": user.password_changed_at.isoformat() if user.password_changed_at else None,
         "preferences": _preferences(user),
     }
@@ -763,49 +756,9 @@ def check_user_phone(
     return {"id": user.id, "phone": user.phone, "phone_verified": payload.result == "verified"}
 
 
-@router.post("/auth/users/{user_id}/two-step/reset")
-def reset_user_two_step(
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_admin: models.User = Depends(require_user_management_permission("reset_passwords")),
-):
-    """For a lost phone: clears the account's two-step login and signs it out; it sets up a new
-    authenticator at its next login."""
-    user = db.query(models.User).filter(models.User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    if normalize_user_role(user.role) == "Super Administrator" and normalize_user_role(current_admin.role) != "Super Administrator":
-        raise HTTPException(status_code=403, detail="Only a Super Administrator can reset a Super Administrator's two-step login")
-    if not user.totp_secret:
-        raise HTTPException(status_code=400, detail="This account has not set up two-step login.")
-    _clear_two_step(user)
-    db.query(models.LoginTicket).filter(models.LoginTicket.user_id == user.id).delete(synchronize_session=False)
-    _revoke_user_sessions(db, user.id, "two-step login reset by admin")
-    record_audit_log(db, actor=current_admin.username, action="TWO_STEP_RESET", target_type="Auth", target_id=user.username,
-                     details=f"{current_admin.username} reset two-step login for {user.username}", commit=False)
-    db.commit()
-    return {"message": "Two-step login reset", "id": user.id}
-
-
-TWO_STEP_HEADER = {"X-Two-Step": "required"}
-TWO_STEP_SETUP_HEADER = {"X-Two-Step": "setup"}
 TWO_STEP_GOOGLE_HEADER = {"X-Two-Step": "google"}
-GOOGLE_ASK = "Confirm it's you: continue with the Google account for the email on your staff account."
-TWO_STEP_SETUP_ASK = ("Staff accounts must use two-step login. Scan the QR with an authenticator app, "
-                      "then enter the 6-digit code it shows.")
-# Accounts that log into the staff workspace; SB Members log in with a password alone.
-TWO_STEP_ROLES = {"Super Administrator", "Employee"}
+GOOGLE_ASK = "Confirm it's you: continue with the Google account for the email on your account."
 DUMMY_HASH = get_password_hash("not-anyone's-password")
-
-
-def two_step_required(user) -> bool:
-    """Super Admins and Employees must use two-step login, except usernames in TWO_STEP_EXEMPT_USERS."""
-    if os.getenv("REQUIRE_TWO_STEP", "1").strip().lower() in {"0", "false", "no"}:
-        return False
-    exempt = {name.strip().lower() for name in os.getenv("TWO_STEP_EXEMPT_USERS", "").split(",") if name.strip()}
-    return normalize_user_role(user.role) in TWO_STEP_ROLES and user.username.lower() not in exempt
-TWO_STEP_ASK = "Enter the 6-digit code from your authenticator app."
-TWO_STEP_WRONG = "That code is not right. Check your authenticator app and try again."
 
 
 def _record_failed_login(db, username, details):
@@ -821,144 +774,10 @@ def _record_failed_login(db, username, details):
         )
 
 
-def _accept_code(db, user, code):
-    """Use up `code` (authenticator or recovery) for `user`; False if it is wrong or already used."""
-    step = two_step.matching_step(user.totp_secret, code, user.totp_last_step)
-    if step is not None:
-        user.totp_last_step = step
-        return True
-    if two_step.looks_like_recovery_code(code):
-        remaining = two_step.use_recovery_code(user.totp_recovery_codes, code)
-        if remaining is not None:
-            user.totp_recovery_codes = remaining
-            record_audit_log(
-                db, actor=user.username, action="TWO_STEP_RECOVERY_CODE_USED", target_type="Auth", target_id=user.username,
-                details=f"Recovery code used; {two_step.recovery_codes_left(remaining)} left", commit=False,
-            )
-            return True
-    return False
-
-
-def _check_login_code(db, user, code, google_offer=None):
-    """The second step of login: a missing code asks for one (with Continue with Google as the other way
-    in, when offered), a wrong one counts as a failed login."""
-    if not (code or "").strip():
-        detail = {"message": TWO_STEP_ASK, **google_offer} if google_offer else TWO_STEP_ASK
-        raise HTTPException(status_code=401, detail=detail, headers=TWO_STEP_HEADER)
-    if not _accept_code(db, user, code):
-        db.rollback()
-        _record_failed_login(db, user.username, "Wrong two-step code")
-        raise HTTPException(status_code=401, detail=TWO_STEP_WRONG, headers=TWO_STEP_HEADER)
-
-
-def _set_up_two_step_at_login(db, user, code):
-    """An account without two-step that must use it sets it up before getting a session: without a code the answer
-    is the QR to scan, and the right code turns it on. Returns the new recovery codes."""
-    if not user.totp_pending_secret:
-        user.totp_pending_secret = two_step.new_secret()
-        db.commit()
-    code = (code or "").strip()
-    step = two_step.matching_step(user.totp_pending_secret, code) if code else None
-    if step is None:
-        if code:
-            _record_failed_login(db, user.username, "Wrong two-step code while setting it up")
-        raise HTTPException(status_code=401, headers=TWO_STEP_SETUP_HEADER, detail={
-            "message": TWO_STEP_WRONG if code else TWO_STEP_SETUP_ASK,
-            **_setup_details(user.totp_pending_secret, user.username),
-        })
-    return _turn_on_two_step(db, user, step)
-
-
-class TwoStepCode(BaseModel):
-    code: str = ""
-
-
-class TwoStepOff(BaseModel):
-    password: str = ""
-    code: str = ""
-
-
-def _require_super_admin(user):
-    if normalize_user_role(user.role) != "Super Administrator":
-        raise HTTPException(status_code=403, detail="Two-step login is available to Super Admins.")
-
-
-@router.post("/auth/two-step/setup")
-def start_two_step_setup(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    """A new secret to scan; it is not used for login until /auth/two-step/enable confirms a code."""
-    _require_super_admin(current_user)
-    user = db.query(models.User).filter(models.User.id == current_user.id).one()
-    if user.totp_secret:
-        raise HTTPException(status_code=400, detail="Two-step login is already on.")
-    secret = two_step.new_secret()
-    user.totp_pending_secret = secret
-    db.commit()
-    return _setup_details(secret, user.username)
-
-
-def _setup_details(secret, username):
-    """What an authenticator app needs: the key, its otpauth link and that link as a QR picture."""
-    uri = two_step.setup_uri(secret, username)
-    buffer = io.BytesIO()
-    qrcode.make(uri).save(buffer, format="PNG")
-    return {"secret": secret, "uri": uri, "qr_png_base64": base64.b64encode(buffer.getvalue()).decode("ascii")}
-
-
-def _turn_on_two_step(db, user, step):
-    """Make the confirmed pending secret the account's own; returns its new recovery codes (shown once)."""
-    codes, hashes = two_step.new_recovery_codes()
-    user.totp_secret, user.totp_pending_secret = user.totp_pending_secret, None
-    user.totp_last_step = step
-    user.totp_enabled_at = datetime.now(timezone.utc)
-    user.totp_recovery_codes = hashes
-    record_audit_log(db, actor=user.username, action="TWO_STEP_ENABLED", target_type="Auth", target_id=user.username,
-                     details="Two-step login turned on", commit=False)
-    return codes
-
-
-@router.post("/auth/two-step/enable")
-def enable_two_step(payload: TwoStepCode, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    _require_super_admin(current_user)
-    user = db.query(models.User).filter(models.User.id == current_user.id).one()
-    if user.totp_secret:
-        raise HTTPException(status_code=400, detail="Two-step login is already on.")
-    if not user.totp_pending_secret:
-        raise HTTPException(status_code=400, detail="Start the setup first.")
-    step = two_step.matching_step(user.totp_pending_secret, payload.code)
-    if step is None:
-        raise HTTPException(status_code=400, detail=TWO_STEP_WRONG)
-    codes = _turn_on_two_step(db, user, step)
-    db.commit()
-    return {"recovery_codes": codes}
-
-
-def _clear_two_step(user):
-    user.totp_secret = user.totp_pending_secret = user.totp_enabled_at = None
-    user.totp_last_step = user.totp_recovery_codes = None
-
-
-@router.post("/auth/two-step/disable")
-def disable_two_step(payload: TwoStepOff, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    user = db.query(models.User).filter(models.User.id == current_user.id).one()
-    if not user.totp_secret:
-        raise HTTPException(status_code=400, detail="Two-step login is not on.")
-    if not verify_password(payload.password or "", user.hashed_password):
-        raise HTTPException(status_code=400, detail="Your password is not right.")
-    if not _accept_code(db, user, payload.code):
-        db.rollback()
-        raise HTTPException(status_code=400, detail=TWO_STEP_WRONG)
-    _clear_two_step(user)
-    db.commit()
-    record_audit_log(db, actor=user.username, action="TWO_STEP_DISABLED", target_type="Auth", target_id=user.username,
-                     details="Two-step login turned off")
-    return {"two_step_enabled": False}
-
-
 @router.post("/auth/login")
 def login_user(
     username: str = Form(...),
     password: str = Form(...),
-    code: str = Form(""),
     device: str = Form(""),
     ip: str = Form(""),
     db: Session = Depends(get_db),
@@ -983,22 +802,15 @@ def login_user(
 
     _check_account_open(user)
 
-    recovery_codes = None
-    if user.totp_secret or two_step_required(user):
-        # Continue with Google is offered whenever the account has a real email; with the authenticator
-        # on, the code is asked first and Google is the other way in.
-        offer = None
-        if not (code or "").strip():
-            from .profile import google_login_offer  # profile imports this module
+    # A verified Gmail confirms the login with Google. Without one the session may only verify it
+    # (must_verify_gmail), and verifying signs it out, so the next login has the Google step.
+    if google_step_applies(user) and user.email_verified_at is not None:
+        from .profile import google_login_offer  # profile imports this module
 
-            offer = google_login_offer(db, user)
-        if user.totp_secret:
-            _check_login_code(db, user, code, offer)
-        elif offer:
+        offer = google_login_offer(db, user)
+        if offer:
             raise HTTPException(status_code=401, headers=TWO_STEP_GOOGLE_HEADER, detail={"message": GOOGLE_ASK, **offer})
-        else:
-            recovery_codes = _set_up_two_step_at_login(db, user, code)
-    return _start_session(db, user, recovery_codes, device=(device, ip))
+    return _start_session(db, user, device=(device, ip))
 
 
 def _check_account_open(user):
@@ -1045,7 +857,7 @@ def device_name(user_agent):
     return browser or system or "Unknown device"
 
 
-def _start_session(db, user, recovery_codes=None, device=("", "")):
+def _start_session(db, user, device=("", "")):
     check_maintenance(db, user)  # every way of logging in ends here
     """Record the login and give the account a new session and its tokens. A login from a browser the
     account has not used before is logged as NEW_DEVICE_LOGIN, which the user is notified of."""
@@ -1098,7 +910,7 @@ def _start_session(db, user, recovery_codes=None, device=("", "")):
         "access_token": access_token,
         "refresh_token": refresh_token,
         "token_type": "bearer",
-        **({"recovery_codes": recovery_codes} if recovery_codes else {}),
+        "verify_gmail": must_verify_gmail(user),  # the login screen shows only Verify your Gmail
     }
 
 

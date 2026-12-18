@@ -26,10 +26,10 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from ..auth_jwt import ALGORITHM, SECRET_KEY
-from ..authentication import get_current_user
+from ..authentication import get_current_user, must_verify_gmail
 from ..core import is_temporary_email, record_audit_log
 from ..database import get_db
-from .auth import _my_account, _record_failed_login
+from .auth import _my_account, _record_failed_login, _revoke_user_sessions
 from .documents import AVATAR_EXTENSIONS, TEMP_UPLOAD_DIR, _public_base_url, _remove_staged, _tmp_meta
 
 router = APIRouter()
@@ -196,7 +196,7 @@ def _finish_google_login(db, claims, code, error):
     if not account.get("email_verified") or google_email.lower() != (user.email or "").lower():
         _record_failed_login(db, user.username, f"Continue with Google used another account ({google_email or 'unknown'})")
         return page(False, f"You signed in to Google as {google_email or 'another account'}, which isn't the email on your "
-                           "staff account. Go back and choose the right Google account.")
+                           "account. Go back and choose the right Google account.")
     now = datetime.now(timezone.utc)
     row.approved_at = now
     if user.email_verified_at is None:
@@ -232,10 +232,17 @@ def finish_google_verification(code: str | None = Query(default=None), state: st
     if not account.get("email_verified") or google_email.lower() != (user.email or "").lower():
         return _page(False, f"You signed in to Google as {google_email or 'another account'}, not {user.email}. "
                             "Sign in with the Google account for that email, or change your email in Settings.")
+    first_login_step = must_verify_gmail(user)  # verified during a login that could do nothing else
     user.email_verified_at = datetime.now(timezone.utc)
     record_audit_log(db, actor=user.username, action="EMAIL_VERIFIED", target_type="User", target_id=str(user.id),
                      details=f"{user.username} verified {user.email} with Google", commit=False)
+    if first_login_step:
+        # Signed out everywhere: the next login confirms with Google.
+        _revoke_user_sessions(db, user.id, "gmail verified")
     db.commit()
+    if first_login_step:
+        return _page(True, f"{user.email} is verified. Go back to the system and log in again: "
+                           "after your password you will continue with Google. You can close this tab.")
     return _page(True, f"{user.email} is verified. You can close this tab and go back to the system.")
 
 

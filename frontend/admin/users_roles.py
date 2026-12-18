@@ -211,7 +211,7 @@ def _account_status_cell(user, status):
 
 
 def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user=None,
-                       reset_two_step=None, login_history=None):
+                       login_history=None):
     # Grouped like the Documents row menu: looking and editing, then sign-in fixes, then Delete in red on its own.
     items = [
         menu_item("View", ft.Icons.VISIBILITY_OUTLINED, lambda _, item=user: open_view_user_dialog(item)),
@@ -222,9 +222,6 @@ def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_
     # Unlocking is a Super Administrator action, so callers pass unlock_user only for them.
     if unlock_user is not None and user.get("locked"):
         items.append(menu_item("Unlock Login", ft.Icons.LOCK_OPEN_OUTLINED, lambda _, item=user: unlock_user(item)))
-    # For a lost phone: callers pass reset_two_step only to those who may reset passwords.
-    if reset_two_step is not None and user.get("two_step_enabled"):
-        items.append(menu_item("Reset Two-Step", ft.Icons.PHONELINK_LOCK, lambda _, item=user: reset_two_step(item)))
     # A Super Administrator's: callers pass login_history only for them.
     if login_history is not None:
         items.append(menu_item("Login History", ft.Icons.HISTORY, lambda _, item=user: login_history(item)))
@@ -354,7 +351,6 @@ def build_users_roles_table(
     open_reset_password_dialog,
     delete_user,
     unlock_user=None,
-    reset_two_step=None,
     phone=False,
     phone_check=None,
     login_history=None,
@@ -365,7 +361,7 @@ def build_users_roles_table(
 
     def actions_menu(user, first):
         menu = _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user,
-                                  reset_two_step, login_history)
+                                  login_history)
         if first:
             menu.data = "tour-users-actions"  # what "Show me how" points at for the user actions
         return menu
@@ -529,7 +525,6 @@ def build_users_roles_view(
     view_office_users=None,
     office_table_holder=None,
     unlock_user=None,
-    reset_two_step=None,
     page_size_filter=None,
     count_text=None,
     pager=None,
@@ -544,7 +539,7 @@ def build_users_roles_view(
         last_login = _format_timestamp(user.get("last_login"))
         created = _format_timestamp(user.get("created"))
         action_buttons = _user_actions_menu(
-            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step
+            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user
         )
 
         user_rows.append(
