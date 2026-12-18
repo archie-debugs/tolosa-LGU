@@ -12,6 +12,9 @@ import flet as ft
 from frontend.admin.registration import _field_style, _primary_button, error_detail, upload_finished
 
 from frontend.admin import preferences
+from frontend.admin.system_help import VERSION, WHATS_NEW
+from frontend.frontend_public.submissions import browser_url
+from frontend.help_feedback import help_body
 from frontend.admin.tracking_ui import TrackingWidgets, local_time
 
 LABEL_WIDTH = 150
@@ -27,6 +30,8 @@ DEFAULT_SYSTEM_SETTINGS = {
     "organization_address": "Municipal Hall, Tolosa, Leyte",
     "contact_phone": "",
     "contact_email": "",
+    "support_email": "",
+    "support_phone": "",
     "organization_logo": "",
     "public_portal_enabled": True,
     "maintenance_mode": False,
@@ -35,6 +40,8 @@ DEFAULT_SYSTEM_SETTINGS = {
     "transit_overdue_hours": 24,
     "allowed_file_types": ["doc", "docx", "jpeg", "jpg", "pdf", "png"],
 }
+SYSTEM_DESCRIPTION = ("Registers, routes and tracks the Sangguniang Bayan's ordinances, resolutions and letter requests from "
+                      "office to office, and publishes public records for anyone to read.")
 # PDF Upload Settings: what staff may upload besides PDF (always allowed).
 UPLOAD_TYPE_CHOICES = (("Word files (.doc, .docx)", ("doc", "docx")), ("Photos and scans (.jpg, .png)", ("jpg", "jpeg", "png")))
 
@@ -73,7 +80,23 @@ def build_employee_settings_view(page, *, profile, change_password, edit_profile
                                    account=_Account(page, api, files, reload) if api and files and reload else None)]),
         ("Security", _security_cards(page, ui, api, profile, change_password, two_step, super_admin=False)),
         ("Preferences", [_preferences_card(page, ui, api, reload)]),
-        *([("Share", [share_system_card(page, ui, api)])] if api else []),
+        ("About", [about_card(page, ui, api), *([share_system_card(page, ui, api)] if api else [])]),
+    ])
+
+
+def build_member_settings_view(page, *, api, profile, change_password, edit_profile, position=None, reload=None):
+    """An SB Member's Settings, in the Member Workspace: their profile, password and devices, the preferences that
+    change the member screens, and About with the members' manual. `position` is their council position, if any.
+    No photo upload: picture uploads go through the documents service, which SB Members can't use.
+    `reload()` rebuilds Settings (after Appearance changes, or Check again for the email)."""
+    ui = TrackingWidgets(page)
+    return _settings_page(ui, "Manage your profile, password and preferences.", [
+        ("Profile", [_profile_card(ui, profile, edit_profile, account=_Account(page, api, None, reload) if reload else None,
+                                   photos=False, place=("Position", position or "SB Member"),
+                                   note="Your role and position are set by the SB Secretariat.")]),
+        ("Security", _security_cards(page, ui, api, profile, change_password, None, super_admin=False, member=True)),
+        ("Preferences", [_preferences_card(page, ui, api, reload, rows=MEMBER_PREFERENCE_ROWS, member=True)]),
+        ("About", [about_card(page, ui, api, audience="member")]),
     ])
 
 
@@ -94,11 +117,11 @@ def build_super_admin_settings_view(page, *, api, profile, change_password, two_
                                   ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, [_admin_link(ui, entry, open_page) for entry in links] or [
                                       ui.empty_box("Your account has none of the administration pages.")])]),
         ("System", [_system_configuration_card(page, ui, api, files), _retention_card(page, ui, api), _storage_card(page, ui, api)]),
-        ("About", [share_system_card(page, ui, api), _system_information_card(ui, api)]),
+        ("About", [about_card(page, ui, api), share_system_card(page, ui, api), _system_information_card(ui, api)]),
     ])
 
 
-def _security_cards(page, ui, api, profile, change_password, two_step, *, super_admin):
+def _security_cards(page, ui, api, profile, change_password, two_step, *, super_admin, member=False):
     """The Security tab: password and sign-in settings, where you are signed in, and your recent logins.
     Without `api` (only in tests) the devices and history cards are left out."""
     muted = ui.muted_color()
@@ -121,12 +144,14 @@ def _security_cards(page, ui, api, profile, change_password, two_step, *, super_
         _text_row(ui, "Account recovery", (
             "Lost your authenticator? Use one of your recovery codes. Forgot your password? Another Super Administrator can reset it."
             if super_admin else
+            "Forgot your password? Use Forgot password on the login page, or ask the SB Secretariat to reset it." if member else
             "Forgot your password or lost your authenticator? A Super Administrator can reset it in Users & Roles.")),
-        _text_row(ui, "Sign-in alerts", "On: you get a notification when your account signs in from a new device "
-                                        "or is locked after failed logins."),
+        *([] if member else [_text_row(ui, "Sign-in alerts", "On: you get a notification when your account signs in from a new "
+                                                             "device or is locked after failed logins.")]),
         _row(ui, "Last login", _value(ui, format_datetime(profile.get("last_login")))),
     ]
-    cards = [_card(ui, "Password & Sign-in", "Your password, two-step login and how to get back in.", ft.Icons.SHIELD_OUTLINED, rows)]
+    cards = [_card(ui, "Password & Sign-in", "Your password and how to get back in." if member else
+                   "Your password, two-step login and how to get back in.", ft.Icons.SHIELD_OUTLINED, rows)]
     if api is not None:
         cards += [_devices_card(page, ui, api, super_admin), _login_history_card(ui, api, super_admin)]
     return cards
@@ -422,22 +447,24 @@ def phone_status(profile):
     return "Not verified yet. A Super Administrator will call or text it to confirm."
 
 
-def _profile_card(ui, profile, edit_profile, note=None, account=None):
-    """Your picture and account, read-only; `edit_profile()` (My Account) is where the name and email change."""
+def _profile_card(ui, profile, edit_profile, note=None, account=None, photos=True, place=None):
+    """Your picture and account, read-only; `edit_profile()` (My Account) is where the name and email change.
+    `photos=False` leaves out Upload new photo; `place` is (label, value) shown in place of the Office."""
     style = _field_style(ui)
 
     def read_only(value, missing=None):
         return ft.TextField(value=value, hint_text=missing, read_only=True, **{**style, "bgcolor": ui.tone("#F4F6F9", "#1B2430")})
 
     photo = [profile_picture(profile)]
-    if account:
+    if account and photos:
         photo += [
             ft.OutlinedButton("Upload new photo", on_click=account.pick_picture,
                               style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10))),
             *([ft.TextButton("Remove", on_click=account.remove_picture)] if profile.get("avatar") else []),
             ft.Text("JPG or PNG.", size=12, color=ui.muted_color()),
         ]
-    hint = "Press Edit profile to change your name, email and phone number in My Account."
+    hint = ("Press Edit profile to change your name, email and phone number." if place else
+            "Press Edit profile to change your name, email and phone number in My Account.")
     if note:
         hint = f"{hint} {note}"
     return ft.Container(
@@ -456,7 +483,7 @@ def _profile_card(ui, profile, edit_profile, note=None, account=None):
                 _labelled_field(ui, "Username", read_only(profile.get("username") or "Not provided")),
                 _labelled_field(ui, "Account created", read_only(format_datetime(profile.get("created_at")))),
                 _labelled_field(ui, "Role", read_only(profile.get("role") or "Not provided")),
-                _labelled_field(ui, "Office", read_only(profile.get("office") or "Not assigned")),
+                _labelled_field(ui, *(place[0], read_only(place[1])) if place else ("Office", read_only(profile.get("office") or "Not assigned"))),
             ], spacing=16, run_spacing=16),
             *([_verify_email_box(ui, profile, account)] if account and not profile.get("email_verified") else []),
             *([account.message] if account else []),
@@ -488,6 +515,18 @@ PREFERENCE_ROWS = [
     ("date_format", "Date Format", "How dates are written in lists, details and logs.", ft.Icons.CALENDAR_MONTH_OUTLINED),
     ("time_format", "Time Format", "How times are written.", ft.Icons.SCHEDULE),
 ]
+# What an SB Member can change: their workspace has no tables, page sizes or other landing pages.
+MEMBER_PREFERENCE_ROWS = [
+    ("font_size", "Font Size", "Text size across your workspace.", ft.Icons.FORMAT_SIZE),
+    ("appearance", "Appearance", "Light or dark screens, or follow this device. Night mode in your profile menu changes it too.",
+     ft.Icons.CONTRAST),
+    ("sidebar", "Sidebar Behavior", "Whether the sidebar starts with names or as icons only (on a computer). "
+                                    "Its button at the top switches it any time.", ft.Icons.VIEW_SIDEBAR_OUTLINED),
+    ("guided_tours", "Guided Tours", 'The "Show me how this screen works" tour in Help (the ? at the top). Reset tutorials '
+                                     "plays each screen's tour again the next time you open it.", ft.Icons.HELP_OUTLINE),
+    ("date_format", "Date Format", "How dates are written on your documents and sessions.", ft.Icons.CALENDAR_MONTH_OUTLINED),
+    ("time_format", "Time Format", "How times are written.", ft.Icons.SCHEDULE),
+]
 PREVIEW_MOMENT = datetime(2026, 12, 17, 14, 30)
 
 
@@ -503,14 +542,18 @@ def _pills(ui, key, chosen, pick):
     return ft.Row([pill(option) for option in preferences.OPTIONS[key]], spacing=10, run_spacing=10, wrap=True)
 
 
-def _preferences_preview(ui, chosen):
-    """A small copy of the workspace drawn with the chosen preferences."""
+def _preferences_preview(ui, chosen, member=False):
+    """A small copy of the workspace drawn with the chosen preferences; `member` draws the Member Workspace."""
     dark = chosen["appearance"] == "Dark" or (chosen["appearance"] == "System Default" and ui.page is not None
                                               and getattr(ui.page, "platform_brightness", None) == ft.Brightness.DARK)
     bg, ink, line = ("#111827", "#E5E7EB", "#374151") if dark else ("#FFFFFF", "#1F2937", "#E5E7EB")
-    pad = 4 if chosen["table_density"] == "Compact" else 10
+    pad = 4 if chosen["table_density"] == "Compact" and not member else 10
     slim = chosen["sidebar"] == "Collapsed"
     pages = [("Dashboard", ft.Icons.DASHBOARD_OUTLINED), ("Documents", ft.Icons.DESCRIPTION_OUTLINED), ("QR Tracking", ft.Icons.QR_CODE_2)]
+    if member:
+        pages = [("Dashboard", ft.Icons.DASHBOARD_OUTLINED), ("Today's Documents", ft.Icons.EVENT_NOTE_OUTLINED),
+                 ("Sessions", ft.Icons.EVENT_AVAILABLE_OUTLINED)]
+        chosen = {**chosen, "landing_page": "Dashboard"}  # a member always starts on the Dashboard
     sidebar = ft.Container(ft.Column([
         ft.Container(ft.Row([ft.Icon(icon, size=19, color=ft.Colors.WHITE),
                              *([] if slim else [ft.Text(label, size=14, color=ft.Colors.WHITE)])], spacing=8,
@@ -528,20 +571,21 @@ def _preferences_preview(ui, chosen):
                 *([ft.Icon(ft.Icons.HELP_OUTLINE, size=20, color="#60A5FA" if dark else "#1D4ED8",
                            tooltip="Show me how is on")] if chosen["guided_tours"] == "Enable" else [])]),
         *rows,
-        ft.Text(f"Showing 1-{chosen['records_per_page']} of 240", size=13, color=ink),
+        *([] if member else [ft.Text(f"Showing 1-{chosen['records_per_page']} of 240", size=13, color=ink)]),
     ], spacing=2, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
     return ft.Column([
         ft.Text("Preview", size=15, weight=ft.FontWeight.W_600, color=ui.muted_color()),
         ft.Container(ft.Row([sidebar, ft.Container(body, padding=14, expand=True)], spacing=0,
                             vertical_alignment=ft.CrossAxisAlignment.STRETCH),
                      bgcolor=bg, border_radius=14, border=ft.border.all(1, line), height=320, clip_behavior=ft.ClipBehavior.HARD_EDGE),
-        ft.Text("After you log in you land on the highlighted page.", size=14, color=ui.muted_color()),
+        ft.Text("Your workspace opens on the Dashboard." if member else "After you log in you land on the highlighted page.",
+                size=14, color=ui.muted_color()),
     ], spacing=10)
 
 
-def _preferences_card(page, ui, api, reload=None):
-    """Every choice shown as pill buttons; a click saves it for this account and the preview follows.
-    Without `api` (only in tests) the choices are shown but not saved."""
+def _preferences_card(page, ui, api, reload=None, rows=PREFERENCE_ROWS, member=False):
+    """Every choice in `rows` shown as pill buttons; a click saves it for this account and the preview follows.
+    Without `api` (only in tests) the choices are shown but not saved. `member` previews the Member Workspace."""
     holder = ft.Column(spacing=0)
     problem = ft.Text("", size=14, color=ft.Colors.RED_700)
 
@@ -577,7 +621,7 @@ def _preferences_card(page, ui, api, reload=None):
             ui.page.update()
 
     def restore_defaults(_):
-        for key, choices in preferences.OPTIONS.items():
+        for key, *_ in rows:
             if preferences.get(page, key) != preferences.default(key):
                 pick(key, preferences.default(key))
 
@@ -598,11 +642,10 @@ def _preferences_card(page, ui, api, reload=None):
                 [about, ft.Container(pills, width=400)], spacing=20, vertical_alignment=ft.CrossAxisAlignment.CENTER)
             return ft.Container(content, padding=ft.Padding(0, 18, 0, 18), border=ft.Border(bottom=ft.BorderSide(1, ui.line_color())))
 
-        rows = [row(*entry) for entry in PREFERENCE_ROWS]
-        listing = ft.Column([*rows, problem, ft.Row([ft.TextButton(content=ft.Row([ft.Icon(ft.Icons.SETTINGS_BACKUP_RESTORE, size=22),
+        listing = ft.Column([*[row(*entry) for entry in rows], problem, ft.Row([ft.TextButton(content=ft.Row([ft.Icon(ft.Icons.SETTINGS_BACKUP_RESTORE, size=22),
                                                                                 ft.Text("Restore defaults", size=15)], tight=True, spacing=8),
                                                                    on_click=restore_defaults)])], spacing=0)
-        preview = _preferences_preview(ui, now)
+        preview = _preferences_preview(ui, now, member)
         holder.controls = [listing, ft.Container(height=12), preview] if ui.phone else [
             ft.Row([ft.Container(listing, expand=True), ft.Container(preview, width=440)], spacing=32,
                    vertical_alignment=ft.CrossAxisAlignment.START)]
@@ -677,6 +720,8 @@ def _system_configuration_card(page, ui, api, files=None):
     address = ft.TextField(value=str(values["organization_address"]))
     phone = ft.TextField(value=str(values["contact_phone"]), keyboard_type=ft.KeyboardType.PHONE, hint_text="e.g. 053 123 4567")
     email = ft.TextField(value=str(values["contact_email"]), keyboard_type=ft.KeyboardType.EMAIL, hint_text="e.g. sb@tolosa.gov.ph")
+    support_email = ft.TextField(value=str(values["support_email"]), keyboard_type=ft.KeyboardType.EMAIL, hint_text="e.g. it@tolosa.gov.ph")
+    support_phone = ft.TextField(value=str(values["support_phone"]), keyboard_type=ft.KeyboardType.PHONE, hint_text="e.g. 0917 123 4567")
     logo_box = ft.Container(width=72, height=72, alignment=ft.Alignment(0, 0), border_radius=12,
                             border=ft.border.all(1, ui.line_color()), data="logo-preview")
     logo_buttons = ft.Row(spacing=8, wrap=True)
@@ -753,6 +798,8 @@ def _system_configuration_card(page, ui, api, files=None):
                 "organization_address": (address.value or "").strip(),
                 "contact_phone": (phone.value or "").strip(),
                 "contact_email": (email.value or "").strip(),
+                "support_email": (support_email.value or "").strip(),
+                "support_phone": (support_phone.value or "").strip(),
                 "maintenance_mode": bool(maintenance.value),
                 "public_portal_enabled": bool(public_portal.value),
                 "session_timeout_minutes": int(str(session_timeout.value or "60").strip() or "60"),
@@ -785,6 +832,12 @@ def _system_configuration_card(page, ui, api, files=None):
                                              size=12, color=ui.muted_color()),
                                      logo_buttons], spacing=4, expand=True)],
                spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        group("Technical Support"),
+        ft.ResponsiveRow([
+            ft.Container(_field(ui, "Support Email", support_email), col={"xs": 12, "md": 7}),
+            ft.Container(_field(ui, "Support Phone", support_phone), col={"xs": 12, "md": 5}),
+        ], spacing=12, run_spacing=12),
+        _note(ui, "Who staff contact when the system has a problem. Everyone sees it in Settings → About."),
         group("Operational Controls"),
         _toggle(ui, "Maintenance Mode", "While it is on, only Super Administrators can log in. Everyone else is "
                                        "signed out at their next click, and the public homepage says so.", maintenance),
@@ -955,6 +1008,49 @@ def _system_information_card(ui, api):
             _row(ui, "Checked", _value(ui, format_datetime(health.get("generated_at")))),
         ]
     return _card(ui, "System Information", "Backend, database and migration status.", ft.Icons.INFO_OUTLINE, rows)
+
+
+def about_card(page, ui, api=None, audience="staff"):
+    """What the system is, its version and changes, the user manual, privacy, terms, and whom to ask for help.
+    `audience` picks the manual ("staff" or "member"); the release notes are the staff's, so only they see them."""
+    site = {}
+    if api:
+        try:
+            site = api("GET", "/public/site") or {}
+        except Exception:
+            pass  # the name and support contact fall back to the defaults
+    support = [value for value in (site.get("support_email"), site.get("support_phone")) if value]
+    manual = ft.Column([help_body(audience, ui.heading_color(), ui.body_color(), ui.muted_color(),
+                                  lambda content: ft.Container(content, padding=14, border_radius=12,
+                                                               border=ft.border.all(1, ui.line_color())))],
+                       visible=False)
+
+    def toggle_manual(button):
+        manual.visible = not manual.visible
+        button.text = "Hide user manual" if manual.visible else "Open user manual"
+        page.update()
+
+    manual_button = ft.OutlinedButton("Open user manual", icon=ft.Icons.MENU_BOOK_OUTLINED,
+                                      on_click=lambda e: toggle_manual(e.control))
+    return _card(ui, "About This System", site.get("organization_name") or DEFAULT_SYSTEM_SETTINGS["organization_name"],
+                 ft.Icons.INFO_OUTLINE, [
+        ft.Text(site.get("system_name") or DEFAULT_SYSTEM_SETTINGS["system_name"], size=16, weight=ft.FontWeight.W_600,
+                color=ui.heading_color()),
+        ft.Text(SYSTEM_DESCRIPTION, size=13, color=ui.body_color()),
+        _row(ui, "Version", _value(ui, VERSION)),
+        _row(ui, "Technical support", _value(ui, " · ".join(support) if support else "Not set yet. Ask a Super Administrator.")),
+        *([] if audience != "staff" else [
+            ft.Text("Release notes", size=13, weight=ft.FontWeight.W_600, color=ui.heading_color()),
+            *[ft.Row([ft.Text(day, size=12, color=ui.muted_color(), width=60),
+                      ft.Text(f"{title}: {text}", size=12, color=ui.body_color(), expand=True)],
+                     vertical_alignment=ft.CrossAxisAlignment.START) for day, title, text in WHATS_NEW]]),
+        ft.Row([
+            manual_button,
+            ft.OutlinedButton("Privacy notice", icon=ft.Icons.PRIVACY_TIP_OUTLINED, on_click=lambda _: page.launch_url(browser_url("/privacy"))),
+            ft.OutlinedButton("Terms of use", icon=ft.Icons.GAVEL_OUTLINED, on_click=lambda _: page.launch_url(browser_url("/terms"))),
+        ], spacing=8, wrap=True),
+        manual,
+    ])
 
 
 def share_system_card(page, ui, api):

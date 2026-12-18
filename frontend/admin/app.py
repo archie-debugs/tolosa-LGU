@@ -2654,6 +2654,8 @@ def main(page: ft.Page, session=None):
         field_style = _field_style(widgets)
         full_name = ft.TextField(hint_text="e.g. Juan Dela Cruz", autofocus=True, **field_style)
         username = ft.TextField(hint_text="Used to sign in", **field_style)
+        email = ft.TextField(hint_text="e.g. juan@gmail.com", keyboard_type=ft.KeyboardType.EMAIL, **field_style)
+        phone = ft.TextField(hint_text="e.g. 0917 123 4567", keyboard_type=ft.KeyboardType.PHONE, **field_style)
         password = ft.TextField(hint_text="Temporary password", password=True, can_reveal_password=True, **field_style)
         confirm_password = ft.TextField(hint_text="Type it again", password=True, can_reveal_password=True, **field_style)
         role_choice = ft.Dropdown(
@@ -2742,8 +2744,8 @@ def main(page: ft.Page, session=None):
         render_permission_section()
 
         def create_account(_):
-            if not full_name.value or not username.value:
-                error_message.value = "Full name and username are required."
+            if not all((field.value or "").strip() for field in (full_name, username, email)):
+                error_message.value = "Full name, username and email are required."
                 page.update()
                 return
 
@@ -2783,6 +2785,8 @@ def main(page: ft.Page, session=None):
                 "username": username.value.strip(),
                 "password": password.value,
                 "full_name": full_name.value.strip(),
+                "email": email.value.strip(),
+                "phone": phone.value.strip(),
                 "role": selected_role(),
             }
             if selected_office:
@@ -2820,6 +2824,7 @@ def main(page: ft.Page, session=None):
                     "full_name": full_name.value,
                     "username": body.get("username", username.value.strip()),
                     "email": body.get("email"),
+                    "phone": body.get("phone"),
                     "role": body.get("role") or selected_role(),
                     "office_id": body.get("office_id"),
                     "sb_position": body.get("sb_position"),
@@ -2848,14 +2853,18 @@ def main(page: ft.Page, session=None):
             _section(widgets, ft.Icons.PERSON_OUTLINE, "Account details", [
                 _labelled(widgets, full_name, "Full name", ft.Icons.PERSON, required=True),
                 _labelled(widgets, username, "Username", ft.Icons.ALTERNATE_EMAIL, required=True),
-                # No email here: the account gets a temporary one, which the user replaces and verifies in Settings.
-                widgets.hint("The account gets a temporary email. The user changes it to their own and verifies it with Google in Settings."),
+                ft.ResponsiveRow([
+                    _labelled(widgets, email, "Email", ft.Icons.EMAIL_OUTLINED, required=True, col=half),
+                    _labelled(widgets, phone, "Phone number (optional)", ft.Icons.PHONE_OUTLINED, col=half),
+                ], spacing=14, run_spacing=12),
+                widgets.hint("Use the person's own email. They verify it with Google in Settings."),
             ]),
             _section(widgets, ft.Icons.LOCK_OUTLINE, "Password", [
                 ft.ResponsiveRow([
                     _labelled(widgets, password, "Temporary password", ft.Icons.KEY, required=True, col=half),
                     _labelled(widgets, confirm_password, "Confirm password", ft.Icons.KEY, required=True, col=half),
                 ], spacing=14, run_spacing=12),
+                widgets.hint("The user can keep this password or change it later in Settings."),
             ]),
             _section(widgets, ft.Icons.SHIELD_OUTLINED, "Role and access", [
                 ft.ResponsiveRow(role_row, spacing=14, run_spacing=12),

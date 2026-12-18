@@ -101,22 +101,42 @@ HELP = {
         "contact": "For anything else, send feedback below or contact the Super Admin at the Sangguniang Bayan office.",
     },
     "member": {
+        # One article a feature, each a few steps; frontend/admin/system_help.py says which screens each belongs to.
         "guides": [
-            ("Today's Documents", [
-                "The documents the office set for today's session or work. Open one to read its file.",
+            ("Your dashboard", [
+                "The Dashboard opens first: today's date, your name, and your position and term.",
+                "Next session shows the next session not yet held, how many days away it is, and how many items its order of business has.",
+                "Below it are today's documents and those coming up. Click one to open its PDF, or a See all link for the full list.",
             ]),
-            ("Upcoming Documents and Sessions", [
-                "Upcoming Documents shows what is set for the coming days; Sessions lists the council's sessions.",
+            ("Today's and upcoming documents", [
+                "Today's Documents lists what the SB Secretariat set for you today, with any note they added. It checks for new ones every 30 seconds.",
+                "Upcoming Documents lists the documents set for later days, so you can read them ahead of time.",
+                "A document you expected isn't there? It hasn't been set for you yet. Ask the SB Secretariat.",
             ]),
             ("Opening and downloading files", [
-                "Press a document's file to open it in your browser, or download it to keep a copy.",
+                "View PDF opens a document's file in your browser.",
+                "Download saves a copy to your device, if your account may download documents.",
+                "No file means the file isn't attached yet. You see a document's file only, not its other details.",
             ]),
-            ("Your account", [
-                "Open the menu under your name for My Account, Night mode and Log out.",
+            ("Sessions and attendance", [
+                "Sessions lists the council's sessions in the term you pick, Regular and Special, Scheduled or Held.",
+                "Click a session to see its attendance and order of business, with outcomes and votes once it is held.",
+                "The SB Secretariat records them. See a mistake? Tell them through Send Feedback.",
+            ]),
+            ("Your account and settings", [
+                "Open Settings (under Account in the menu, or My account under your name). Edit profile changes your name, email and phone.",
+                "On Security, Change password signs you out on every other device; Your Devices and Login History show where you signed in.",
+                "Preferences change the text size, light or dark screens, the sidebar, the guided tours, and how dates and times are written.",
+            ]),
+            ("Getting help", [
+                "Press the ? at the top, or F1, on any screen: help about that screen, and Show me how for a short guided tour.",
+                "Send Feedback, or Report in the help, sends a problem or question to the SB Secretariat, with a screenshot if you like.",
             ]),
         ],
         "faq": [
-            ("A document I expected isn't listed.", "The office hasn't set it for you yet. Ask the SB Secretary."),
+            ("A document I expected isn't listed.", "The office hasn't set it for you yet. Ask the SB Secretariat."),
+            ("The PDF doesn't open.", "Allow pop-ups for this site in your browser, then press View PDF again."),
+            ("I forgot my password.", "Use Forgot password on the login page, or ask the SB Secretariat to reset it."),
         ],
         "contact": "For anything else, send feedback below or contact the Sangguniang Bayan office.",
     },

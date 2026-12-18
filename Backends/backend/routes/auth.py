@@ -27,7 +27,6 @@ from ..core import (
     OFFICE_WORKFLOW_PERMISSIONS,
     EMPLOYEE_BASE_PERMISSIONS,
     is_temporary_email,
-    temporary_email,
     is_office_user,
     is_outside_office,
     require_permission,
@@ -114,6 +113,11 @@ def _sb_position(role, position):
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # A phone as people type it, e.g. 0917 123 4567 or +63 917-123-4567: 7 to 15 digits.
 PHONE_PATTERN = re.compile(r"^\+?[\d\s()\-]+$")
+PHONE_HELP = "Enter a valid phone number, such as 0917 123 4567."
+
+
+def valid_phone(phone: str) -> bool:
+    return bool(PHONE_PATTERN.match(phone)) and 7 <= sum(ch.isdigit() for ch in phone) <= 15
 
 
 class PasswordChange(BaseModel):
@@ -193,10 +197,15 @@ async def register_user(
     username = str(username).strip()
     if not username:
         raise HTTPException(status_code=400, detail="Full name, username, and password are required")
-    # The user replaces a temporary email with their own and verifies it with Google in Settings.
-    email = str(email or "").strip() or temporary_email(username)
-    if not EMAIL_PATTERN.match(email):
-        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    # Every new account starts with the person's own email and phone; the user verifies the email with Google in Settings.
+    email = str(email or "").strip()
+    if not email:
+        raise HTTPException(status_code=400, detail="Email is required.")
+    if not EMAIL_PATTERN.match(email) or is_temporary_email(email):
+        raise HTTPException(status_code=400, detail="Enter the person's own email address.")
+    phone = str(data.get("phone") or "").strip()  # optional
+    if phone and not valid_phone(phone):
+        raise HTTPException(status_code=400, detail=PHONE_HELP)
     validate_reset_password(password, username)
     normalized_role = normalize_user_role(role)
     if normalized_role not in {"Super Administrator", "Employee", "SB Member"}:
@@ -248,6 +257,7 @@ async def register_user(
             hashed_password=get_password_hash(password),
             full_name=full_name,
             email=email,
+            phone=phone or None,
             office_id=office.id if office else None,
             role=normalized_role,
             sb_position=sb_position,
@@ -286,6 +296,7 @@ async def register_user(
         "username": new_user.username,
         "full_name": new_user.full_name,
         "email": new_user.email,
+        "phone": new_user.phone,
         "role": new_user.role,
         "office_id": new_user.office_id,
         "sb_position": new_user.sb_position,
@@ -630,8 +641,8 @@ def update_my_account(
     if not EMAIL_PATTERN.match(email):
         raise HTTPException(status_code=400, detail="Enter a valid email address.")
     phone = None if payload.phone is None else payload.phone.strip()
-    if phone and not (PHONE_PATTERN.match(phone) and 7 <= sum(ch.isdigit() for ch in phone) <= 15):
-        raise HTTPException(status_code=400, detail="Enter a valid phone number, such as 0917 123 4567.")
+    if phone and not valid_phone(phone):
+        raise HTTPException(status_code=400, detail=PHONE_HELP)
 
     user = db.query(models.User).filter(models.User.id == current_user.id).one()
     if is_temporary_email(email) and email != user.email:

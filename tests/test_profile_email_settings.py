@@ -102,18 +102,33 @@ def test_a_profile_picture_must_be_one_jpg_or_png_staged_by_you(client):
 
 # ---------- temporary emails ----------
 
-def test_new_accounts_get_a_temporary_email_and_must_replace_it(client):
+def test_new_accounts_need_their_own_email_and_may_add_a_phone_number(client):
     admin = headers_for(client, "admin")
-    response = client.post("/auth/register", headers=admin, json={"username": "ben", "password": "pw123456", "full_name": "Ben Cruz"})
-    assert response.status_code == 200, response.text
-    with SessionLocal() as db:
-        assert db.query(models.User).filter_by(username="ben").one().email == temporary_email("ben")
+    account = {"username": "ben", "password": "pw123456", "full_name": "Ben Cruz", "email": "ben@gmail.com", "phone": "0917 123 4567"}
+    refused = client.post("/auth/register", headers=admin, json={**account, "email": ""})
+    assert refused.status_code == 400 and refused.json()["detail"] == "Email is required."
+    for field, value in (("email", temporary_email("ben")), ("email", "not-an-email"), ("phone", "12ab")):
+        assert client.post("/auth/register", headers=admin, json={**account, field: value}).status_code == 400
 
-    ben = headers_for(client, "ben")
-    me = client.get("/auth/me", headers=ben).json()
+    response = client.post("/auth/register", headers=admin, json=account)
+    assert response.status_code == 200, response.text
+    me = client.get("/auth/me", headers=headers_for(client, "ben")).json()
+    assert me["email"] == "ben@gmail.com" and me["email_temporary"] is False and me["email_verified"] is False
+    assert me["phone"] == "0917 123 4567" and me["phone_verified"] is False
+
+    no_phone = client.post("/auth/register", headers=admin, json={**account, "username": "cara", "phone": ""})
+    assert no_phone.status_code == 200 and no_phone.json()["phone"] is None
+
+
+def test_an_older_account_with_a_temporary_email_must_replace_it(client):
+    with SessionLocal() as db:
+        db.query(models.User).filter_by(username="ana").update({"email": temporary_email("ana")})
+        db.commit()
+    ana = headers_for(client)
+    me = client.get("/auth/me", headers=ana).json()
     assert me["email_temporary"] is True and me["email_verified"] is False
 
-    refused = client.put("/auth/me", headers=ben, json={"full_name": "Ben Cruz", "email": temporary_email("someone")})
+    refused = client.put("/auth/me", headers=ana, json={"full_name": "Ana Bautista", "email": temporary_email("someone")})
     assert refused.status_code == 400 and refused.json()["detail"] == "Enter your own email address."
 
 
@@ -202,6 +217,14 @@ def test_a_different_google_account_or_a_bad_state_does_not_verify(client, monke
 def test_the_privacy_policy_google_links_to_is_public(client):
     page = client.get("/privacy")
     assert page.status_code == 200 and "Privacy Policy" in page.text and "Verify with Google" in page.text
+    terms = client.get("/terms")
+    assert terms.status_code == 200 and "Terms of Use" in terms.text and "audit log" in terms.text
+
+
+def test_the_support_contact_is_saved_and_readable_before_login(client):
+    set_settings(client, support_email="it@tolosa.gov.ph", support_phone="0917 000 0000")
+    site = client.get("/public/site").json()
+    assert site["support_email"] == "it@tolosa.gov.ph" and site["support_phone"] == "0917 000 0000"
 
 
 # ---------- System Configuration ----------
@@ -234,7 +257,8 @@ def test_closing_the_public_portal_closes_its_data_but_not_the_site_names(client
     site = client.get("/public/site").json()
     assert site == {"organization_name": "Municipality of Tolosa", "system_name": "Records System", "public_portal_enabled": False,
                     "maintenance_mode": False, "organization_address": "Municipal Hall, Tolosa, Leyte",
-                    "contact_phone": "", "contact_email": "", "organization_logo": ""}
+                    "contact_phone": "", "contact_email": "", "support_email": "", "support_phone": "",
+                    "organization_logo": ""}
 
     set_settings(client, public_portal_enabled=True)
     assert client.get("/public/documents").status_code == 200
@@ -276,7 +300,7 @@ def settings_view(**profile):
     page.launch_url = lambda url: calls.append(("OPEN", url))
 
     def api(method, path, **kwargs):
-        if path not in ("/system-link", "/auth/me/sessions", "/auth/me/logins"):  # the share and Security cards load these
+        if path not in ("/system-link", "/auth/me/sessions", "/auth/me/logins", "/public/site"):  # the share, Security and About cards load these
             calls.append((method, path, kwargs.get("json")))
         if path == "/documents/uploads/create_tmp_uploads":
             return {"files": [{"ok": True, "tmp_name": "tmp_1_me.png", "upload_url": "https://x/up"}]}
