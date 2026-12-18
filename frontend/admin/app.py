@@ -2731,8 +2731,8 @@ def main(page: ft.Page, session=None):
         render_permission_section()
 
         def create_account(_):
-            if not all((field.value or "").strip() for field in (full_name, username, email, phone)):
-                error_message.value = "Full name, username, email and phone number are required."
+            if not all((field.value or "").strip() for field in (full_name, username, email)):
+                error_message.value = "Full name, username and email are required."
                 page.update()
                 return
 
@@ -2842,9 +2842,9 @@ def main(page: ft.Page, session=None):
                 _labelled(widgets, username, "Username", ft.Icons.ALTERNATE_EMAIL, required=True),
                 ft.ResponsiveRow([
                     _labelled(widgets, email, "Email", ft.Icons.EMAIL_OUTLINED, required=True, col=half),
-                    _labelled(widgets, phone, "Phone number", ft.Icons.PHONE_OUTLINED, required=True, col=half),
+                    _labelled(widgets, phone, "Phone number (optional)", ft.Icons.PHONE_OUTLINED, col=half),
                 ], spacing=14, run_spacing=12),
-                widgets.hint("Use the person's own email and phone. They verify the email with Google in Settings."),
+                widgets.hint("Use the person's own email. They verify it with Google in Settings."),
             ]),
             _section(widgets, ft.Icons.LOCK_OUTLINE, "Password", [
                 ft.ResponsiveRow([

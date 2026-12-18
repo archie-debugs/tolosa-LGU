@@ -203,10 +203,8 @@ async def register_user(
         raise HTTPException(status_code=400, detail="Email is required.")
     if not EMAIL_PATTERN.match(email) or is_temporary_email(email):
         raise HTTPException(status_code=400, detail="Enter the person's own email address.")
-    phone = str(data.get("phone") or "").strip()
-    if not phone:
-        raise HTTPException(status_code=400, detail="Phone number is required.")
-    if not valid_phone(phone):
+    phone = str(data.get("phone") or "").strip()  # optional
+    if phone and not valid_phone(phone):
         raise HTTPException(status_code=400, detail=PHONE_HELP)
     validate_reset_password(password, username)
     normalized_role = normalize_user_role(role)
@@ -259,7 +257,7 @@ async def register_user(
             hashed_password=get_password_hash(password),
             full_name=full_name,
             email=email,
-            phone=phone,
+            phone=phone or None,
             office_id=office.id if office else None,
             role=normalized_role,
             sb_position=sb_position,
