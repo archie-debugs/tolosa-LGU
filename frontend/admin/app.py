@@ -185,7 +185,9 @@ from frontend.admin.users_roles import (
 from frontend.admin.attach_file import open_attach_file_dialog
 from frontend.admin.registration import PickerFiles, open_multiple_register_dialog, open_register_dialog
 # The Register Document form's look, shared by the account and office forms.
-from frontend.admin.registration import _Notice, _dialog_width, _field_style, _labelled, _primary_button, _section, _style_dialog
+from frontend.admin.registration import (
+    _Notice, _danger_button, _dialog_width, _field_style, _labelled, _primary_button, _section, _style_dialog,
+)
 from frontend.admin.print_list import open_print_list_dialog
 from frontend.admin.office_dashboard import build_office_overview_view, build_office_queue_view
 from frontend.admin.qr_tracking import build_qr_tracking_view
@@ -201,6 +203,17 @@ from frontend.admin.two_step import (
     login_needs_code, login_needs_google, login_needs_setup, open_required_setup_dialog, open_second_step_dialog, two_step_row,
 )
 from frontend.admin import login_view
+
+# The Create User Account form's own help and Show me how: one step per section, named like it.
+CREATE_USER_HELP = [
+    ("Account details", "The person's full name and the username they sign in with. The account gets a temporary email, "
+                        "which they change to their own in Settings."),
+    ("Password", "A temporary password of at least 8 characters, typed twice. Give it to them: they can change it "
+                 "once they sign in."),
+    ("Role and access", "Employee or SB Member. An employee gets an office and the permissions they need; an SB Member "
+                        "gets their position and read-only access."),
+    ("Create Account", "Saves it, and the account shows in User Accounts. Cancel closes the form without saving."),
+]
 
 
 def clear_stale_session_state(state):
@@ -2871,6 +2884,7 @@ def main(page: ft.Page, session=None):
             subtitle="Add an employee or SB Member and choose what they can access.",
             icon=ft.Icons.PERSON_ADD,
             on_close=lambda: close_dialog(dialog),
+            help=CREATE_USER_HELP,
         )
         page.overlay.append(dialog)
         dialog.open = True
@@ -2953,10 +2967,62 @@ def main(page: ft.Page, session=None):
         dialog.open = True
         page.update()
 
+    def user_identity(widgets, user):
+        """The account a dialog is about: initials, name, @username and role."""
+        name = user.get("full_name") or user.get("username") or "Unnamed user"
+        return ft.Container(
+            ft.Row([
+                ft.Container(ft.Text("".join(part[0] for part in name.split()[:2]).upper(), size=14, weight=ft.FontWeight.BOLD,
+                                     color=ft.Colors.WHITE),
+                             width=40, height=40, border_radius=20, alignment=ft.Alignment(0, 0),
+                             gradient=ft.LinearGradient(begin=ft.Alignment(-1, -1), end=ft.Alignment(1, 1), colors=["#1A56B5", "#0E3A86"])),
+                ft.Column([ft.Text(name, size=14, weight=ft.FontWeight.W_600, color=widgets.heading_color()),
+                           ft.Text(f"@{user.get('username') or '-'} · {user.get('role') or 'Employee'}", size=12, color=widgets.muted_color())],
+                          spacing=1, expand=True),
+            ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            padding=ft.Padding(12, 10, 12, 10), border_radius=12, border=ft.border.all(1, widgets.line_color()),
+            bgcolor=widgets.tone("#F7FAFE", "#1B2430"),
+        )
+
+    def note_box(widgets, message, tone):
+        """A message in a tinted box: "danger" (red), "warn" (amber) or "info" (blue)."""
+        color, icon = {"danger": (ft.Colors.RED_600, ft.Icons.WARNING_AMBER_ROUNDED),
+                       "warn": (ft.Colors.AMBER_800, ft.Icons.INFO_OUTLINE),
+                       "info": (ft.Colors.BLUE_700, ft.Icons.INFO_OUTLINE)}[tone]
+        return ft.Container(
+            ft.Row([ft.Icon(icon, color=color, size=20), ft.Text(message, size=13, color=widgets.body_color(), expand=True)],
+                   spacing=10, vertical_alignment=ft.CrossAxisAlignment.START),
+            padding=ft.Padding(14, 12, 14, 12), border_radius=10, bgcolor=ft.Colors.with_opacity(0.08, color),
+            border=ft.border.all(1, ft.Colors.with_opacity(0.3, color)),
+        )
+
+    def confirm_user_action(user, title, icon, message, action, action_icon, on_confirm, *, tone="info", subtitle=None,
+                            cancel="Cancel"):
+        """A short yes-or-no about one account, in the Create User Account look. `on_confirm(dialog)` runs on the
+        action button; tone "danger" makes the header tile and the button red."""
+        widgets = TrackingWidgets(page)
+        dialog = ft.AlertDialog()
+        danger = tone == "danger"
+        button = (_danger_button if danger else _primary_button)(action, action_icon, lambda _: on_confirm(dialog))
+        content = ft.Column([*([user_identity(widgets, user)] if user else []), note_box(widgets, message, tone)],
+                            spacing=14, tight=True)
+        _style_dialog(dialog, widgets, title, content,
+                      [ft.TextButton(cancel, on_click=lambda _: close_dialog(dialog)), button],
+                      min(500, _dialog_width(page, False)), subtitle=subtitle, icon=icon,
+                      icon_color=ft.Colors.RED_600 if danger else ft.Colors.BLUE_700,
+                      on_close=lambda: close_dialog(dialog))
+        page.overlay.append(dialog)
+        dialog.open = True
+        page.update()
+        return dialog
+
     def open_edit_user_dialog(user):
-        full_name = ft.TextField(label="Full Name", value=user.get("full_name", ""), width=270)
-        username = ft.TextField(label="Username", value=user.get("username", ""), width=270)
-        email = ft.TextField(label="Email", value=user.get("email", ""), width=270)
+        widgets = TrackingWidgets(page)
+        field_style = _field_style(widgets)
+        half = {"xs": 12, "sm": 6}
+        full_name = ft.TextField(value=user.get("full_name", ""), hint_text="e.g. Juan Dela Cruz", **field_style)
+        username = ft.TextField(value=user.get("username", ""), hint_text="Used to sign in", **field_style)
+        email = ft.TextField(value=user.get("email", ""), hint_text="name@example.com", **field_style)
         is_super_admin = user.get("role") == "Super Administrator"
         edit_office_options = list(office_options)
         current_office = next(
@@ -2971,24 +3037,24 @@ def main(page: ft.Page, session=None):
         )
         office_user = is_office_user(user)
         role_choice = ft.Dropdown(
-            label="Role",
             value=user.get("role", "Employee"),
             options=[ft.dropdown.Option("Employee"), ft.dropdown.Option("SB Member"), ft.dropdown.Option("Super Administrator")],
-            width=270,
             autofocus=False,
             disabled=is_super_admin,
+            **field_style,
         )
         sb_position_choice = ft.Dropdown(
-            label="SB Position",
             value=user.get("sb_position"),
             options=[ft.dropdown.Option(item) for item in SB_POSITIONS],
-            width=270,
+            hint_text="Select a position",
             autofocus=False,
-            visible=user.get("role") == "SB Member",
+            **field_style,
         )
+        # The block (name above the box) is what shows or hides.
+        sb_position_block = _labelled(widgets, sb_position_choice, "SB position", ft.Icons.EVENT_SEAT_OUTLINED, required=True, col=half)
+        sb_position_block.visible = user.get("role") == "SB Member"
 
         office_choice = ft.Dropdown(
-            label="Department/Office",
             # An office user always has an office.
             options=([] if office_user else [ft.dropdown.Option("Unassigned")]) + [
                 ft.dropdown.Option(item["name"])
@@ -2996,18 +3062,16 @@ def main(page: ft.Page, session=None):
                 if item.get("name")
             ],
             value=(selected_office or {}).get("name") or user.get("department") or "Unassigned",
-            width=270,
             autofocus=False,
+            **field_style,
         )
         status_choice = ft.Dropdown(
-            label="Account Status",
             value=user.get("status", "Active"),
             options=[ft.dropdown.Option("Active"), ft.dropdown.Option("Inactive")],
-            width=270,
             autofocus=False,
+            **field_style,
         )
-        error_message = ft.Text("", color=ft.Colors.RED_700, size=12)
-        widgets = TrackingWidgets(page)
+        error_message = _Notice()
         raw_permissions = user.get("permissions") or []
         if isinstance(raw_permissions, str):
             try:
@@ -3044,7 +3108,7 @@ def main(page: ft.Page, session=None):
             return {permission_key(label) for labels in edit_permission_groups().values() for label in labels}
 
         def render_permission_cards(_=None):
-            sb_position_choice.visible = role_choice.value == "SB Member"
+            sb_position_block.visible = role_choice.value == "SB Member"
             permission_cards.controls.clear()
             if role_choice.value == "Super Administrator":
                 permission_cards.controls.append(widgets.hint("Full system access. Super Administrator permissions cannot be reduced here."))
@@ -3121,25 +3185,19 @@ def main(page: ft.Page, session=None):
                 send_user_update(payload)
                 return
 
-            def answer(log_out_everywhere):
+            def answer(log_out_dialog, log_out_everywhere):
                 close_dialog(log_out_dialog)
                 send_user_update({**payload, "log_out_everywhere": log_out_everywhere})
 
-            log_out_dialog = ft.AlertDialog(
-                modal=True,
-                title=ft.Text("Log this user out of all devices?"),
-                content=ft.Text(
-                    f"The username changes from {old_username} to {payload['username']}. "
-                    "Log them out of every device where they are signed in now? "
-                    "Either way, they sign in with the new username from now on."
-                ),
-                actions=[
-                    ft.TextButton("Keep them signed in", on_click=lambda _: answer(False)),
-                    ft.Button("Log out everywhere", on_click=lambda _: answer(True), bgcolor=ft.Colors.BLUE_800, color=ft.Colors.WHITE),
-                ],
+            prompt = confirm_user_action(
+                None, "Log out of all devices?", ft.Icons.DEVICES_OTHER,
+                f"The username changes from {old_username} to {payload['username']}. Log them out of every device where "
+                "they are signed in now? Either way, they sign in with the new username from now on.",
+                "Log out everywhere", ft.Icons.LOGOUT, lambda log_out_dialog: answer(log_out_dialog, True),
+                cancel="Keep them signed in",
             )
-            page.overlay.append(log_out_dialog)
-            log_out_dialog.open = True
+            # "Keep them signed in" still saves; only the close button (X) goes back to the form.
+            prompt.actions[0].on_click = lambda _: answer(prompt, False)
             page.update()
 
         def send_user_update(payload):
@@ -3164,39 +3222,52 @@ def main(page: ft.Page, session=None):
                 error_message.value = f"Unable to save user: {exc}"
                 page.update()
 
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text("Edit User"),
-            content=ft.Container(
-                content=ft.Column([
-                    ft.Text("Manage account information and permissions", size=12, color=ft.Colors.BLUE_GREY_600),
-                    ft.Text("Account Information", weight=ft.FontWeight.BOLD, size=14),
-                    ft.Row([full_name, username], spacing=10),
-                    ft.Row([email, role_choice], spacing=10),
-                    sb_position_choice,
-                    office_choice,
-                    status_choice,
-                    error_message,
-                    ft.Divider(height=1),
-                    ft.Text("Permissions", weight=ft.FontWeight.BOLD, size=16),
-                    permission_cards,
-                ], width=560, spacing=10, scroll=ft.ScrollMode.ALWAYS),
-                width=580,
-                height=650,
-            ),
-            actions=[
+        content = ft.Column([
+            user_identity(widgets, user),
+            _section(widgets, ft.Icons.PERSON_OUTLINE, "Account details", [
+                _labelled(widgets, full_name, "Full name", ft.Icons.PERSON, required=True),
+                ft.ResponsiveRow([
+                    _labelled(widgets, username, "Username", ft.Icons.ALTERNATE_EMAIL, required=True, col=half),
+                    _labelled(widgets, email, "Email", ft.Icons.MAIL_OUTLINE, required=True, col=half),
+                ], spacing=14, run_spacing=12),
+            ]),
+            _section(widgets, ft.Icons.BADGE_OUTLINED, "Role and status", [
+                ft.ResponsiveRow([
+                    _labelled(widgets, role_choice, "Role", ft.Icons.BADGE_OUTLINED, required=True, col=half),
+                    sb_position_block,
+                    _labelled(widgets, office_choice, "Department/Office", ft.Icons.APARTMENT, col=half),
+                    _labelled(widgets, status_choice, "Account status", ft.Icons.TOGGLE_ON_OUTLINED, col=half),
+                ], spacing=14, run_spacing=12),
+                *([widgets.hint("A Super Administrator's role can't be changed here.")] if is_super_admin else []),
+            ]),
+            _section(widgets, ft.Icons.SHIELD_OUTLINED, "Permissions", [permission_cards]),
+            error_message.box,
+        ], spacing=14, scroll=ft.ScrollMode.AUTO, height=min(600, (page.height or 800) - 200))
+        error_message.form = content
+
+        dialog = ft.AlertDialog()
+        _style_dialog(
+            dialog, widgets, "Edit User", content,
+            [
                 ft.TextButton("Cancel", on_click=lambda _: close_dialog(dialog)),
-                ft.Button("Save Changes", on_click=save_user, bgcolor=ft.Colors.BLUE_800, color=ft.Colors.WHITE),
+                _primary_button("Save Changes", ft.Icons.SAVE, save_user),
             ],
+            _dialog_width(page, False),
+            subtitle="Change this account's details, role, office, status and permissions.",
+            icon=ft.Icons.MANAGE_ACCOUNTS,
+            on_close=lambda: close_dialog(dialog),
         )
         page.overlay.append(dialog)
         dialog.open = True
         page.update()
 
     def open_reset_password_dialog(user):
-        new_password = ft.TextField(label="New Password", password=True, can_reveal_password=True)
-        confirm_password = ft.TextField(label="Confirm New Password", password=True, can_reveal_password=True)
-        error_message = ft.Text("", color=ft.Colors.RED_700, size=12)
+        widgets = TrackingWidgets(page)
+        field_style = _field_style(widgets)
+        half = {"xs": 12, "sm": 6}
+        new_password = ft.TextField(hint_text="At least 8 characters", password=True, can_reveal_password=True, autofocus=True, **field_style)
+        confirm_password = ft.TextField(hint_text="Type it again", password=True, can_reveal_password=True, **field_style)
+        error_message = _Notice()
 
         def reset_password(_):
             if not new_password.value:
@@ -3236,27 +3307,35 @@ def main(page: ft.Page, session=None):
                 error_message.value = f"Unable to reset password: {exc}"
                 page.update()
 
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text("Reset Password"),
-            content=ft.Column([
-                ft.Text("Are you sure you want to reset this user's password?"),
-                ft.Text(f"User: {user.get('full_name', 'Unknown User')} ({user.get('username', '')})", color=ft.Colors.BLUE_GREY_700),
-                new_password,
-                confirm_password,
-                error_message,
-            ], tight=True, spacing=8),
-            actions=[
+        content = ft.Column([
+            user_identity(widgets, user),
+            _section(widgets, ft.Icons.LOCK_OUTLINE, "New password", [
+                ft.ResponsiveRow([
+                    _labelled(widgets, new_password, "New password", ft.Icons.KEY, required=True, col=half),
+                    _labelled(widgets, confirm_password, "Confirm password", ft.Icons.KEY, required=True, col=half),
+                ], spacing=14, run_spacing=12),
+                widgets.hint("Their old password stops working. Give them the new one: they can change it in Settings."),
+            ]),
+            error_message.box,
+        ], spacing=14, tight=True)
+        dialog = ft.AlertDialog()
+        _style_dialog(
+            dialog, widgets, "Reset Password", content,
+            [
                 ft.TextButton("Cancel", on_click=lambda _: close_dialog(dialog)),
-                ft.Button("Reset Password", on_click=reset_password, bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE),
+                _primary_button("Reset Password", ft.Icons.LOCK_RESET, reset_password),
             ],
+            min(560, _dialog_width(page, False)),
+            subtitle="Set a new password for this account.",
+            icon=ft.Icons.LOCK_RESET,
+            on_close=lambda: close_dialog(dialog),
         )
         page.overlay.append(dialog)
         dialog.open = True
         page.update()
 
     def delete_user(user):
-        def confirm_delete():
+        def confirm_delete(dialog):
             try:
                 response = http.delete(
                     f"{BACKEND_URL}/auth/users/{user.get('id')}",
@@ -3278,23 +3357,17 @@ def main(page: ft.Page, session=None):
                 page.snack_bar = ft.SnackBar(ft.Text(f"Unable to delete account: {exc}"), open=True)
                 page.update()
 
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text("Delete Account"),
-            content=ft.Text(f"Permanently delete {user.get('full_name', user.get('username', 'this user'))}? This cannot be undone."),
-            actions=[
-                ft.TextButton("Cancel", on_click=lambda _: close_dialog(dialog)),
-                ft.Button("Delete", on_click=lambda _: confirm_delete(), bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE),
-            ],
+        confirm_user_action(
+            user, "Delete Account", ft.Icons.PERSON_REMOVE_OUTLINED,
+            "This permanently deletes the account and cannot be undone. To keep their history, Edit the account and set it "
+            "to Inactive instead.",
+            "Delete", ft.Icons.DELETE_OUTLINE, confirm_delete, tone="danger",
         )
-        page.overlay.append(dialog)
-        dialog.open = True
-        page.update()
 
     def reset_two_step(user):
         name = user.get("full_name") or user.get("username") or "This user"
 
-        def confirm_reset():
+        def confirm_reset(dialog):
             try:
                 response = http.post(f"{BACKEND_URL}/auth/users/{user.get('id')}/two-step/reset",
                                      headers=get_admin_headers(), verify=False, timeout=15)
@@ -3313,21 +3386,12 @@ def main(page: ft.Page, session=None):
                 page.snack_bar = ft.SnackBar(ft.Text(f"Unable to reset two-step login: {exc}"), open=True)
                 page.update()
 
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text("Reset Two-Step Login"),
-            content=ft.Text(
-                f"Use this when {name} lost their phone or recovery codes. They are signed out now and will "
-                "scan a new QR with their authenticator app at their next login."
-            ),
-            actions=[
-                ft.TextButton("Cancel", on_click=lambda _: close_dialog(dialog)),
-                ft.Button("Reset Two-Step", on_click=lambda _: confirm_reset(), bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE),
-            ],
+        confirm_user_action(
+            user, "Reset Two-Step Login", ft.Icons.PHONELINK_LOCK,
+            f"Use this when {name} lost their phone or recovery codes. They are signed out now and will scan a new QR "
+            "with their authenticator app at their next login.",
+            "Reset Two-Step", ft.Icons.RESTART_ALT, confirm_reset, tone="warn",
         )
-        page.overlay.append(dialog)
-        dialog.open = True
-        page.update()
 
     def show_login_history(user):
         dialog = login_history_dialog(page, user, lambda offset: backend_api("GET", f"/auth/users/{user.get('id')}/logins",
@@ -3357,7 +3421,7 @@ def main(page: ft.Page, session=None):
             page.update()
 
     def unlock_user(user):
-        def confirm_unlock():
+        def confirm_unlock(dialog):
             try:
                 response = http.post(
                     f"{BACKEND_URL}/auth/users/{user.get('id')}/unlock",
@@ -3380,21 +3444,11 @@ def main(page: ft.Page, session=None):
                 page.snack_bar = ft.SnackBar(ft.Text(f"Unable to unlock account: {exc}"), open=True)
                 page.update()
 
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text("Unlock Login"),
-            content=ft.Text(
-                f"{user.get('full_name', user.get('username', 'This user'))} is locked out after too many failed logins. "
-                "Unlock now so they can sign in again?"
-            ),
-            actions=[
-                ft.TextButton("Cancel", on_click=lambda _: close_dialog(dialog)),
-                ft.Button("Unlock", on_click=lambda _: confirm_unlock(), bgcolor=ft.Colors.BLUE_800, color=ft.Colors.WHITE),
-            ],
+        confirm_user_action(
+            user, "Unlock Login", ft.Icons.LOCK_OPEN_OUTLINED,
+            "Locked out after too many failed logins. Unlock now so they can sign in again?",
+            "Unlock", ft.Icons.LOCK_OPEN, confirm_unlock,
         )
-        page.overlay.append(dialog)
-        dialog.open = True
-        page.update()
 
     def close_dialog(dialog):
         dialog.open = False

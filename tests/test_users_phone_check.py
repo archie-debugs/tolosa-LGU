@@ -2,7 +2,7 @@ import frontend.admin.app  # noqa: F401  (Flet shims)
 import flet as ft
 
 from frontend.admin.system_help import click_handlers, walk as walk_controls
-from frontend.admin.users_roles import build_users_roles_table, login_history_dialog, _user_actions_menu
+from frontend.admin.users_roles import build_users_roles_table, login_history_dialog, menu_labels, _user_actions_menu
 
 USERS = [
     {"id": 1, "full_name": "Maria", "username": "maria", "phone": "0917 123 4567", "phone_verified": False},
@@ -52,12 +52,23 @@ def test_a_super_admin_gets_verify_for_unchecked_numbers_and_undo_for_verified_o
 
 def test_a_super_admin_has_login_history_in_the_actions_menu():
     noop = lambda _u: None  # noqa: E731
-    labels = lambda menu: [item.content.value for item in menu.items]  # noqa: E731
-    assert "Login History" not in labels(_user_actions_menu(USERS[0], noop, noop, noop, noop))
+    assert "Login History" not in menu_labels(_user_actions_menu(USERS[0], noop, noop, noop, noop))
     opened = []
     menu = _user_actions_menu(USERS[0], noop, noop, noop, noop, login_history=opened.append)
-    next(item for item in menu.items if item.content.value == "Login History").on_click(None)
+    next(item for item in menu.items if item.content and "Login History" in texts(item.content)).on_click(None)
     assert opened == [USERS[0]]
+
+
+def test_the_actions_menu_has_icons_groups_and_a_red_delete():
+    noop = lambda _u: None  # noqa: E731
+    menu = _user_actions_menu({**USERS[0], "locked": True, "two_step_enabled": True}, noop, noop, noop, noop,
+                              unlock_user=noop, reset_two_step=noop, login_history=noop)
+    shown = [item.content and menu_labels(ft.PopupMenuButton(items=[item]))[0] for item in menu.items]
+    # Dividers (None) split viewing, sign-in fixes and Delete.
+    assert shown == ["View", "Edit", None, "Reset Password", "Unlock Login", "Reset Two-Step", "Login History", None, "Delete"]
+    assert all(isinstance(item.content.controls[0], ft.Icon) for item in menu.items if item.content)
+    delete = menu.items[-1].content.controls
+    assert delete[0].color == delete[1].color == ft.Colors.RED_600
 
 
 def test_the_login_history_dialog_shows_more_a_page_at_a_time():

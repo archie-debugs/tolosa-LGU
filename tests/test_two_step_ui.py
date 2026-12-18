@@ -135,11 +135,10 @@ def test_a_super_admin_without_two_step_sets_it_up_at_login():
 
 
 def test_reset_two_step_is_offered_only_for_accounts_using_it_and_to_those_allowed():
-    from frontend.admin.users_roles import _user_actions_menu
+    from frontend.admin.users_roles import _user_actions_menu, menu_labels
 
     def labels(user, reset):
-        menu = _user_actions_menu(user, None, None, None, None, reset_two_step=reset)
-        return [item.content.value for item in menu.items]
+        return menu_labels(_user_actions_menu(user, None, None, None, None, reset_two_step=reset))
 
     assert "Reset Two-Step" in labels({"two_step_enabled": True}, lambda user: None)
     assert "Reset Two-Step" not in labels({"two_step_enabled": False}, lambda user: None)
