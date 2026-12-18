@@ -279,6 +279,86 @@ TOUR_TARGETS = {
     "My Account": ["tour-account-header", "tour-account-tabs"],
 }
 
+# ---------- The Member Workspace (SB Members): its own articles, tours and What's new ----------
+MEMBER_SCREENS_FOR = {
+    "Your dashboard": {"Dashboard"},
+    "Today's and upcoming documents": {"Today's Documents", "Upcoming Documents", "Dashboard"},
+    "Opening and downloading files": {"Today's Documents", "Upcoming Documents"},
+    "Sessions and attendance": {"Sessions", "Dashboard"},
+    "Your account and settings": {"Settings", "My Account"},
+    "Getting help": {"Help", "Send Feedback"},
+}
+MEMBER_ARTICLES = [{"title": title, "steps": steps, "screens": MEMBER_SCREENS_FOR.get(title, set())}
+                   for title, steps in HELP["member"]["guides"]]
+MEMBER_WHATS_NEW = [
+    ("Dec 18", "Settings", "Settings, under Account in the menu: your profile, password, devices, login history and preferences."),
+    ("Dec 18", "Help drawer", "Press ? or F1 on any screen for help about it, a guided tour, and a way to report a problem."),
+]
+MEMBER_ONE_SESSION = "Sessions · One session · Member"
+MEMBER_SETTINGS_STEPS = [
+    (A.center, "Your profile", "The Profile tab, first along the top: your name, email, phone, username, role and position. "
+                               "Edit profile changes your name, email and phone. Email Not verified? Verify with Google, then Check again."),
+    (A.center, "Security", "Change password signs you out on every other device. Your Devices: where you are signed in, and "
+                           "Sign out of all other devices. Login History: your latest sign-ins. One you don't recognise? "
+                           "Change your password."),
+    (A.center, "Preferences", "Only for you, on every device: Font Size, Appearance (Night mode in the menu under your name "
+                              "changes it too), Sidebar, Guided Tours, and Date and Time Format. Restore defaults undoes them."),
+    (A.center, "About", "About This System: its name, version and technical support contact. Open user manual shows the "
+                        "members' guides; Privacy notice and Terms of use open in the browser."),
+]
+MEMBER_TOURS = {
+    "default": [
+        (A.center_left, "The menu", "Your screens are on the left: Dashboard, Today's Documents, Upcoming Documents and "
+                                    "Sessions, then Help, Send Feedback and Settings."),
+        (A.top_right, "Help and account", "The ? opens help for the screen you are on. Your name opens My account, Night mode and Log out."),
+        (A.center, "This screen", "Everything for this task is here. Press ? or F1 any time for help about it."),
+    ],
+    "Dashboard": [
+        (A.top_center, "Your briefing", "Today's date, your name, and your position and term in the council."),
+        (A.center, "Next session", "The next session not yet held: its date, how many days away, whether it is Scheduled, and how "
+                                   "many items are in its order of business. See the sessions opens Sessions."),
+        (A.center, "Today's documents", "The first few documents set for you today. Click one to open its PDF; See all opens "
+                                        "Today's Documents."),
+        (A.center, "Coming up", "Documents set for the next days, with View PDF and Download. See all upcoming documents opens the full list."),
+    ],
+    "Today's Documents": [
+        (A.top_center, "Today's list", "The documents the SB Secretariat set for you today, under today's date. The list checks "
+                                       "for new ones by itself every 30 seconds; Refresh checks now."),
+        (A.center, "Each document", "Its type, number and tracking number, and any note from the Secretariat. View PDF opens "
+                                    "the file in your browser; Download saves it. No file means it isn't attached yet."),
+    ],
+    "Upcoming Documents": [
+        (A.top_center, "The coming days", "Documents set for later days, so you can read them ahead of time."),
+        (A.center, "Each day", "Its date, how many days away, and its documents in order. View PDF opens a file; Download saves it."),
+    ],
+    "Sessions": [
+        (A.top_center, "Sessions in the term", "Pick the SB term to see its sessions, Regular and Special."),
+        (A.center, "The list", "Each session with its date, how many attended, and whether it is Scheduled or Held."),
+        (A.center, "Open one", "Click a session to see its attendance and order of business. You can read them; the "
+                               "SB Secretariat records them."),
+    ],
+    MEMBER_ONE_SESSION: [
+        (A.top_center, "The session", "Its date, its status (Scheduled or Held) and whether enough members are present for a quorum."),
+        (A.center, "Attendance", "Who was Present, Absent, Excused or On leave, as the SB Secretariat recorded it."),
+        (A.center, "Order of business", "The items taken up, with their outcome and votes once the session is held."),
+        (A.top_left, "All sessions", "Goes back to the list of sessions in the term."),
+    ],
+    "Settings": MEMBER_SETTINGS_STEPS,
+    "My Account": MEMBER_SETTINGS_STEPS,
+}
+_MEMBER_SETTINGS_TARGETS = ["tour-settings-my-profile", "tour-settings-password-&-sign-in", "tour-settings-preferences",
+                            "tour-settings-about-this-system"]
+MEMBER_TOUR_TARGETS = {
+    "default": ["tour-menu", "tour-account", "tour-screen"],
+    "Dashboard": ["tour-member-greeting", "tour-member-next-session", "tour-member-today", "tour-member-upcoming"],
+    "Today's Documents": ["tour-member-today-header", "tour-member-today-list"],
+    "Upcoming Documents": ["tour-member-upcoming-header", "tour-member-upcoming-days"],
+    "Sessions": ["tour-sessions-term", "tour-sessions-rows", "tour-sessions-first"],
+    MEMBER_ONE_SESSION: ["tour-session-status", "tour-session-attendance", "tour-session-business", "tour-session-back"],
+    "Settings": _MEMBER_SETTINGS_TARGETS,
+    "My Account": _MEMBER_SETTINGS_TARGETS,
+}
+
 
 def walk(root):
     """Every control under `root`, itself first, through .controls and .content."""
@@ -362,18 +442,26 @@ def system_status():
         return False, "Can't reach the server"
 
 
-def articles_for(screen):
-    return [a for a in ARTICLES if screen in a["screens"]] or ARTICLES[:3]
+def _articles(audience):
+    return MEMBER_ARTICLES if audience == "member" else ARTICLES
 
 
-def search_articles(text):
+def articles_for(screen, audience="staff"):
+    """The articles for `screen`; "member" is the Member Workspace's, "staff" the staff app's."""
+    articles = _articles(audience)
+    return [a for a in articles if screen in a["screens"]] or articles[:3]
+
+
+def search_articles(text, audience="staff"):
     text = (text or "").strip().lower()
     if not text:
         return []
-    return [a for a in ARTICLES if text in a["title"].lower() or any(text in step.lower() for step in a["steps"])]
+    return [a for a in _articles(audience) if text in a["title"].lower() or any(text in step.lower() for step in a["steps"])]
 
 
-def targets_for(screen):
+def targets_for(screen, audience="staff"):
+    if audience == "member":
+        return MEMBER_TOUR_TARGETS.get(screen, MEMBER_TOUR_TARGETS["default"])
     if screen in DOCUMENT_LISTS:
         return _DOCUMENT_TARGETS
     return TOUR_TARGETS.get("Archived" if screen in ARCHIVED_LISTS else screen, TOUR_TARGETS["default"])
@@ -464,8 +552,10 @@ def details_step(can, archived):
     return (A.bottom_center, DETAILS_STEP, "\n".join(parts))
 
 
-def tour_for(screen, can=None):
+def tour_for(screen, can=None, audience="staff"):
     """`can(permission)` says whether the user has a permission; without it every step shows everything."""
+    if audience == "member":
+        return MEMBER_TOURS.get(screen, MEMBER_TOURS["default"])
     archived = screen in ARCHIVED_LISTS or screen == "Archived"
     if screen in DOCUMENT_LISTS:
         steps = _documents_tour(screen)
@@ -480,8 +570,9 @@ def tour_for(screen, can=None):
 
 
 def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, can=None, details_surface=None,
-          save_tours_seen=None):
-    """`save_tours_seen(text)` keeps the screens whose tour already played; without it tours never start by themselves."""
+          save_tours_seen=None, audience="staff"):
+    """`save_tours_seen(text)` keeps the screens whose tour already played; without it tours never start by themselves.
+    `audience` "member" gives the Member Workspace's articles, tours and What's new."""
     """The help layer for one drawn workspace.
 
     `screen()` names the open screen; `send_feedback(payload)` returns (True, body) or (False, message).
@@ -559,11 +650,11 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
                         ft.Icon(ft.Icons.PLAY_ARROW, color=ft.Colors.WHITE)], spacing=12),
                 padding=14, border_radius=12, bgcolor=ft.Colors.BLUE_700, ink=True, on_click=lambda _: start_tour())]),
             ft.Text(f"Help for {name}", size=13, color=muted),
-            *[article_card(a) for a in articles_for(name)],
+            *[article_card(a) for a in articles_for(name, audience)],
         ], spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)
 
     def fill_results():
-        found = search_articles(search_box.value)
+        found = search_articles(search_box.value, audience)
         search_results.controls = [article_card(a) for a in found] or [
             ft.Text("Type a word like pass, public or archive." if not (search_box.value or "").strip() else "Nothing matches.", size=12, color=muted)]
 
@@ -579,7 +670,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         return ft.Column([ft.Container(ft.Column([ft.Row([chip(day), ft.Text(title, size=13, weight=ft.FontWeight.W_600, color=ink)], spacing=8),
                                                   ft.Text(text, size=12, color=body)], spacing=4),
                                        padding=10, border_radius=10, border=ft.border.all(1, line))
-                          for day, title, text in WHATS_NEW], spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)
+                          for day, title, text in (MEMBER_WHATS_NEW if audience == "member" else WHATS_NEW)], spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)
 
     def status_about():
         ok, words = system_status()
@@ -616,7 +707,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
             ft.Text("Sent along with your report, so you don't have to explain where you are:", size=12, color=muted),
             ft.Row([chip(f"User: {user}"), chip(f"Role: {role or '-'}"), chip(f"Screen: {where}"), chip(f"Version: {VERSION}")],
                    wrap=True, spacing=6, run_spacing=6),
-            feedback_form(page, send_feedback, screen=f"Staff app · {where} · {VERSION}", body_color=body, muted_color=muted),
+            feedback_form(page, send_feedback, screen=f"{'SB Member app' if audience == 'member' else 'Staff app'} · {where} · {VERSION}", body_color=body, muted_color=muted),
         ], spacing=10, scroll=ft.ScrollMode.AUTO, expand=True)
 
     tabs = [("screen", "This screen", this_screen), ("search", "Search", None), ("new", "What's new", whats_new),
@@ -656,6 +747,9 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         """The open screen, telling the Office Dashboard's list of every office apart from one office's queue,
         the list of sessions apart from one open session, and an Employee's Settings apart from a Super Administrator's."""
         name = screen()
+        if audience == "member":
+            opened = name == "Sessions" and not any(find_path(root, "tour-sessions-list") for root in getattr(page, "controls", []))
+            return MEMBER_ONE_SESSION if opened else name
         if name == "Office Dashboard" and any(find_path(root, "tour-offices-list") for root in getattr(page, "controls", [])):
             return ALL_OFFICES
         if name == "Sessions" and not any(find_path(root, "tour-sessions-list") for root in getattr(page, "controls", [])):
@@ -861,8 +955,9 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
 
     def start_tour():
         screen_now = tour_screen()
-        targets = targets_for(screen_now)
-        state["steps"] = [(*step, targets[i] if i < len(targets) else "tour-screen") for i, step in enumerate(tour_for(screen_now, can))]
+        targets = targets_for(screen_now, audience)
+        state["steps"] = [(*step, targets[i] if i < len(targets) else "tour-screen")
+                          for i, step in enumerate(tour_for(screen_now, can, audience))]
         state["open"], state["tour"], state["expanded"] = False, 0, False
         hide()
         show_step()
