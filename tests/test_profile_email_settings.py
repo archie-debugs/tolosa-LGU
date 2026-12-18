@@ -102,12 +102,11 @@ def test_a_profile_picture_must_be_one_jpg_or_png_staged_by_you(client):
 
 # ---------- temporary emails ----------
 
-def test_new_accounts_need_their_own_email_and_a_phone_number(client):
+def test_new_accounts_need_their_own_email_and_may_add_a_phone_number(client):
     admin = headers_for(client, "admin")
     account = {"username": "ben", "password": "pw123456", "full_name": "Ben Cruz", "email": "ben@gmail.com", "phone": "0917 123 4567"}
-    for missing, detail in (("email", "Email is required."), ("phone", "Phone number is required.")):
-        refused = client.post("/auth/register", headers=admin, json={**account, missing: ""})
-        assert refused.status_code == 400 and refused.json()["detail"] == detail
+    refused = client.post("/auth/register", headers=admin, json={**account, "email": ""})
+    assert refused.status_code == 400 and refused.json()["detail"] == "Email is required."
     for field, value in (("email", temporary_email("ben")), ("email", "not-an-email"), ("phone", "12ab")):
         assert client.post("/auth/register", headers=admin, json={**account, field: value}).status_code == 400
 
@@ -116,6 +115,9 @@ def test_new_accounts_need_their_own_email_and_a_phone_number(client):
     me = client.get("/auth/me", headers=headers_for(client, "ben")).json()
     assert me["email"] == "ben@gmail.com" and me["email_temporary"] is False and me["email_verified"] is False
     assert me["phone"] == "0917 123 4567" and me["phone_verified"] is False
+
+    no_phone = client.post("/auth/register", headers=admin, json={**account, "username": "cara", "phone": ""})
+    assert no_phone.status_code == 200 and no_phone.json()["phone"] is None
 
 
 def test_an_older_account_with_a_temporary_email_must_replace_it(client):
