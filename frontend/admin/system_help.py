@@ -67,8 +67,8 @@ PROFILE_STEP = (A.center, "Your profile", "The Profile tab, the first of the tab
                                           "phone, role and office. Upload new photo adds a picture and Remove takes it off; Edit "
                                           "profile opens My Account to change your name and email. Email Not verified? Verify with "
                                           "Google, then Check again.")
-SECURITY_STEP = (A.center, "Security", "Change password signs you out on every other device. Two-step login asks for a code from "
-                                       "an authenticator app at each login. Your Devices: Sign out of all other devices. Login "
+SECURITY_STEP = (A.center, "Security", "Change password signs you out on every other device. Two-step login: each login is confirmed "
+                                       "with Continue with Google, using your verified Gmail. Your Devices: Sign out of all other devices. Login "
                                        "History: your latest sign-ins. One you don't recognise? Change your password.")
 PREFERENCES_STEP = (A.center, "Preferences", "Only for you: Appearance (Night mode in the menu under your name changes it too), "
                                              "Default Landing Page, Records per Page and Guided Tours. Restore defaults undoes them.")
@@ -170,7 +170,7 @@ TOURS = {
     "Users & Roles": [
         (A.top_center, "User Accounts", "Every account with its Role (Super Administrator, Employee or SB Member), Office and "
                                         "Status. Search and filter to find one."),
-        (A.center, "User actions", "Create User, Edit, Reset Password, Unlock Login after too many tries, Reset Two-Step, or "
+        (A.center, "User actions", "Create User, Edit, Reset Password, Unlock Login after too many tries, or "
                                    "deactivate someone who left. Permissions pick exactly what an employee may do."),
         (A.bottom_center, "Offices", "Add Office with its Office Name and Office Code. Documents move between these offices."),
     ],
@@ -239,7 +239,7 @@ TOURS = {
 TOURS["My Account"] = [
     (A.top_center, "Your account", "Edit profile changes your name, email and phone number; Change password is beside it. "
                                    "Your role and office are set by a Super Administrator in Users & Roles."),
-    (A.center, "The tabs", "Overview sums it all up. Personal info, Security (with two-step login for Super Administrators) "
+    (A.center, "The tabs", "Overview sums it all up. Personal info, Security (how your login is confirmed with Google) "
                            "and Access & permissions show each part in full."),
 ]
 

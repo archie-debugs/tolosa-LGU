@@ -52,13 +52,7 @@ To check where the database is:
 
 ## Two-step login
 
-A Super Admin can turn on two-step login under My Account → Security. Login then asks for the 6-digit code from an authenticator app, or one of the recovery codes shown when it was turned on.
-
-If someone loses both their phone and their recovery codes, turn it off on the server:
-
-```
-.venv\Scripts\python.exe scripts\reset_two_step.py <username>
-```
+Super Administrators, Employees and SB Members confirm each login with Google. An account whose Gmail isn't verified yet sees only **Verify your Gmail** after its password (it can type its Gmail there); once Google confirms it, every session of that account is signed out, and the next login is password, then **Continue with Google**. It needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; without them logins take the password alone. `REQUIRE_TWO_STEP=0` turns the Google step off, and `TWO_STEP_EXEMPT_USERS` (comma-separated usernames) skips it for those accounts.
 
 ## Local HTTP / HTTPS behavior
 

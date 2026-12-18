@@ -6,6 +6,8 @@ registered session) cannot drift apart between them again.
 """
 
 import json
+import os
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException
@@ -47,6 +49,39 @@ def check_maintenance(db: Session, user: models.User) -> None:
     # Older accounts may still say "admin" (core.LEGACY_ROLE_MAP; core imports this module, so not imported here).
     if (user.role or "").strip().lower() not in {"super administrator", "admin"} and maintenance_on(db):
         raise AccountNotAuthenticated(MAINTENANCE_MESSAGE)
+
+
+# The request's path, set by each app's middleware (remember_request_path), so a session that still has
+# to verify its Gmail reaches only the steps for that. None outside a request: no gate.
+request_path: ContextVar[str | None] = ContextVar("request_path", default=None)
+VERIFY_GMAIL_PATHS = {"/auth/me", "/auth/me/email/google", "/auth/logout", "/auth/refresh"}
+VERIFY_GMAIL_FIRST = "Verify your Gmail first, then log in again."
+# "admin" is the legacy name of Super Administrator (core.LEGACY_ROLE_MAP).
+GOOGLE_STEP_ROLES = {"super administrator", "admin", "employee", "sb member"}
+
+
+def google_step_applies(user) -> bool:
+    """Staff and SB Members confirm each login with Google, unless REQUIRE_TWO_STEP is off or the
+    username is in TWO_STEP_EXEMPT_USERS."""
+    if os.getenv("REQUIRE_TWO_STEP", "1").strip().lower() in {"0", "false", "no"}:
+        return False
+    exempt = {name.strip().lower() for name in os.getenv("TWO_STEP_EXEMPT_USERS", "").split(",") if name.strip()}
+    return (user.role or "").strip().lower() in GOOGLE_STEP_ROLES and user.username.lower() not in exempt
+
+
+def must_verify_gmail(user) -> bool:
+    """True while the account may only verify its Gmail: Google is set up here and the email isn't verified yet."""
+    google_set_up = os.getenv("GOOGLE_CLIENT_ID", "").strip() and os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+    return bool(google_set_up) and user.email_verified_at is None and google_step_applies(user)
+
+
+async def remember_request_path(request, call_next):
+    """HTTP middleware for both backends: lets authenticate_access_token see which route is asked for."""
+    token = request_path.set(request.url.path)
+    try:
+        return await call_next(request)
+    finally:
+        request_path.reset(token)
 
 
 def idle_minutes(db: Session) -> int:
@@ -127,6 +162,9 @@ def authenticate_access_token(db: Session, token: str | None) -> models.User:
     user = ensure_active_user(session_user(db, payload) or db.query(models.User).filter(models.User.username == username).first())
     validate_registered_session(db, payload, user)
     check_maintenance(db, user)  # signed out at the next click
+    path = request_path.get()
+    if path is not None and path not in VERIFY_GMAIL_PATHS and must_verify_gmail(user):
+        raise HTTPException(status_code=403, detail=VERIFY_GMAIL_FIRST)
     return user
 
 

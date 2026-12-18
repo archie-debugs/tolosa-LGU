@@ -13,7 +13,7 @@ load_dotenv()
 
 from Backends.backend import models
 from Backends.backend.auth_jwt import create_download_token, decode_download_token
-from Backends.backend.authentication import ensure_active_user, get_current_user
+from Backends.backend.authentication import ensure_active_user, get_current_user, remember_request_path
 from Backends.backend.lan import refresh_development_public_urls
 from Backends.backend.core import LEGACY_UPLOAD_DIR, UPLOAD_DIR, lgu_today, normalize_permissions, normalize_user_role
 from Backends.backend.database import get_db
@@ -39,6 +39,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Authorization", "Content-Type"],
 )
+app.middleware("http")(remember_request_path)  # a member still verifying their Gmail can't open documents yet
 
 
 def get_current_sb_member(user: models.User = Depends(get_current_user)) -> models.User:

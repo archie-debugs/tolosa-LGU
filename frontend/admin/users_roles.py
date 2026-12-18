@@ -211,7 +211,7 @@ def _account_status_cell(user, status):
 
 
 def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user=None,
-                       reset_two_step=None, login_history=None):
+                       login_history=None):
     items = [
         ft.PopupMenuItem(content=ft.Text("View"), on_click=lambda _, item=user: open_view_user_dialog(item)),
         ft.PopupMenuItem(content=ft.Text("Edit"), on_click=lambda _, item=user: open_edit_user_dialog(item)),
@@ -220,9 +220,6 @@ def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_
     # Unlocking is a Super Administrator action, so callers pass unlock_user only for them.
     if unlock_user is not None and user.get("locked"):
         items.append(ft.PopupMenuItem(content=ft.Text("Unlock Login"), on_click=lambda _, item=user: unlock_user(item)))
-    # For a lost phone: callers pass reset_two_step only to those who may reset passwords.
-    if reset_two_step is not None and user.get("two_step_enabled"):
-        items.append(ft.PopupMenuItem(content=ft.Text("Reset Two-Step"), on_click=lambda _, item=user: reset_two_step(item)))
     # A Super Administrator's: callers pass login_history only for them.
     if login_history is not None:
         items.append(ft.PopupMenuItem(content=ft.Text("Login History"), on_click=lambda _, item=user: login_history(item)))
@@ -332,7 +329,6 @@ def build_users_roles_table(
     open_reset_password_dialog,
     delete_user,
     unlock_user=None,
-    reset_two_step=None,
     phone=False,
     phone_check=None,
     login_history=None,
@@ -344,7 +340,7 @@ def build_users_roles_table(
         return ft.Column(
             [
                 _user_card(user, _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user,
-                                                       reset_two_step, login_history), phone_check)
+                                                       login_history), phone_check)
                 for user in users_data
             ],
             spacing=8,
@@ -356,7 +352,7 @@ def build_users_roles_table(
         role = user.get("role", "Employee")
         status = user.get("status", "Active")
         action_buttons = _user_actions_menu(
-            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step, login_history
+            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, login_history=login_history
         )
 
         user_rows.append(
@@ -505,7 +501,6 @@ def build_users_roles_view(
     view_office_users=None,
     office_table_holder=None,
     unlock_user=None,
-    reset_two_step=None,
     page_size_filter=None,
     count_text=None,
     pager=None,
@@ -520,7 +515,7 @@ def build_users_roles_view(
         last_login = _format_timestamp(user.get("last_login"))
         created = _format_timestamp(user.get("created"))
         action_buttons = _user_actions_menu(
-            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user, reset_two_step
+            user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user
         )
 
         user_rows.append(

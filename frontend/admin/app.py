@@ -197,9 +197,7 @@ from frontend.admin.todays_documents import build_archived_temporary_view, build
 from frontend.admin.admin_shell import MENU_SECTION, render_shell
 from frontend.admin.change_password import open_change_password_dialog
 from frontend.admin.edit_profile import open_edit_profile_dialog as open_profile_dialog
-from frontend.admin.two_step import (
-    login_needs_code, login_needs_google, login_needs_setup, open_required_setup_dialog, open_second_step_dialog, two_step_row,
-)
+from frontend.admin.two_step import login_needs_google, open_second_step_dialog, open_verify_gmail_dialog
 from frontend.admin import login_view
 
 
@@ -1293,13 +1291,6 @@ def main(page: ft.Page, session=None):
         # Redraw the shell so the profile bar shows the new name.
         show_shell(account_view(), initial_selected_index=next((i for i, item in enumerate(nav_items) if item[1] == "My Account"), 0))
 
-    two_step_dialog = ft.AlertDialog()
-    page.overlay.append(two_step_dialog)
-
-    def two_step_changed():
-        show_document_notice("Two-step login updated.")
-        show_shell(account_view(), initial_selected_index=next((i for i, item in enumerate(nav_items) if item[1] == "My Account"), 0))
-
     def registration_api(method, path, **kwargs):
         # Registering many files can take a while.
         return backend_api(method, path, timeout=180, **kwargs)
@@ -2158,8 +2149,6 @@ def main(page: ft.Page, session=None):
                 profile=profile,
                 change_password=open_change_password,
                 edit_profile=lambda: open_nav_page("My Account"),
-                two_step=two_step_row(page, two_step_dialog, backend_api, profile, on_changed=settings_two_step_changed,
-                                      label_color=TrackingWidgets(page).muted_color()),
                 open_page=open_nav_page,
                 pages={item[1] for item in nav_items},
                 files=registration_files,
@@ -2174,8 +2163,6 @@ def main(page: ft.Page, session=None):
                 edit_profile=lambda: open_nav_page("My Account"),
                 files=registration_files,
                 reload=lambda: open_nav_page("Settings"),
-                two_step=two_step_row(page, two_step_dialog, backend_api, profile, on_changed=settings_two_step_changed,
-                                      label_color=TrackingWidgets(page).muted_color()),
             )
         return ft.Column([ft.Text("Settings are not available for this account.")])
 
@@ -2183,10 +2170,6 @@ def main(page: ft.Page, session=None):
         index = next((i for i, item in enumerate(nav_items) if item[1] == label), None)
         if index is not None:
             show_shell(nav_items[index][2](), initial_selected_index=index)
-
-    def settings_two_step_changed():
-        show_document_notice("Two-step login updated.")
-        open_nav_page("Settings")
 
     def account_view():
         refresh_runtime_token_if_needed(force=True)
@@ -2212,9 +2195,6 @@ def main(page: ft.Page, session=None):
             edit_profile=lambda: open_profile_dialog(page, edit_profile_dialog, backend_api, profile_user, on_saved=profile_saved),
             change_password=lambda: open_change_password(None),
             open_settings=(lambda: open_nav_page("Settings")) if any(item[1] == "Settings" for item in nav_items) else None,
-            two_step=two_step_row(page, two_step_dialog, backend_api, profile_user, on_changed=two_step_changed,
-                                  label_color=TrackingWidgets(page).muted_color())
-            if profile_user.get("role") == "Super Administrator" else None,
         )
 
     def qr_tracking_view():
@@ -2325,7 +2305,6 @@ def main(page: ft.Page, session=None):
             lambda item=None: open_reset_password_dialog(item or visible_users[0] if visible_users else {}),
             lambda item=None: delete_user(item or visible_users[0] if visible_users else {}),
             unlock_user=unlock_user if current_user_role == "Super Administrator" else None,
-            reset_two_step=reset_two_step if has_permission("reset_passwords") else None,
             phone=is_phone(page),
             phone_check=phone_check if current_user_role == "Super Administrator" else None,
             login_history=show_login_history if current_user_role == "Super Administrator" else None,
@@ -2481,7 +2460,6 @@ def main(page: ft.Page, session=None):
             view_office_users=open_view_office_users_dialog,
             office_table_holder=office_table_holder,
             unlock_user=unlock_user if current_user_role == "Super Administrator" else None,
-            reset_two_step=reset_two_step if has_permission("reset_passwords") else None,
             page_size_filter=user_page_size,
             pager=user_pager,
             count_text=user_count_text,
@@ -3291,44 +3269,6 @@ def main(page: ft.Page, session=None):
         dialog.open = True
         page.update()
 
-    def reset_two_step(user):
-        name = user.get("full_name") or user.get("username") or "This user"
-
-        def confirm_reset():
-            try:
-                response = http.post(f"{BACKEND_URL}/auth/users/{user.get('id')}/two-step/reset",
-                                     headers=get_admin_headers(), verify=False, timeout=15)
-                if response.status_code != 200:
-                    detail = response.text
-                    try:
-                        detail = response.json().get("detail", detail)
-                    except Exception:
-                        pass
-                    raise Exception(detail)
-                close_dialog(dialog)
-                page.snack_bar = ft.SnackBar(ft.Text(f"{name} will set up two-step login again at their next login."), open=True)
-                load_user_management_data()
-            except Exception as exc:
-                close_dialog(dialog)
-                page.snack_bar = ft.SnackBar(ft.Text(f"Unable to reset two-step login: {exc}"), open=True)
-                page.update()
-
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text("Reset Two-Step Login"),
-            content=ft.Text(
-                f"Use this when {name} lost their phone or recovery codes. They are signed out now and will "
-                "scan a new QR with their authenticator app at their next login."
-            ),
-            actions=[
-                ft.TextButton("Cancel", on_click=lambda _: close_dialog(dialog)),
-                ft.Button("Reset Two-Step", on_click=lambda _: confirm_reset(), bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE),
-            ],
-        )
-        page.overlay.append(dialog)
-        dialog.open = True
-        page.update()
-
     def show_login_history(user):
         dialog = login_history_dialog(page, user, lambda offset: backend_api("GET", f"/auth/users/{user.get('id')}/logins",
                                                                              params={"offset": offset, "limit": 20}),
@@ -3904,7 +3844,8 @@ def main(page: ft.Page, session=None):
         load_sessions()
         return view
 
-    def show_login():
+    def show_login(notice=None):
+        """`notice` is shown in green above Log in, e.g. after a Gmail was verified."""
         # A dialog left open by a session that just ended would cover the login form.
         for control in page.overlay:
             if isinstance(control, ft.AlertDialog):
@@ -3923,10 +3864,7 @@ def main(page: ft.Page, session=None):
         password_field = login_view.login_field("Enter your password", ft.Icons.LOCK_OUTLINE, password=True, can_reveal_password=True,
                                                 autofocus=bool(saved_username))
         remember_box = login_view.remember_me_box(bool(saved_username))
-        # Shown when the backend asks for the second step; recovery codes go in the same field.
-        code_field = login_view.login_field("6-digit code or recovery code", ft.Icons.PIN_OUTLINED, visible=False)
-        code_box = login_view.field_box(code_field, login_view.field_height(page))
-        login_error = ft.Text("", size=12, color=ft.Colors.RED_700)
+        login_error = ft.Text(notice or "", size=12, color=ft.Colors.GREEN_700 if notice else ft.Colors.RED_700)
 
         # The phone's Go key and a tap on Log in can both send the form: only the first login counts.
         # A second one used to find the scanned code already used and open the workspace over the document.
@@ -3984,6 +3922,7 @@ def main(page: ft.Page, session=None):
             username = (username_field.value or "").strip()
             password = password_field.value or ""
             login_error.value = ""
+            login_error.color = ft.Colors.RED_700
             # The backend only sees this server, so it is told which browser is signing in.
             device = {"device": getattr(page, "client_user_agent", None) or "", "ip": getattr(page, "client_ip", None) or ""}
 
@@ -3992,25 +3931,9 @@ def main(page: ft.Page, session=None):
                 page.update()
                 return
 
-            def send_setup_code(code):
-                """A second-step dialog's code: the login payload, or what to tell the user."""
-                try:
-                    res = http.post(f"{BACKEND_URL}/auth/login", data={"username": username, "password": password, "code": code, **device},
-                                    verify=False, timeout=10)
-                except Exception as ex:
-                    return f"Connection failed: {ex}"
-                return res.json() if res.status_code == 200 else login_detail(res, "That code is not right.")
-
             try:
-                data = {"username": username, "password": password, **device}
-                if code_field.visible:
-                    data["code"] = "".join((code_field.value or "").split())
-                res = http.post(f"{BACKEND_URL}/auth/login", data=data, verify=False, timeout=10)
-                if login_needs_setup(res):
-                    # A Super Admin without two-step sets it up here, before getting a session.
-                    open_required_setup_dialog(page, ft.AlertDialog(), res.json()["detail"],
-                                               send_code=send_setup_code, on_done=finish_login)
-                    return
+                res = http.post(f"{BACKEND_URL}/auth/login", data={"username": username, "password": password, **device},
+                                verify=False, timeout=10)
                 if login_needs_google(res):
                     def check_google(ticket):
                         try:
@@ -4021,25 +3944,51 @@ def main(page: ft.Page, session=None):
                             return None
                         return answer.json() if answer.status_code == 200 else login_detail(answer, "Log in again.")
 
-                    open_second_step_dialog(page, ft.AlertDialog(), res.json()["detail"], code_first=login_needs_code(res),
-                                            send_code=send_setup_code, check_google=check_google, on_done=finish_login)
-                    return
-                if login_needs_code(res):
-                    code_field.visible = True
-                    code_box.visible = True
-                    code_field.value = ""
-                    login_error.value = login_detail(res, "Enter the 6-digit code from your authenticator app.")
-                    page.update()
-                    code_field.focus()
+                    open_second_step_dialog(page, ft.AlertDialog(), res.json()["detail"], check_google=check_google, on_done=finish_login)
                     return
                 if res.status_code == 200:
-                    finish_login(res.json())
+                    payload = res.json()
+                    verify_gmail_first(payload) if payload.get("verify_gmail") else finish_login(payload)
                 else:
                     login_error.value = login_detail(res)
                     page.update()
             except Exception as ex:
                 login_error.value = f"Connection failed: {ex}"
                 page.update()
+
+        def verify_gmail_first(payload):
+            """No workspace yet, and nothing saved for a refresh: the account verifies its Gmail, is signed
+            out by the backend, and logs in again with Continue with Google."""
+            headers = {"Authorization": f"Bearer {payload.get('access_token')}"}
+
+            def api(method, path, **kwargs):
+                response = http.request(method, f"{BACKEND_URL}{path}", headers=headers, verify=False, timeout=15, **kwargs)
+                if response.status_code >= 400:
+                    raise Exception(login_detail(response, response.text))
+                return response.json() if response.content else {}
+
+            def log_out():
+                try:
+                    http.post(f"{BACKEND_URL}/auth/logout", headers=headers, verify=False, timeout=10)
+                except Exception:
+                    pass
+
+            def verified():
+                log_out()
+                show_login(notice="Your Gmail is verified. Log in again, then continue with Google.")
+
+            def logged_out():
+                log_out()
+                password_field.value = ""
+                page.update()
+
+            try:
+                account = api("GET", "/auth/me")
+            except Exception as ex:
+                login_error.value = str(ex)
+                page.update()
+                return
+            open_verify_gmail_dialog(page, ft.AlertDialog(), api, account, on_verified=verified, on_log_out=logged_out)
 
         def go_back(_=None):
             if get_pending_qr_token():
@@ -4058,14 +4007,12 @@ def main(page: ft.Page, session=None):
             page.update()
 
         password_field.on_submit = attempt_login
-        code_field.on_submit = attempt_login
 
         page.add(
             login_view.build_login_view(
                 page,
                 username_field=username_field,
                 password_field=password_field,
-                code_box=code_box,
                 error_text=login_error,
                 on_login=attempt_login,
                 on_back=go_back,

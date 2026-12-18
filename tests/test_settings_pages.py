@@ -160,7 +160,6 @@ def admin_view(api=None, pages=("Users & Roles", "Active Sessions", "Audit Logs"
         api=api or FakeApi(),
         profile={**PROFILE, "role": "Super Administrator", "office": None},
         change_password=lambda: None,
-        two_step=ft.Text("Two-step login"),
         open_page=opened.append,
         pages=set(pages),
     )
@@ -174,7 +173,7 @@ def test_employee_settings_show_profile_password_security_and_preferences_only()
     for section in ["My Profile", "Password & Sign-in", "Preferences"]:
         assert section in shown
     assert {"Treasury Office", "Employee"} <= read_only_values(view)
-    for admin_only in ADMIN_SECTIONS + ["Two-step login", "Migration version"]:
+    for admin_only in ADMIN_SECTIONS + ["Migration version"]:
         assert admin_only not in shown
 
     buttons(view, "Change password")[0].on_click(None)
@@ -261,7 +260,7 @@ def test_settings_share_the_system_link_and_its_qr_code():
     page.launch_url = page.launched.append
     for view in (
         build_super_admin_settings_view(page, api=FakeApi(), profile={**PROFILE, "role": "Super Administrator"}, change_password=lambda: None,
-                                        two_step=ft.Text(""), open_page=lambda _: None, pages=set()),
+                                        open_page=lambda _: None, pages=set()),
         build_employee_settings_view(page, api=FakeApi(), profile=PROFILE, change_password=lambda: None),
     ):
         shown = words(view)
@@ -338,10 +337,10 @@ def security_view(api, **profile):
     return build_employee_settings_view(DummyPage(), profile={**PROFILE, **profile}, change_password=lambda: None, api=api)
 
 
-def test_the_security_tab_lists_password_age_two_step_policy_email_recovery_and_alerts():
-    shown = words(security_view(None, two_step_required=True, password_changed_at=None))
-    for text in ["Password & Sign-in", "Not changed since the account was made", "Account recovery", "Sign-in alerts",
-                 "Required for your role. With the authenticator off, you confirm with Google at each login."]:
+def test_the_security_tab_lists_password_age_google_login_email_recovery_and_alerts():
+    shown = words(security_view(None, password_changed_at=None))
+    for text in ["Password & Sign-in", "Not changed since the account was made", "Two-step login", "Account recovery", "Sign-in alerts",
+                 "After your password, each login is confirmed by signing in to your verified Gmail with Google (Continue with Google)."]:
         assert text in shown
     shown = words(security_view(None, password_changed_at="2026-12-01T02:00:00+00:00"))
     assert any(w.startswith("Last changed Dec 01, 2026") for w in shown)
@@ -435,7 +434,7 @@ def test_about_shows_name_version_support_notes_manual_privacy_and_terms_to_ever
     page.launch_url = page.launched.append
     for view in (
         build_super_admin_settings_view(page, api=SiteApi(), profile={**PROFILE, "role": "Super Administrator"}, change_password=lambda: None,
-                                        two_step=ft.Text(""), open_page=lambda _: None, pages=set()),
+                                        open_page=lambda _: None, pages=set()),
         build_employee_settings_view(page, api=SiteApi(), profile=PROFILE, change_password=lambda: None),
     ):
         shown = words(view)
