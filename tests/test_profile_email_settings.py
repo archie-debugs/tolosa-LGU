@@ -102,18 +102,31 @@ def test_a_profile_picture_must_be_one_jpg_or_png_staged_by_you(client):
 
 # ---------- temporary emails ----------
 
-def test_new_accounts_get_a_temporary_email_and_must_replace_it(client):
+def test_new_accounts_need_their_own_email_and_a_phone_number(client):
     admin = headers_for(client, "admin")
-    response = client.post("/auth/register", headers=admin, json={"username": "ben", "password": "pw123456", "full_name": "Ben Cruz"})
-    assert response.status_code == 200, response.text
-    with SessionLocal() as db:
-        assert db.query(models.User).filter_by(username="ben").one().email == temporary_email("ben")
+    account = {"username": "ben", "password": "pw123456", "full_name": "Ben Cruz", "email": "ben@gmail.com", "phone": "0917 123 4567"}
+    for missing, detail in (("email", "Email is required."), ("phone", "Phone number is required.")):
+        refused = client.post("/auth/register", headers=admin, json={**account, missing: ""})
+        assert refused.status_code == 400 and refused.json()["detail"] == detail
+    for field, value in (("email", temporary_email("ben")), ("email", "not-an-email"), ("phone", "12ab")):
+        assert client.post("/auth/register", headers=admin, json={**account, field: value}).status_code == 400
 
-    ben = headers_for(client, "ben")
-    me = client.get("/auth/me", headers=ben).json()
+    response = client.post("/auth/register", headers=admin, json=account)
+    assert response.status_code == 200, response.text
+    me = client.get("/auth/me", headers=headers_for(client, "ben")).json()
+    assert me["email"] == "ben@gmail.com" and me["email_temporary"] is False and me["email_verified"] is False
+    assert me["phone"] == "0917 123 4567" and me["phone_verified"] is False
+
+
+def test_an_older_account_with_a_temporary_email_must_replace_it(client):
+    with SessionLocal() as db:
+        db.query(models.User).filter_by(username="ana").update({"email": temporary_email("ana")})
+        db.commit()
+    ana = headers_for(client)
+    me = client.get("/auth/me", headers=ana).json()
     assert me["email_temporary"] is True and me["email_verified"] is False
 
-    refused = client.put("/auth/me", headers=ben, json={"full_name": "Ben Cruz", "email": temporary_email("someone")})
+    refused = client.put("/auth/me", headers=ana, json={"full_name": "Ana Bautista", "email": temporary_email("someone")})
     assert refused.status_code == 400 and refused.json()["detail"] == "Enter your own email address."
 
 
