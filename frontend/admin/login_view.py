@@ -146,8 +146,11 @@ def _ribbon_background(content, compact):
                 ft.Colors.TRANSPARENT, ft.Colors.TRANSPARENT],
         stops=[0, 0.64, 0.64, 0.76, 0.76, 1],
     )
+    # Scrolls when the window is shorter than the card (a small screen or zoomed in), so Go Back is never cut off.
+    scroller = ft.Column([content], scroll=ft.ScrollMode.AUTO, alignment=ft.MainAxisAlignment.CENTER,
+                         horizontal_alignment=ft.CrossAxisAlignment.CENTER, expand=True)
     return ft.Container(
-        content=ft.Container(content=content, gradient=white_band, alignment=ft.alignment.center, padding=28, expand=True),
+        content=ft.Container(content=scroller, gradient=white_band, alignment=ft.alignment.center, padding=28, expand=True),
         gradient=ribbons,
         expand=True,
     )
@@ -182,7 +185,7 @@ def remember_me_box(checked):
 
 
 def field_height(page):
-    return 57 if (page.width or 1024) <= 720 else 62
+    return 54 if (page.width or 1024) <= 720 or (page.height or 900) < 860 else 62
 
 
 def build_login_view(page, *, username_field, password_field, code_box, error_text, on_login, on_back,
@@ -191,6 +194,7 @@ def build_login_view(page, *, username_field, password_field, code_box, error_te
     `system_name` is the name set in Settings."""
     width = page.width or 1024
     compact = width <= 720
+    short = (page.height or 900) < 860  # a short window (laptop screen, browser zoom): tighter spacing so the card fits
     brand_share, form_share = (544, 456) if width > 1000 else (44, 56)
     height = field_height(page)
 
@@ -225,22 +229,22 @@ def build_login_view(page, *, username_field, password_field, code_box, error_te
         spacing=18,
     )
 
-    seal_size = 105 if compact else 126
+    seal_size = 105 if compact else 90 if short else 126
     card = ft.Container(
         content=ft.Column(
             [
                 ft.Row([_seal(seal_size)], alignment=ft.MainAxisAlignment.CENTER),
-                ft.Container(height=8),
-                ft.Text("Welcome Back", size=29 if compact else 34, weight=ft.FontWeight.BOLD, color=NAVY,
+                ft.Container(height=4 if short else 8),
+                ft.Text("Welcome Back", size=29 if compact or short else 34, weight=ft.FontWeight.BOLD, color=NAVY,
                         text_align=ft.TextAlign.CENTER),
                 ft.Container(
                     ft.Text("Sign in to continue to the document tracking system.", size=13 if compact else 15,
                             color=MUTED, text_align=ft.TextAlign.CENTER),
-                    padding=ft.padding.only(top=12, bottom=26 if compact else 31),
+                    padding=ft.padding.only(top=8 if short else 12, bottom=18 if short else 26 if compact else 31),
                 ),
                 _label("Username"),
                 field_box(username_field, height),
-                ft.Container(height=24),
+                ft.Container(height=14 if short else 24),
                 _label("Password"),
                 field_box(password_field, height),
                 ft.Container(height=12),
@@ -249,14 +253,14 @@ def build_login_view(page, *, username_field, password_field, code_box, error_te
                 error_text,
                 ft.Container(height=12),
                 login_button,
-                ft.Container(height=28),
+                ft.Container(height=14 if short else 28),
                 go_back,
             ],
             spacing=0,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         ),
         width=None if compact else min(612, width * form_share / (brand_share + form_share) - 56),
-        padding=ft.padding.symmetric(vertical=30, horizontal=22) if compact else ft.padding.only(left=44, top=40, right=44, bottom=42),
+        padding=ft.padding.symmetric(vertical=30, horizontal=22) if compact else ft.padding.only(left=44, top=26 if short else 40, right=44, bottom=26 if short else 42),
         border_radius=20 if compact else 24,
         bgcolor=ft.Colors.with_opacity(0.96, ft.Colors.WHITE),
         shadow=ft.BoxShadow(blur_radius=40, offset=ft.Offset(0, 16), color=ft.Colors.with_opacity(0.12, "#0c4279")),
