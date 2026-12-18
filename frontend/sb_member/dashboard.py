@@ -146,6 +146,10 @@ def build(page, card, api, council_api, user, open_screen, open_document, file_a
         upcoming_rows.append(go(("See all upcoming documents", "Upcoming Documents")))
     upcoming_card = card(ft.Column(upcoming_rows, spacing=8))
 
+    # What each step of "Show me how" (frontend/admin/system_help.py, MEMBER_TOURS) spotlights.
+    for control, tag in ((greeting, "tour-member-greeting"), (session_card, "tour-member-next-session"),
+                         (document_card, "tour-member-today"), (upcoming_card, "tour-member-upcoming")):
+        control.data = tag
     return ft.Column([
         greeting,
         ft.ResponsiveRow([

@@ -20,11 +20,15 @@ if not hasattr(ft, "Colors") and hasattr(ft, "colors"):
 if not hasattr(ft, "Icons") and hasattr(ft, "icons"):
     ft.Icons = ft.icons
 
+from frontend.admin import preferences
 from frontend.admin.admin_shell import MENU_SECTION, render_shell
+from frontend.admin.change_password import open_change_password_dialog
 from frontend.admin.council_sessions import build_sessions_view
+from frontend.admin.edit_profile import open_edit_profile_dialog
 from frontend.admin.screen import is_phone
+from frontend.admin.settings import build_member_settings_view
 from frontend.help_feedback import build_feedback_page, build_help_page
-from frontend.sb_member.dashboard import build as build_dashboard
+from frontend.sb_member.dashboard import build as build_dashboard, my_member
 from frontend.sb_member.upcoming import day_rows
 from frontend.theme import CANVAS, PRIMARY
 import frontend.responsive  # noqa: F401  (one column on phones and tablets)
@@ -41,10 +45,15 @@ def main(page: ft.Page, session=None):
     page.title = "SB Tolosa | Member Workspace"
     page.padding = 0
     page.bgcolor = CANVAS
+    preferences.bind(page)  # Settings -> Preferences: font size, dates and times follow this member's choices
     token = None
     user = None
     permissions = set()
     current_page = "Dashboard"
+    # The account as the main backend has it (GET /auth/me): profile, security and preferences, for Settings.
+    account = {}
+    change_password_dialog = ft.AlertDialog()
+    edit_profile_dialog = ft.AlertDialog()
     # Bumped on every render, so a refresh loop stops once its view is no longer shown.
     render_generation = 0
 
@@ -69,6 +78,20 @@ def main(page: ft.Page, session=None):
             raise RuntimeError(detail)
         return response.json() if response.content else {}
 
+    def main_api(method, path, **kwargs):
+        """The main backend, where the member's account, sessions and feedback live."""
+        return api(method, path, base_url=MAIN_BACKEND_URL, **kwargs)
+
+    def load_account():
+        """The member's account from the main backend, and their preferences with it."""
+        try:
+            account.clear()
+            account.update(main_api("GET", "/auth/me"))
+        except Exception:
+            pass
+        preferences.remember(page, account.get("preferences"))
+        return account
+
     def notify(message):
         page.snack_bar = ft.SnackBar(ft.Text(message), open=True)
         page.update()
@@ -78,8 +101,8 @@ def main(page: ft.Page, session=None):
             return "Not available"
         try:
             parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-            # Naive API times are UTC; show the date where the reader is.
-            return (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).astimezone().strftime("%b %d, %Y")
+            # Naive API times are UTC; show the date where the reader is, in their Date Format.
+            return preferences.date_text((parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).astimezone())
         except ValueError:
             return str(value)[:10]
 
@@ -112,6 +135,11 @@ def main(page: ft.Page, session=None):
         if trailing is not None:
             row.append(trailing)
         return card(ft.Row(row, spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER), padding=ft.padding.symmetric(horizontal=20, vertical=16))
+
+    def tagged(tag, control):
+        """`control` marked as what a "Show me how" step spotlights."""
+        control.data = tag
+        return control
 
     def can(permission):
         return permission in permissions
@@ -193,13 +221,14 @@ def main(page: ft.Page, session=None):
 
         load()
         threading.Thread(target=refresh_loop, args=(render_generation,), daemon=True).start()
+        list_holder.data = "tour-member-today-list"
         return ft.Column([
-            page_header(
+            tagged("tour-member-today-header", page_header(
                 "Today's Documents",
                 "Documents set for you for today.",
                 ft.Icons.EVENT_NOTE_OUTLINED,
                 trailing=ft.Row([date_line, ft.IconButton(ft.Icons.REFRESH, tooltip="Refresh now", icon_color=PRIMARY, on_click=lambda _: (load(), page.update()))], spacing=4, tight=True),
-            ),
+            )),
             list_holder,
             updated_line,
         ], spacing=10, tight=True)
@@ -227,8 +256,9 @@ def main(page: ft.Page, session=None):
             body = [card(ft.Column(day_rows(d, today, ink, muted, file_actions), spacing=8)) for d in payload["days"]] or [
                 card(ft.Text("No documents have been set for a later day yet.", size=13))]
         return ft.Column([
-            page_header("Upcoming Documents", "Documents set for the coming days. View or download them ahead of time.", ft.Icons.UPCOMING_OUTLINED),
-            *body,
+            tagged("tour-member-upcoming-header", page_header(
+                "Upcoming Documents", "Documents set for the coming days. View or download them ahead of time.", ft.Icons.UPCOMING_OUTLINED)),
+            ft.Column(body, spacing=12, tight=True, data="tour-member-upcoming-days"),
         ], spacing=12, tight=True)
 
     def sessions_view():
@@ -252,35 +282,42 @@ def main(page: ft.Page, session=None):
         return build_dashboard(page, card, api, lambda method, path, **kwargs: api(method, path, base_url=MAIN_BACKEND_URL, **kwargs),
                                user, open_screen, open_document, file_actions)
 
-    def account_view():
-        profile_rows = []
-        for label, value in [
-            ("Full Name", user.get("full_name")),
-            ("Username", user.get("username")),
-            ("Email", user.get("email")),
-            ("Role", "SB Member"),
-            ("Account Status", user.get("status")),
-            ("Account Created", format_date(user.get("created_at"))),
-        ]:
-            profile_rows.append(ft.Row([
-                ft.Text(label, width=140, size=12, color=ft.Colors.BLUE_GREY_600),
-                ft.Text(value or "Not available", size=12, weight=ft.FontWeight.W_500),
-            ]))
-        profile_card = card(ft.Column([
-            ft.Row([
-                ft.CircleAvatar(content=ft.Text((user.get("full_name") or "M")[0].upper(), size=24, color="white"), bgcolor=PRIMARY, radius=30),
-                ft.Column([
-                    ft.Text(user.get("full_name") or user.get("username"), size=18, weight=ft.FontWeight.BOLD),
-                    ft.Text("SB Member", size=12, color=PRIMARY),
-                ], spacing=3),
-            ], spacing=14),
-            ft.Divider(),
-            *profile_rows,
-        ], spacing=13))
-        return ft.Column([
-            page_header("My Account", "Your account information", ft.Icons.ACCOUNT_CIRCLE_OUTLINED),
-            profile_card,
-        ], spacing=12, tight=True)
+    def settings_view():
+        """Profile, security, preferences and About, for an SB Member (frontend/admin/settings.py)."""
+        load_account()
+        members, position = [], None
+        try:
+            members = main_api("GET", "/council/members")
+        except Exception:
+            pass
+        member = my_member(members or [], user.get("username"))
+        if member:
+            position = " · ".join(part for part in (member.get("position"), member.get("term_name")) if part)
+        return build_member_settings_view(
+            page, api=main_api, profile=account or user, position=position,
+            change_password=lambda: open_change_password_dialog(page, change_password_dialog, main_api),
+            edit_profile=lambda: open_edit_profile_dialog(page, edit_profile_dialog, main_api, account or user, on_saved=profile_saved),
+            reload=lambda: open_screen(current_page),
+        )
+
+    def profile_saved(saved):
+        account.update(saved)
+        user.update({key: saved.get(key) for key in ("full_name", "email") if saved.get(key)})
+        notify("Profile updated.")
+        open_screen(current_page)
+
+    def save_night_mode(dark):
+        """The profile menu's Night mode is the Appearance preference too."""
+        try:
+            preferences.remember(page, main_api("PUT", "/auth/me/preferences", json={"appearance": "Dark" if dark else "Light"}))
+        except Exception:
+            pass
+
+    def send_feedback(payload):
+        try:
+            return True, main_api("POST", "/feedback", json=payload)
+        except Exception as exc:
+            return False, str(exc)
 
     def logout(_=None):
         nonlocal token, user, permissions
@@ -324,7 +361,9 @@ def main(page: ft.Page, session=None):
         # Feedback goes to the main backend, where the member's sign-in comes from.
         nav_items.append((ft.Icons.RATE_REVIEW_OUTLINED, "Send Feedback", screen("Send Feedback", lambda: build_feedback_page(
             page, lambda method, path, **kw: api(method, path, base_url=MAIN_BACKEND_URL, **kw), card, "SB Member app")), "Support"))
-        nav_items.append((ft.Icons.ACCOUNT_CIRCLE_OUTLINED, "My Account", screen("My Account", account_view), MENU_SECTION))
+        nav_items.append((ft.Icons.SETTINGS_OUTLINED, "Settings", screen("Settings", settings_view), "Account"))
+        # My account under the member's name opens the same Settings.
+        nav_items.append((ft.Icons.ACCOUNT_CIRCLE_OUTLINED, "My Account", screen("My Account", settings_view), MENU_SECTION))
         selected = next((index for index, item in enumerate(nav_items) if item[1] == current_page), 0)
         render_shell(
             page,
@@ -333,8 +372,13 @@ def main(page: ft.Page, session=None):
             nav_items,
             None,
             initial_selected_index=selected,
-            account={"name": user.get("full_name") or user.get("username"), "role": "SB Member"},
+            account={"name": user.get("full_name") or user.get("username"), "role": "SB Member", "avatar": account.get("avatar"),
+                     "on_change_password": lambda: open_change_password_dialog(page, change_password_dialog, main_api),
+                     "on_night_mode": save_night_mode},
             panel_title="Member Workspace",
+            # The ? and F1 help drawer, with the members' articles and tours.
+            system_help={"send_feedback": send_feedback, "audience": "member",
+                         "save_tours_seen": lambda text: main_api("PUT", "/auth/me/preferences", json={"tours_seen": text})},
         )
 
     if session and session.get("access_token"):
@@ -365,6 +409,8 @@ def main(page: ft.Page, session=None):
             profile = api("GET", "/me")
         user.update(profile)
         permissions = set(profile.get("permissions") or permissions)
+        load_account()
+        preferences.apply_appearance(page)  # Settings -> Preferences -> Appearance
         render()
     else:
         page.bgcolor = CANVAS
