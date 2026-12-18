@@ -11,7 +11,7 @@ from Backends.backend.database import SessionLocal, engine
 
 models.Base.metadata.create_all(bind=engine)
 
-ACCOUNT = {"password": "longenough", "full_name": "New Person", "email": "new@example.com", "role": "Employee"}
+ACCOUNT = {"password": "longenough", "full_name": "New Person", "email": "new@example.com", "phone": "0917 123 4567", "role": "Employee"}
 
 
 def setup():
@@ -105,7 +105,7 @@ def test_new_accounts_need_a_real_email_and_an_eight_character_password():
     setup()
     client = TestClient(main.app)
 
-    assert register(client, "admin", username="a", email="not-an-email").json()["detail"] == "Enter a valid email address."
+    assert register(client, "admin", username="a", email="not-an-email").json()["detail"] == "Enter the person's own email address."
     assert register(client, "admin", username="b", password="short").status_code == 400
     assert register(client, "admin", username="c").status_code == 200
 
