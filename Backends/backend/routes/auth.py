@@ -30,13 +30,22 @@ from ..core import (
     user_has_permission,
     is_owner,
 )
-from ..authentication import check_maintenance, check_sign_in_door, end_if_idle, google_step_applies, must_verify_gmail, get_current_user, get_current_user_for_user_management, oauth2_scheme, session_user
+from ..authentication import owner_exists, check_maintenance, check_sign_in_door, end_if_idle, google_step_applies, must_verify_gmail, get_current_user, get_current_user_for_user_management, oauth2_scheme, session_user
 from ..auth_jwt import create_access_token, create_refresh_token, decode_access_token, decode_refresh_token
 from .council import POSITIONS as COUNCIL_POSITIONS
 
 router = APIRouter()
 
 OUTSIDE_OFFICE_ONLY = "Accounts in an outside office can only have office permissions."
+
+
+OWNER_MANAGES_ADMINS = "The System Owner manages Administrator accounts."
+
+
+def check_not_owner_managed(db: Session, user) -> None:
+    """Once a System Owner exists, Administrator accounts are theirs to manage (#211); until then Users & Roles still can."""
+    if normalize_user_role(user.role) == "Administrator" and owner_exists(db):
+        raise HTTPException(status_code=403, detail=OWNER_MANAGES_ADMINS)
 
 
 def managed_user(db: Session, user_id: int):
@@ -243,6 +252,8 @@ async def register_user(
     else:
         permission_list = get_default_permissions_for_role(normalized_role)
     if normalized_role == "Administrator":
+        if owner_exists(db):
+            raise HTTPException(status_code=403, detail=OWNER_MANAGES_ADMINS)
         if normalize_user_role(current_admin.role) != "Administrator":
             raise HTTPException(status_code=403, detail="Only an Administrator can create an Administrator")
         permission_list = ["*"]
@@ -373,6 +384,7 @@ def update_user(
     user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    check_not_owner_managed(db, user)
 
     normalized_role = normalize_user_role(payload.role)
     target_is_super_admin = normalize_user_role(user.role) == "Administrator"
@@ -495,6 +507,7 @@ def delete_user(
     user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    check_not_owner_managed(db, user)
     if normalize_user_role(user.role) == "Administrator":
         if normalize_user_role(current_admin.role) != "Administrator":
             raise HTTPException(status_code=403, detail="Only an Administrator can delete an Administrator account")
@@ -535,6 +548,7 @@ def update_user_status(
     user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    check_not_owner_managed(db, user)
     require_permission(current_admin, "activate_users" if normalized_status == "Active" else "deactivate_users")
     if normalize_user_role(user.role) == "Administrator":
         if normalize_user_role(current_admin.role) != "Administrator":
@@ -577,6 +591,7 @@ def reset_user_password(
     user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    check_not_owner_managed(db, user)
     if normalize_user_role(user.role) == "Administrator" and normalize_user_role(current_admin.role) != "Administrator":
         raise HTTPException(status_code=403, detail="Only an Administrator can reset an Administrator password")
     password = validate_reset_password(payload.new_password, user.username)
