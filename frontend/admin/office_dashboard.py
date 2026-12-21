@@ -34,7 +34,7 @@ def build_office_queue_view(
     `office_id` is set when an Administrator monitors another office; that view is read-only.
     An office opens only what it holds. Documents still to receive, sent and not yet received, or
     passed on get a Track button instead: where the document is and its trail, not its contents.
-    `can_open_in_transit` (Super Administrators) opens them in full. Receiving is done by scanning
+    `can_open_in_transit` (Administrators) opens them in full. Receiving is done by scanning
     the document's QR code, not from here.
     Returns `(view, refresh)` so dialogs that change the queue can reload it.
     """

@@ -35,7 +35,7 @@ else:
         os.remove(TEST_DATABASE_PATH)
     os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DATABASE_PATH}"
 os.environ["JWT_SECRET_KEY"] = "test-secret-key"
-# Quick password hashing, and Super Admins log in with a password alone unless a test turns the rule on.
+# Quick password hashing, and Administrators log in with a password alone unless a test turns the rule on.
 os.environ["PASSWORD_HASH_ROUNDS"] = "1000"
 os.environ["REQUIRE_TWO_STEP"] = "0"
 

@@ -1,6 +1,6 @@
 """Announcements: edit what the public homepage shows under Announcements.
 
-Super Administrators only; the backend stores the list as the homepage_announcements system setting.
+Administrators only; the backend stores the list as the homepage_announcements system setting.
 """
 
 import flet as ft

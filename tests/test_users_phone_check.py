@@ -36,7 +36,7 @@ def table(**kwargs):
 def test_the_table_shows_each_number_and_whether_it_is_verified():
     shown = texts(table())
     assert {"Phone", "Phone check", "0917 123 4567", "Not verified", "Verified", "No number"} <= set(shown)
-    assert not {"Verify", "Undo"} & set(buttons(table()))  # only Super Administrators get the buttons
+    assert not {"Verify", "Undo"} & set(buttons(table()))  # only Administrators get the buttons
 
 
 def test_a_super_admin_gets_verify_for_unchecked_numbers_and_undo_for_verified_ones():

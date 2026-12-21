@@ -374,7 +374,7 @@ def test_an_employees_settings_get_their_own_short_tour():
 def test_settings_help_is_a_few_short_articles():
     titles = [article["title"] for article in system_help.articles_for("Settings")]
     assert titles[:3] == ["Change your profile, picture and password", "Share the system's link",
-                          "Configure the system (Super Administrators)"]
+                          "Configure the system (Administrators)"]
     assert all(len(article["steps"]) <= 3 for article in system_help.articles_for("Settings"))
 
 

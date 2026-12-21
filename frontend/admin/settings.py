@@ -1,4 +1,4 @@
-"""Settings: one page for Super Administrators and one for Employees.
+"""Settings: one page for Administrators and one for Employees.
 
 The backend decides what each role may do; these pages only show the controls the role can use.
 Nobody changes their own role, office or permissions here: an Administrator sets those in Users & Roles.
@@ -836,7 +836,7 @@ def _system_configuration_card(page, ui, api, files=None):
         ], spacing=12, run_spacing=12),
         _note(ui, "Who staff contact when the system has a problem. Everyone sees it in Settings → About."),
         group("Operational Controls"),
-        _toggle(ui, "Maintenance Mode", "While it is on, only Super Administrators can log in. Everyone else is "
+        _toggle(ui, "Maintenance Mode", "While it is on, only Administrators can log in. Everyone else is "
                                        "signed out at their next click, and the public homepage says so.", maintenance),
         _toggle(ui, "Public Portal Enabled", "Whether the public homepage and document tracking are open.", public_portal),
         group("Tracking Deadlines"),
