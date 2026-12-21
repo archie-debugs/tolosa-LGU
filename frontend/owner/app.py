@@ -43,6 +43,7 @@ def detail_of(response, default):
 
 def main(page: ft.Page):
     page.title = "System Owner · SB Tolosa"
+    page.theme_mode = ft.ThemeMode.LIGHT  # its colours are for a light page; a dark browser washed the text out
     page.padding = 0
     page.bgcolor = "#f3eded"
     session = {}  # kept in memory only: reloading the page signs the owner out
