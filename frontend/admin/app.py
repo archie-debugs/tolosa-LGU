@@ -2151,7 +2151,7 @@ def main(page: ft.Page, session=None):
         return build_announcements_view(page, surface_card, backend_api)
 
     def settings_view():
-        # Super Administrators and Employees each get their own Settings page; any other role gets none.
+        # Administrators and Employees each get their own Settings page; any other role gets none.
         # The backend still checks every call, so a tampered role only shows a page whose calls are refused.
         profile = load_current_profile(force=True)
         role = (current_user_role or "").strip().lower()

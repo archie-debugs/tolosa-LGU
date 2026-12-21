@@ -18,10 +18,12 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from ..core import DEFAULT_SYSTEM_SETTINGS, SYSTEM_SETTING_TYPES, get_current_admin_user, record_audit_log
-from ..authentication import get_current_user
+from ..authentication import get_current_user, owner_exists
 from ..database import get_db
 
 router = APIRouter()
+# Set by the System Owner (/owner/switches) once one exists; until then by Administrators here.
+OWNER_SWITCHES = ("maintenance_mode", "public_portal_enabled")
 
 
 # The smallest and largest value each number setting may have.
@@ -205,7 +207,7 @@ def get_system_settings(
     current_admin: models.User = Depends(get_current_admin_user),
 ):
     settings = _load_settings(db)
-    return {"settings": settings}
+    return {"settings": settings, "switches_with_owner": owner_exists(db)}
 
 
 @router.put("/system-settings")
@@ -218,32 +220,31 @@ def update_system_settings(
         raise HTTPException(status_code=400, detail="Settings payload must be an object")
 
     settings = _load_settings(db)
+    owner_has_switches = owner_exists(db)
     for key, value in payload.settings.items():
-        normalized = _coerce_setting_value(key, value)
-        settings[key] = normalized
-
-        existing = db.query(models.SystemSetting).filter(models.SystemSetting.key == key).first()
-        raw_value = normalized if SYSTEM_SETTING_TYPES[key] is str else json.dumps(normalized)
-        if existing is None:
-            db.add(models.SystemSetting(key=key, value=raw_value, category="system", description=f"System setting: {key}", updated_by=current_admin.username))
-        else:
-            existing.value = raw_value
-            existing.updated_by = current_admin.username
-            existing.category = "system"
-            existing.description = f"System setting: {key}"
-
-        record_audit_log(
-            db,
-            actor=current_admin.username,
-            action="SYSTEM_SETTINGS_UPDATED",
-            target_type="SystemSetting",
-            target_id=key,
-            details=f"Updated {key} to {raw_value}",
-            commit=False,
-        )
+        if owner_has_switches and key in OWNER_SWITCHES:
+            continue  # the owner's now; an older Settings page still sends them
+        settings[key] = store_setting(db, key, value, current_admin.username)
 
     db.commit()
     return {"message": "System settings updated", "settings": settings}
+
+
+def store_setting(db: Session, key: str, value, actor: str, action: str = "SYSTEM_SETTINGS_UPDATED"):
+    """Validate and save one system setting with its audit entry (not committed); returns the stored value."""
+    normalized = _coerce_setting_value(key, value)
+    existing = db.query(models.SystemSetting).filter(models.SystemSetting.key == key).first()
+    raw_value = normalized if SYSTEM_SETTING_TYPES[key] is str else json.dumps(normalized)
+    if existing is None:
+        db.add(models.SystemSetting(key=key, value=raw_value, category="system", description=f"System setting: {key}", updated_by=actor))
+    else:
+        existing.value = raw_value
+        existing.updated_by = actor
+        existing.category = "system"
+        existing.description = f"System setting: {key}"
+    record_audit_log(db, actor=actor, action=action, target_type="SystemSetting", target_id=key,
+                     details=f"Updated {key} to {raw_value}", commit=False)
+    return normalized
 
 
 LOGO_PIXELS = 256

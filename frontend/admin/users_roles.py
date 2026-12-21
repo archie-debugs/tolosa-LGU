@@ -357,7 +357,7 @@ def build_users_roles_table(
     compact=False,
 ):
     """The user accounts as a table, or on a `phone` as one card per user. `phone_check(user, "verified" | "unverified")`
-    is given only to Super Administrators."""
+    is given only to Administrators."""
 
     def actions_menu(user, first):
         menu = _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_reset_password_dialog, delete_user, unlock_user,

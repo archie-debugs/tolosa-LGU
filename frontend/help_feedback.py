@@ -79,10 +79,10 @@ HELP = {
                 "On the Security tab, Change password signs you out on every other device. Your role and office are set by an Administrator in Users & Roles.",
             ]),
             ("Share the system's link", [
-                "In Settings (the About tab for Super Administrators, Share for everyone else), Share the System shows the system's link and QR code. Anyone with either can open the system.",
+                "In Settings (the About tab for Administrators, Share for everyone else), Share the System shows the system's link and QR code. Anyone with either can open the system.",
                 "Copy link to paste it in a message, or Open QR image to save or print the code.",
             ]),
-            ("Configure the system (Super Administrators)", [
+            ("Configure the system (Administrators)", [
                 "On the System tab, System Configuration: set the names, Maintenance Mode, Public Portal Enabled, Session Timeout and Max Upload Size, then press Save system settings.",
                 "Public Portal Enabled off closes the public site; staff login and QR scanning stay open. Maintenance Mode only marks the system as under maintenance.",
                 "Document Retention: how long each type is kept after it is archived, or Permanent. Press Save retention periods. Nothing is deleted on its own.",

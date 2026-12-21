@@ -94,13 +94,13 @@ def test_users_and_roles_never_offers_the_owner_role():
     assert "System Owner" not in roles
 
 
-def test_maintenance_mode_admits_owners_and_administrators_only():
+def test_maintenance_mode_admits_only_owners_once_one_exists():
     with SessionLocal() as db:
         db.add(models.SystemSetting(key="maintenance_mode", value="true"))
         db.commit()
     assert client.post("/auth/login", data={"username": "clerk", "password": "pw123456"}).status_code != 200
     assert client.get("/auth/me", headers=headers("owner")).status_code == 200
-    assert client.get("/auth/me", headers=headers("boss")).status_code == 200
+    assert sign_in("boss").status_code == 401  # #210: the owner has the switch now (see test_owner_status.py)
 
 
 def test_the_first_owner_comes_from_the_environment_once(monkeypatch):

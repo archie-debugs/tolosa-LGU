@@ -1,4 +1,4 @@
-"""Settings: one page for Super Administrators and one for Employees.
+"""Settings: one page for Administrators and one for Employees.
 
 The backend decides what each role may do; these pages only show the controls the role can use.
 Nobody changes their own role, office or permissions here: an Administrator sets those in Users & Roles.
@@ -704,8 +704,11 @@ def _system_configuration_card(page, ui, api, files=None):
     """`files` (a PickerFiles) lets the official logo be changed; without it the logo is only shown."""
     values = dict(DEFAULT_SYSTEM_SETTINGS)
     message = ft.Text("", size=12, visible=False)
+    owner_switches = False  # once a System Owner exists, they set Maintenance Mode and Public portal
     try:
-        stored = api("GET", "/system-settings").get("settings") or {}
+        answer = api("GET", "/system-settings")
+        stored = answer.get("settings") or {}
+        owner_switches = bool(answer.get("switches_with_owner"))
         values.update({key: value for key, value in stored.items() if key in values})
     except Exception as exc:
         message.value = f"Unable to load system settings: {exc}"
@@ -797,8 +800,8 @@ def _system_configuration_card(page, ui, api, files=None):
                 "contact_email": (email.value or "").strip(),
                 "support_email": (support_email.value or "").strip(),
                 "support_phone": (support_phone.value or "").strip(),
-                "maintenance_mode": bool(maintenance.value),
-                "public_portal_enabled": bool(public_portal.value),
+                **({} if owner_switches else {"maintenance_mode": bool(maintenance.value),
+                                              "public_portal_enabled": bool(public_portal.value)}),
                 "session_timeout_minutes": int(str(session_timeout.value or "60").strip() or "60"),
                 "upload_max_size_mb": int(str(upload_size.value or "25").strip() or "25"),
                 "transit_overdue_hours": int(str(overdue_after.value or "24").strip() or "24"),
@@ -836,9 +839,11 @@ def _system_configuration_card(page, ui, api, files=None):
         ], spacing=12, run_spacing=12),
         _note(ui, "Who staff contact when the system has a problem. Everyone sees it in Settings → About."),
         group("Operational Controls"),
-        _toggle(ui, "Maintenance Mode", "While it is on, only Super Administrators can log in. Everyone else is "
+        *([_note(ui, f"Maintenance Mode is {'on' if values['maintenance_mode'] else 'off'} and the Public portal is "
+                     f"{'open' if values['public_portal_enabled'] else 'closed'}. The System Owner sets both.")] if owner_switches else [
+        _toggle(ui, "Maintenance Mode", "While it is on, only Administrators can log in. Everyone else is "
                                        "signed out at their next click, and the public homepage says so.", maintenance),
-        _toggle(ui, "Public Portal Enabled", "Whether the public homepage and document tracking are open.", public_portal),
+        _toggle(ui, "Public Portal Enabled", "Whether the public homepage and document tracking are open.", public_portal)]),
         group("Tracking Deadlines"),
         ft.Row([_field(ui, "Overdue after", overdue_after, width=200)], wrap=True),
         _note(ui, "A document sent to another office and not yet received counts as overdue after this long. "

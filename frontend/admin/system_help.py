@@ -44,7 +44,7 @@ SCREENS_FOR = {
     "Export the audit log": {"Audit Logs"},
     "Change your profile, picture and password": {"Settings", "My Account"},
     "Share the system's link": {"Settings"},
-    "Configure the system (Super Administrators)": {"Settings"},
+    "Configure the system (Administrators)": {"Settings"},
 }
 ARTICLES = [{"title": title, "steps": steps, "screens": SCREENS_FOR.get(title, set())} for title, steps in HELP["staff"]["guides"]]
 # Newest first; add a line here when a change reaches the staff.
@@ -97,7 +97,7 @@ TOURS = {
         (A.center, "Hold", "What your office has right now. Search by tracking number or title, then Pass on to send one to "
                            "the next office."),
         (A.bottom_center, "Passed on", "Sent and not yet received? Cancel handoff calls it back. Track shows where it went. "
-                                       "Super Administrators pick any office from All offices to watch it, read-only."),
+                                       "Administrators pick any office from All offices to watch it, read-only."),
     ],
     # The Office Dashboard before an office is picked: the Administrator's list of every office.
     ALL_OFFICES: [

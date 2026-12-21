@@ -3,7 +3,7 @@
 Every request to the backend carries OWNER_CONSOLE_KEY (X-Owner-Console), which only programs on this PC
 know: that is what lets an owner sign in at all, so a password and Gmail alone are useless from outside.
 It listens on 127.0.0.1 unless OWNER_FRONTEND_HOST says otherwise (e.g. this PC's Tailscale address).
-The owner screens come in #210; for now a signed-in owner sees who they are and can log out.
+Once signed in, the owner's screens are in frontend/owner/shell.py.
 """
 import os
 import sys
@@ -26,6 +26,7 @@ if not hasattr(ft, "Icons"):
 if not hasattr(ft, "Button"):  # the shared dialogs' module expects it (the staff app sets a fuller one)
     ft.Button = ft.FilledButton
 from frontend.admin.two_step import login_needs_google, open_second_step_dialog, open_verify_gmail_dialog  # noqa: E402
+from frontend.owner.shell import build_shell  # noqa: E402
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8001").rstrip("/")
 OWNER_KEY = os.getenv("OWNER_CONSOLE_KEY", "").strip()
@@ -42,6 +43,7 @@ def detail_of(response, default):
 
 def main(page: ft.Page):
     page.title = "System Owner · SB Tolosa"
+    page.theme_mode = ft.ThemeMode.LIGHT  # its colours are for a light page; a dark browser washed the text out
     page.padding = 0
     page.bgcolor = "#f3eded"
     session = {}  # kept in memory only: reloading the page signs the owner out
@@ -70,19 +72,19 @@ def main(page: ft.Page):
             except requests.RequestException:
                 pass
         session.clear()
+        page.bgcolor = "#f3eded"
         show_login(notice)
 
     def signed_in(payload):
         session.update(payload)
-        me = api("GET", "/auth/me")
-        show(ft.Container(ft.Column([
-            ft.Icon(ft.Icons.SHIELD_OUTLINED, size=44, color=RED),
-            ft.Text(f"Signed in as {me.get('full_name') or me.get('username')}", size=22, weight=ft.FontWeight.BOLD),
-            ft.Text(f"{me.get('role')} · every Administrator was told you signed in.", color=ft.Colors.GREY_700),
-            ft.Text("The owner screens (status, Administrators, backups, settings, owner log) come next.", color=ft.Colors.GREY_700),
-            ft.OutlinedButton("Log out", icon=ft.Icons.LOGOUT, on_click=log_out),
-        ], spacing=12, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True),
-            alignment=ft.alignment.center, expand=True))
+        try:
+            me = api("GET", "/auth/me")
+        except Exception as ex:
+            return log_out(notice=str(ex))
+        page.bgcolor = "#f6f7fb"
+        shell = build_shell(page, api, me, log_out)
+        show(shell)
+        shell.data()  # load the status
 
     def verify_gmail(payload):
         """No owner screens until the Gmail is verified; verifying signs the owner out, then they log in with Google."""
