@@ -41,16 +41,28 @@ MAINTENANCE_MESSAGE = "The system is under maintenance. Please try again later."
 
 
 def maintenance_on(db: Session) -> bool:
-    """Maintenance Mode (Settings -> System): only System Owners and Administrators may log in or use the system."""
+    """Maintenance Mode: only System Owners may log in or use the system (see check_maintenance)."""
     raw = db.query(models.SystemSetting.value).filter(models.SystemSetting.key == "maintenance_mode").scalar()
     return str(raw).strip().lower() == "true"
 
 
+def owner_exists(db: Session) -> bool:
+    """An active System Owner account exists: from then on the owner, not the Administrators, has the
+    Maintenance Mode and Public portal switches (#210)."""
+    return db.query(models.User.id).filter(models.User.role == "System Owner", models.User.is_active.is_(True),
+                                           models.User.status == "Active").first() is not None
+
+
 def check_maintenance(db: Session, user: models.User) -> None:
-    # Older accounts may still say "admin" (core.LEGACY_ROLE_MAP; core imports this module, so not imported here).
-    # Administrators still get in until the switch moves to the owner's pages (#210), so turning it on can't lock them out.
-    if (user.role or "").strip().lower() not in {"system owner", "administrator", "super administrator", "admin"} and maintenance_on(db):
-        raise AccountNotAuthenticated(MAINTENANCE_MESSAGE)
+    """While Maintenance Mode is on only System Owners get in, and Administrators too while no owner exists,
+    so someone can always turn it off. Older accounts may still say "admin" (core.LEGACY_ROLE_MAP; core imports
+    this module, so not imported here)."""
+    role = (user.role or "").strip().lower()
+    if role == "system owner" or not maintenance_on(db):
+        return
+    if role in {"administrator", "super administrator", "admin"} and not owner_exists(db):
+        return
+    raise AccountNotAuthenticated(MAINTENANCE_MESSAGE)
 
 
 # The request's path, set by each app's middleware (remember_request_path), so a session that still has

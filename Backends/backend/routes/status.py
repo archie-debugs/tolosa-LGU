@@ -28,6 +28,11 @@ def system_health(
     db: Session = Depends(get_db),
     current_admin: models.User = Depends(get_current_admin_user),
 ):
+    return health_report(db, current_admin.username)
+
+
+def health_report(db: Session, username: str) -> dict:
+    """Database, storage, audit, backup, sign-in and maintenance, each operational, warning or unavailable."""
     maintenance_mode = False
     try:
         maintenance_setting = db.query(models.SystemSetting).filter(models.SystemSetting.key == "maintenance_mode").first()
@@ -83,7 +88,7 @@ def system_health(
         "backup": backup_health(),
         "authentication": {
             "status": "operational",
-            "detail": {"authenticated_user": current_admin.username},
+            "detail": {"authenticated_user": username},
         },
         "maintenance": {
             "status": _status_from_bool(not maintenance_mode),
