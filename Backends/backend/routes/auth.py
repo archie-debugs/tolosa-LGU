@@ -28,6 +28,7 @@ from ..core import (
     require_permission,
     require_user_management_permission,
     user_has_permission,
+    is_owner,
 )
 from ..authentication import check_maintenance, end_if_idle, google_step_applies, must_verify_gmail, get_current_user, get_current_user_for_user_management, oauth2_scheme, session_user
 from ..auth_jwt import create_access_token, create_refresh_token, decode_access_token, decode_refresh_token
@@ -36,6 +37,13 @@ from .council import POSITIONS as COUNCIL_POSITIONS
 router = APIRouter()
 
 OUTSIDE_OFFICE_ONLY = "Accounts in an outside office can only have office permissions."
+
+
+def managed_user(db: Session, user_id: int):
+    """The account Users & Roles may manage, or None. System Owner accounts are managed only by owners (#206),
+    so here they are not found at all."""
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    return None if is_owner(user) else user
 
 
 class UserUpdate(BaseModel):
@@ -305,7 +313,7 @@ def list_users(
     db: Session = Depends(get_db),
     current_admin: models.User = Depends(require_user_management_permission("view_users")),
 ):
-    users = db.query(models.User).order_by(models.User.id.asc()).all()
+    users = [user for user in db.query(models.User).order_by(models.User.id.asc()).all() if not is_owner(user)]
     return [
         {
             "id": user.id,
@@ -362,7 +370,7 @@ def update_user(
     db: Session = Depends(get_db),
     current_admin: models.User = Depends(require_user_management_permission("edit_users")),
 ):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -484,7 +492,7 @@ def delete_user(
     db: Session = Depends(get_db),
     current_admin: models.User = Depends(require_user_management_permission("delete_users")),
 ):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if normalize_user_role(user.role) == "Administrator":
@@ -524,7 +532,7 @@ def update_user_status(
     if normalized_status not in {"Active", "Inactive"}:
         raise HTTPException(status_code=400, detail="Status must be Active or Inactive")
 
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     require_permission(current_admin, "activate_users" if normalized_status == "Active" else "deactivate_users")
@@ -566,7 +574,7 @@ def reset_user_password(
     if payload.new_password != payload.confirm_password:
         raise HTTPException(status_code=400, detail="Passwords do not match")
 
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if normalize_user_role(user.role) == "Administrator" and normalize_user_role(current_admin.role) != "Administrator":
@@ -721,7 +729,7 @@ def unlock_user(
     db: Session = Depends(get_db),
     current_admin: models.User = Depends(get_current_admin_user),
 ):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     record_audit_log(
@@ -743,7 +751,7 @@ def check_user_phone(
     current_admin: models.User = Depends(get_current_admin_user),
 ):
     """An Administrator marks the number verified (after checking it with the user), or undoes that."""
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if not user.phone:
@@ -1044,7 +1052,7 @@ def list_my_logins(limit: int = 5, db: Session = Depends(get_db), current_user: 
 def list_user_logins(user_id: int, offset: int = 0, limit: int = 20, db: Session = Depends(get_db),
                      current_admin: models.User = Depends(get_current_admin_user)):
     """A user's whole login history, a page at a time, for an Administrator."""
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+    user = managed_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     return _login_history(db, user, offset, limit)
@@ -1064,6 +1072,7 @@ def list_active_sessions(
         models.UserSession.revoked_at.is_(None),
         models.UserSession.expires_at > now,
     ).order_by(models.UserSession.last_activity.desc()).all()
+    sessions = [session for session in sessions if not is_owner(session.user)]
     return [{
         "id": session.id,
         "session_id": session.session_id,
@@ -1082,7 +1091,7 @@ def revoke_session(
     current_admin: models.User = Depends(get_current_admin_user),
 ):
     session = db.query(models.UserSession).filter(models.UserSession.session_id == session_id).first()
-    if not session:
+    if not session or is_owner(session.user):
         raise HTTPException(status_code=404, detail="Session not found")
     if session.user and normalize_user_role(session.user.role) == "Administrator":
         raise HTTPException(status_code=403, detail="Administrator sessions cannot be revoked.")

@@ -103,63 +103,76 @@ def record_audit_log(
     return audit_log
 
 
-def ensure_default_super_admin_account() -> None:
-    """Create the first Administrator from INITIAL_ADMIN_USERNAME/INITIAL_ADMIN_PASSWORD.
+OWNER_ROLE = "System Owner"
 
-    Runs only while no active Administrator exists, and never modifies existing
+
+def _ensure_first_account(role, env_prefix, permissions, action) -> None:
+    """Create the first `role` account from <env_prefix>_USERNAME/<env_prefix>_PASSWORD.
+
+    Runs only while no active `role` account exists, and never modifies existing
     accounts, so it cannot reset a password or re-enable a deactivated user.
     """
     from .database import SessionLocal
 
     db = SessionLocal()
     try:
-        has_active_super_admin = db.query(models.User.id).filter(
-            models.User.role == "Administrator",
+        has_active = db.query(models.User.id).filter(
+            models.User.role == role,
             models.User.is_active.is_(True),
             models.User.status == "Active",
         ).first() is not None
-        if has_active_super_admin:
+        if has_active:
             return
 
-        username = os.getenv("INITIAL_ADMIN_USERNAME", "").strip()
-        password = os.getenv("INITIAL_ADMIN_PASSWORD", "")
+        username = os.getenv(f"{env_prefix}_USERNAME", "").strip()
+        password = os.getenv(f"{env_prefix}_PASSWORD", "")
         if not username or not password:
             print(
-                "WARNING: No active Administrator exists. Set INITIAL_ADMIN_USERNAME and "
-                "INITIAL_ADMIN_PASSWORD to create one at startup."
+                f"WARNING: No active {role} exists. Set {env_prefix}_USERNAME and "
+                f"{env_prefix}_PASSWORD to create one at startup."
             )
             return
         if len(password) < 8:
-            raise RuntimeError("INITIAL_ADMIN_PASSWORD must be at least 8 characters")
+            raise RuntimeError(f"{env_prefix}_PASSWORD must be at least 8 characters")
         if db.query(models.User.id).filter(models.User.username == username).first() is not None:
             raise RuntimeError(
-                f"INITIAL_ADMIN_USERNAME '{username}' already belongs to an account; "
+                f"{env_prefix}_USERNAME '{username}' already belongs to an account; "
                 "activate it or choose a different username"
             )
 
         db.add(models.User(
             username=username,
             hashed_password=get_password_hash(password),
-            role="Administrator",
-            permissions=str(["*"]),
+            role=role,
+            permissions=str(permissions),
             status="Active",
             is_active=True,
-            full_name="Initial Administrator",
+            full_name=f"Initial {role}",
         ))
         db.commit()
         record_audit_log(
             db,
             actor="System",
-            action="INITIAL_SUPER_ADMIN_CREATED",
+            action=action,
             target_type="User",
             target_id=username,
-            details="Initial Administrator created from environment configuration",
+            details=f"Initial {role} created from environment configuration",
         )
     finally:
         db.close()
 
 
-VALID_ROLES = {"Administrator", "Employee", "SB Member"}
+def ensure_default_super_admin_account() -> None:
+    _ensure_first_account("Administrator", "INITIAL_ADMIN", ["*"], "INITIAL_SUPER_ADMIN_CREATED")
+
+
+def ensure_default_owner_account() -> None:
+    """The first System Owner (#208), from INITIAL_OWNER_USERNAME/INITIAL_OWNER_PASSWORD."""
+    _ensure_first_account(OWNER_ROLE, "INITIAL_OWNER", [], "INITIAL_OWNER_CREATED")
+
+
+# The System Owner is not in DEFAULT_ROLE_PERMISSIONS, so Users & Roles never offers it.
+VALID_ROLES = {"Administrator", "Employee", "SB Member", OWNER_ROLE}
 LEGACY_ROLE_MAP = {
     "admin": "Administrator",
     "administrator": "Administrator",
@@ -418,7 +431,7 @@ def user_has_permission(user: models.User, permission: str) -> bool:
     role = normalize_user_role(getattr(user, "role", None))
     if role == "Administrator":
         return True
-    if role not in VALID_ROLES:
+    if role not in VALID_ROLES or role == OWNER_ROLE:  # owners do no office work, whatever is saved
         return False
     normalized_permission = normalize_permission_name(permission)
     if normalized_permission in OFFICE_WORKFLOW_PERMISSIONS and (
@@ -467,3 +480,14 @@ def require_permission(user: models.User, permission: str):
         return
     if not user_has_permission(user, permission):
         raise HTTPException(status_code=403, detail="Permission denied")
+
+
+def get_current_owner(current_user: models.User = Depends(get_current_user_for_user_management)):
+    """For owner-only routes (#206): System Owners only, never Administrators."""
+    if normalize_user_role(current_user.role) != OWNER_ROLE:
+        raise HTTPException(status_code=403, detail="System Owner access required")
+    return current_user
+
+
+def is_owner(user) -> bool:
+    return normalize_user_role(getattr(user, "role", None)) == OWNER_ROLE

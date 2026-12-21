@@ -14,7 +14,7 @@ load_dotenv()
 from .lan import refresh_development_public_urls
 from .authentication import remember_request_path
 from .database import engine, get_database_info
-from .core import ensure_default_super_admin_account
+from .core import ensure_default_owner_account, ensure_default_super_admin_account
 from .schema import run_database_migrations
 from .routes.auth import router as auth_router
 from .routes.status import router as status_router
@@ -89,6 +89,7 @@ app.middleware("http")(remember_request_path)  # sessions still verifying their 
 try:
     run_database_migrations()
     ensure_default_super_admin_account()
+    ensure_default_owner_account()
 except Exception as exc:
     raise RuntimeError(f"Startup initialization failed: {exc}") from exc
 
