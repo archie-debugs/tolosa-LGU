@@ -15,7 +15,7 @@ def reset_db(clerk_permissions):
     with SessionLocal() as db:
         for table in reversed(models.Base.metadata.sorted_tables):
             db.execute(table.delete())
-        for username, role, permissions in (("admin", "Super Administrator", ["*"]), ("clerk", "Employee", clerk_permissions)):
+        for username, role, permissions in (("admin", "Administrator", ["*"]), ("clerk", "Employee", clerk_permissions)):
             db.add(models.User(username=username, hashed_password=get_password_hash("pw123"), role=role,
                                permissions=str(permissions), status="Active", is_active=True))
         db.commit()

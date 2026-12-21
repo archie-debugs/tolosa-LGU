@@ -29,7 +29,7 @@ def setup():
 
         db.add_all([user(f"emp_{code.lower()}", office_id) for code, office_id in office_ids.items()] + [
             user("viewer_a", office_ids["A"], ["view_office_documents", "view_office_document_details"]),
-            user("admin", None, ["*"], role="Super Administrator"),
+            user("admin", None, ["*"], role="Administrator"),
         ])
         doc = models.Document(tracking_number="DOC-000001", title="Budget ordinance", status="Approved", priority="Medium",
                               qr_token="cancel-return-1", current_office="Office A", current_office_id=office_ids["A"])
@@ -126,7 +126,7 @@ def test_only_the_right_office_can_cancel_or_return(setup):
     assert post("return", "emp_c") == 403
     # Same office, without the permission for the step.
     assert post("cancel", "viewer_a") == 403
-    # A Super Administrator without an office monitors; the offices act.
+    # An Administrator without an office monitors; the offices act.
     assert post("cancel", "admin") == 403
     assert client.post("/documents/handoffs/999999/cancel", json={}, headers=headers["emp_a"]).status_code == 404
 

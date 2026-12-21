@@ -1,4 +1,4 @@
-"""Office Dashboard: an office's work queue, and the Super Administrator's overview of every office."""
+"""Office Dashboard: an office's work queue, and the Administrator's overview of every office."""
 
 from datetime import datetime
 
@@ -31,7 +31,7 @@ def build_office_queue_view(
     """What an office has to do: receive what was sent to it, pass on what it holds, chase what it sent.
 
     `api(method, path, **kwargs)` calls the main backend and returns parsed JSON or raises.
-    `office_id` is set when a Super Administrator monitors another office; that view is read-only.
+    `office_id` is set when an Administrator monitors another office; that view is read-only.
     An office opens only what it holds. Documents still to receive, sent and not yet received, or
     passed on get a Track button instead: where the document is and its trail, not its contents.
     `can_open_in_transit` (Super Administrators) opens them in full. Receiving is done by scanning
@@ -377,7 +377,7 @@ def build_office_queue_view(
 
 
 def build_office_overview_view(page, api, surface_card, open_office):
-    """Every active office's workload, for the Super Administrator. `open_office(office)` opens one."""
+    """Every active office's workload, for the Administrator. `open_office(office)` opens one."""
     widgets = TrackingWidgets(page)
     notice_text = ft.Text("", size=12, color=ft.Colors.RED_700, visible=False)
     rows_column = ft.Column(spacing=12, data="tour-offices-list")

@@ -22,7 +22,7 @@ def listing(client, headers, **params):
 
 def test_each_type_page_counts_only_its_own_documents():
     reset_db()
-    add_user("admin", "Super Administrator", ["*"])
+    add_user("admin", "Administrator", ["*"])
     with SessionLocal() as db:
         for n, (kind, status, category, public, archived) in enumerate(DOCUMENTS, start=1):
             db.add(models.Document(tracking_number=f"T-{n}", title=f"Doc {n}", document_type=kind, status=status,

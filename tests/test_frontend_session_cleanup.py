@@ -11,7 +11,7 @@ SPEC.loader.exec_module(MODULE)
 def test_clear_stale_session_state_resets_auth_state():
     state = {
         "current_user": "a",
-        "current_user_role": "Super Administrator",
+        "current_user_role": "Administrator",
         "current_user_permissions": ["*"],
         "runtime_token": "expired-token",
         "refresh_token": "expired-refresh",

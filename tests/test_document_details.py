@@ -14,7 +14,7 @@ OFFICE_PERMISSIONS = ["pass_office_documents", "view_office_documents", "scan_qr
 
 
 def setup_offices():
-    """Offices A, B and C, an employee in each, a Super Administrator assigned to A,
+    """Offices A, B and C, an employee in each, an Administrator assigned to A,
     and one document registered by Office A."""
     with SessionLocal() as db:
         for table in reversed(models.Base.metadata.sorted_tables):
@@ -28,7 +28,7 @@ def setup_offices():
                         role="Employee", permissions=str(OFFICE_PERMISSIONS), office_id=office_id, status="Active", is_active=True)
             for code, office_id in ids.items()
         ] + [
-            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Administrator",
                         permissions="['*']", office_id=ids["A"], status="Active", is_active=True),
         ])
         doc = models.Document(tracking_number="DOC-000001", title="Market ordinance", status="Approved", priority="High",

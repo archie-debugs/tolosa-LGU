@@ -92,7 +92,7 @@ def test_super_admin_opens_announcements_from_the_sidebar_and_saves_to_the_homep
     monkeypatch.setattr(admin_app.requests, "Session", BackendSession)
     client = TestClient(main.app)
     page = AppPage()
-    admin_app.main(page, session={**login(client, "admin"), "username": "admin", "role": "Super Administrator", "permissions": ["*"]})
+    admin_app.main(page, session={**login(client, "admin"), "username": "admin", "role": "Administrator", "permissions": ["*"]})
 
     click(sidebar_tile(page, "Announcements"))
     shown = [c for control in page.controls for c in walk(control)]

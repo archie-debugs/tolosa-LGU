@@ -24,7 +24,7 @@ def client():
         db.flush()
         perms = "['view_office_documents', 'view_office_document_details']"
         db.add_all([
-            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Administrator",
                         permissions="['*']", status="Active", is_active=True),
             models.User(username="rec", hashed_password=get_password_hash("pw123"), role="Employee",
                         permissions=perms, status="Active", is_active=True, office_id=records.id),

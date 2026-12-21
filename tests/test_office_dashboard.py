@@ -30,7 +30,7 @@ def setup_offices():
                         permissions=str(OFFICE_PERMISSIONS), office_id=office_id, status="Active", is_active=True)
             for code, office_id in office_ids.items()
         ] + [
-            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Administrator",
                         permissions="['*']", office_id=office_ids["A"], status="Active", is_active=True),
         ])
         documents = [

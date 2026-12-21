@@ -19,8 +19,8 @@ def reset_db():
         for table in reversed(models.Base.metadata.sorted_tables):
             db.execute(table.delete())
         for username, role, permissions in (
-            ("admin", "Super Administrator", ["*"]),
-            ("admin2", "Super Administrator", ["*"]),
+            ("admin", "Administrator", ["*"]),
+            ("admin2", "Administrator", ["*"]),
             ("clerk", "Employee", ["view_documents", "search_documents"]),
             ("member", "SB Member", ["view_documents"]),
         ):
@@ -52,10 +52,10 @@ def test_super_administrator_sessions_cannot_be_revoked():
 
     for username in ("admin", "admin2"):
         target = session_of(client, admin, username)
-        assert target["role"] == "Super Administrator"
+        assert target["role"] == "Administrator"
         response = client.post(f"/auth/sessions/{target['session_id']}/revoke", headers=admin)
         assert response.status_code == 403
-        assert response.json()["detail"] == "Super Administrator sessions cannot be revoked."
+        assert response.json()["detail"] == "Administrator sessions cannot be revoked."
 
     assert client.get("/auth/me", headers=admin).status_code == 200
     assert client.get("/auth/me", headers=other_admin).status_code == 200

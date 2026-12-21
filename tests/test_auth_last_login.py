@@ -30,7 +30,7 @@ def seed_users():
         admin = models.User(
             username="adminuser",
             hashed_password=get_password_hash("adminpass"),
-            role="Super Administrator",
+            role="Administrator",
             permissions="['*']",
             status="Active",
             is_active=True,

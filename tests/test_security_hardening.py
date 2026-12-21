@@ -146,7 +146,7 @@ def test_deactivation_revokes_existing_sessions_and_tokens():
         db.add(models.User(
             username="admin",
             hashed_password=get_password_hash("pw123"),
-            role="Super Administrator",
+            role="Administrator",
             permissions="['*']",
             status="Active",
             is_active=True,
@@ -204,7 +204,7 @@ def test_initial_admin_is_created_once_from_environment_and_never_reset(monkeypa
     ensure_default_super_admin_account()
     with SessionLocal() as db:
         admin = db.query(models.User).filter_by(username="first-admin").one()
-        assert normalize_user_role(admin.role) == "Super Administrator"
+        assert normalize_user_role(admin.role) == "Administrator"
         admin.hashed_password = get_password_hash("changed-by-admin")
         db.commit()
         assert db.query(models.User).filter_by(username="a").first() is None

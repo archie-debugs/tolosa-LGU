@@ -261,7 +261,7 @@ def main(page: ft.Page, session=None):
 
     def has_permission(permission):
         normalized_role = (current_user_role or "").strip().lower()
-        if normalized_role == "super administrator":
+        if normalized_role == "administrator":
             return True
         raw_permissions = current_user_permissions or []
         if isinstance(raw_permissions, str):
@@ -285,7 +285,7 @@ def main(page: ft.Page, session=None):
 
     def can_pass_office_document():
         return (
-            (is_employee() or (current_user_role or "").strip().lower() == "super administrator")
+            (is_employee() or (current_user_role or "").strip().lower() == "administrator")
             and has_permission("pass_office_documents")
         )
 
@@ -2155,7 +2155,7 @@ def main(page: ft.Page, session=None):
         # The backend still checks every call, so a tampered role only shows a page whose calls are refused.
         profile = load_current_profile(force=True)
         role = (current_user_role or "").strip().lower()
-        if role == "super administrator":
+        if role == "administrator":
             return build_super_admin_settings_view(
                 page,
                 api=backend_api,
@@ -2317,10 +2317,10 @@ def main(page: ft.Page, session=None):
             lambda item=None: open_edit_user_dialog(item or visible_users[0] if visible_users else {}),
             lambda item=None: open_reset_password_dialog(item or visible_users[0] if visible_users else {}),
             lambda item=None: delete_user(item or visible_users[0] if visible_users else {}),
-            unlock_user=unlock_user if current_user_role == "Super Administrator" else None,
+            unlock_user=unlock_user if current_user_role == "Administrator" else None,
             phone=is_phone(page),
-            phone_check=phone_check if current_user_role == "Super Administrator" else None,
-            login_history=show_login_history if current_user_role == "Super Administrator" else None,
+            phone_check=phone_check if current_user_role == "Administrator" else None,
+            login_history=show_login_history if current_user_role == "Administrator" else None,
             compact=preferences.compact(page),
         )
         office_table_holder.content = build_offices_table(
@@ -2353,7 +2353,7 @@ def main(page: ft.Page, session=None):
             ft.dropdown.Option("Employee"),
             ft.dropdown.Option(OFFICE_USER),
             ft.dropdown.Option("SB Member"),
-            ft.dropdown.Option("Super Administrator"),
+            ft.dropdown.Option("Administrator"),
         ],
         value="All",
         on_change=update_users_role_view,
@@ -2472,7 +2472,7 @@ def main(page: ft.Page, session=None):
             edit_office=open_edit_office_dialog,
             view_office_users=open_view_office_users_dialog,
             office_table_holder=office_table_holder,
-            unlock_user=unlock_user if current_user_role == "Super Administrator" else None,
+            unlock_user=unlock_user if current_user_role == "Administrator" else None,
             page_size_filter=user_page_size,
             pager=user_pager,
             count_text=user_count_text,
@@ -2894,9 +2894,9 @@ def main(page: ft.Page, session=None):
 
         active = status.strip().lower() == "active"
         status_chip = widgets.chip(status, ft.Colors.GREEN_700 if active else ft.Colors.RED_700)
-        if role == "Super Administrator":
+        if role == "Administrator":
             access = [widgets.chip("Full system access", ft.Colors.BLUE_700),
-                      widgets.hint("Every permission is always on for a Super Administrator.")]
+                      widgets.hint("Every permission is always on for an Administrator.")]
         else:
             if role == "SB Member":
                 keys = ["view_documents", "search_documents", "filter_documents", "view_document_details",
@@ -3001,7 +3001,7 @@ def main(page: ft.Page, session=None):
         full_name = ft.TextField(value=user.get("full_name", ""), hint_text="e.g. Juan Dela Cruz", **field_style)
         username = ft.TextField(value=user.get("username", ""), hint_text="Used to sign in", **field_style)
         email = ft.TextField(value=user.get("email", ""), hint_text="name@example.com", **field_style)
-        is_super_admin = user.get("role") == "Super Administrator"
+        is_super_admin = user.get("role") == "Administrator"
         edit_office_options = list(office_options)
         current_office = next(
             (item for item in office_management_data if item.get("id") == user.get("office_id")),
@@ -3016,7 +3016,7 @@ def main(page: ft.Page, session=None):
         office_user = is_office_user(user)
         role_choice = ft.Dropdown(
             value=user.get("role", "Employee"),
-            options=[ft.dropdown.Option("Employee"), ft.dropdown.Option("SB Member"), ft.dropdown.Option("Super Administrator")],
+            options=[ft.dropdown.Option("Employee"), ft.dropdown.Option("SB Member"), ft.dropdown.Option("Administrator")],
             autofocus=False,
             disabled=is_super_admin,
             **field_style,
@@ -3088,8 +3088,8 @@ def main(page: ft.Page, session=None):
         def render_permission_cards(_=None):
             sb_position_block.visible = role_choice.value == "SB Member"
             permission_cards.controls.clear()
-            if role_choice.value == "Super Administrator":
-                permission_cards.controls.append(widgets.hint("Full system access. Super Administrator permissions cannot be reduced here."))
+            if role_choice.value == "Administrator":
+                permission_cards.controls.append(widgets.hint("Full system access. Administrator permissions cannot be reduced here."))
             elif role_choice.value == "SB Member":
                 permission_cards.controls.append(widgets.hint("SB Members get read-only access: " + ", ".join(SB_MEMBER_PERMISSIONS) + "."))
             else:
@@ -3216,7 +3216,7 @@ def main(page: ft.Page, session=None):
                     _labelled(widgets, office_choice, "Department/Office", ft.Icons.APARTMENT, col=half),
                     _labelled(widgets, status_choice, "Account status", ft.Icons.TOGGLE_ON_OUTLINED, col=half),
                 ], spacing=14, run_spacing=12),
-                *([widgets.hint("A Super Administrator's role can't be changed here.")] if is_super_admin else []),
+                *([widgets.hint("An Administrator's role can't be changed here.")] if is_super_admin else []),
             ]),
             _section(widgets, ft.Icons.SHIELD_OUTLINED, "Permissions", [permission_cards]),
             error_message.box,
@@ -3797,10 +3797,10 @@ def main(page: ft.Page, session=None):
                 ft.Column([widgets.hint(label), ft.Text(session_time(item.get(key)), size=13, color=widgets.body_color())], spacing=2, width=160)
                 for label, key in (("Created", "created_at"), ("Last activity", "last_activity"), ("Expires", "expires_at"))
             ]
-            if item.get("role") == "Super Administrator":
+            if item.get("role") == "Administrator":
                 action = ft.Container(
                     widgets.chip("Protected", widgets.accent()),
-                    tooltip="Super Administrator sessions cannot be revoked.",
+                    tooltip="Administrator sessions cannot be revoked.",
                 )
             else:
                 action = ft.OutlinedButton(
@@ -3895,7 +3895,7 @@ def main(page: ft.Page, session=None):
                 ft.Column([
                     widgets.card_title(
                         "Signed-in sessions", ft.Icons.DEVICES_OUTLINED,
-                        subtitle="Super Administrator sessions are protected and cannot be revoked.",
+                        subtitle="Administrator sessions are protected and cannot be revoked.",
                         trailing=count_text,
                     ),
                     notice,
@@ -3949,7 +3949,7 @@ def main(page: ft.Page, session=None):
             nonlocal current_user, current_user_role, current_user_permissions, runtime_token, refresh_token
             runtime_token = payload.get("access_token")
             refresh_token = payload.get("refresh_token")
-            role = (payload.get("role") or "Super Administrator").strip()
+            role = (payload.get("role") or "Administrator").strip()
             current_user = payload.get("username")
             current_user_role = role
             current_user_permissions = payload.get("permissions") or []
@@ -3971,7 +3971,7 @@ def main(page: ft.Page, session=None):
                 return
             open_first_page()
             show_retention_popup()
-            if role not in {"Super Administrator", "Employee", "SB Member"}:
+            if role not in {"Administrator", "Employee", "SB Member"}:
                 page.snack_bar = ft.SnackBar(ft.Text("Your account is not approved for access yet."), open=True)
                 page.update()
 
@@ -4111,7 +4111,7 @@ def main(page: ft.Page, session=None):
         return build_office_overview_view(page, backend_api, surface_card, open_office)
 
     def office_dashboard_view():
-        if (current_user_role or "").strip().lower() == "super administrator":
+        if (current_user_role or "").strip().lower() == "administrator":
             if selected_monitoring_office is not None:
                 return office_monitoring_view(selected_monitoring_office)
             return office_overview_view()
@@ -4143,7 +4143,7 @@ def main(page: ft.Page, session=None):
             ),
             can_pass=can_pass_office_document(),
             can_view_details=has_permission("view_office_document_details"),
-            can_open_in_transit=(current_user_role or "").strip().lower() == "super administrator",
+            can_open_in_transit=(current_user_role or "").strip().lower() == "administrator",
             can_search=has_permission("search_office_documents"),
             open_details=lambda doc: show_document_details(doc, allow_pass=True),
             open_pass=open_pass_document_dialog,
@@ -4166,7 +4166,7 @@ def main(page: ft.Page, session=None):
         # order; the shell draws a header whenever the section changes and pins
         # the "Account" section to the bottom of the sidebar.
         items = []
-        is_super_admin = current_user_role == "Super Administrator"
+        is_super_admin = current_user_role == "Administrator"
 
         # Overview
         if is_employee() and has_permission("view_office_documents"):
@@ -4245,7 +4245,7 @@ def main(page: ft.Page, session=None):
             runtime_token = saved_access
             refresh_token = saved_refresh
             current_user = saved_user
-            current_user_role = saved_role or "Super Administrator"
+            current_user_role = saved_role or "Administrator"
             try:
                 current_user_permissions = json.loads(saved_permissions) if saved_permissions else []
             except Exception:

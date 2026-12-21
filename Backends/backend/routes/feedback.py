@@ -2,7 +2,7 @@
 
 Anyone logged in sends through POST /feedback; a public visitor through POST /public/feedback (rate
 limited). A screenshot goes up first through the public upload slot with purpose "feedback". Only the
-Super Admin lists feedback, opens screenshots and marks it Read or Resolved.
+Administrator lists feedback, opens screenshots and marks it Read or Resolved.
 """
 
 import os
@@ -55,8 +55,8 @@ def view(item: models.Feedback) -> dict:
 
 
 def _super_admin(user: models.User):
-    if normalize_user_role(getattr(user, "role", None)) != "Super Administrator":
-        raise HTTPException(status_code=403, detail="Only the Super Admin can read feedback.")
+    if normalize_user_role(getattr(user, "role", None)) != "Administrator":
+        raise HTTPException(status_code=403, detail="Only the Administrator can read feedback.")
 
 
 def _store_screenshot(db: Session, tmp_name: str) -> tuple[str, str]:

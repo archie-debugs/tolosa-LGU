@@ -30,7 +30,7 @@ def client(tmp_path, monkeypatch):
             models.Category(name="Health"),
             models.DocumentType(name="Ordinance"),
             models.Office(name="Office A"),
-            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Administrator",
                         permissions="['*']", status="Active", is_active=True),
             models.User(username="member", hashed_password=get_password_hash("pw123"), role="SB Member",
                         permissions="['view_documents', 'download_documents']", status="Active", is_active=True),

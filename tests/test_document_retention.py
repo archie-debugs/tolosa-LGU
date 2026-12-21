@@ -24,7 +24,7 @@ def client():
         db.add(records)
         db.flush()
         db.add_all([
-            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Administrator",
                         permissions="['*']", status="Active", is_active=True),
             # An office employee who may delete archived documents sees retention notices too.
             models.User(username="clerk", hashed_password=get_password_hash("pw123"), role="Employee",

@@ -66,7 +66,7 @@ def open_edit_profile_dialog(page, dialog, api, profile, *, on_saved=None):
             ]),
             ft.Row(
                 [ft.Icon(ft.Icons.INFO_OUTLINE, size=16, color=ui.muted_color()),
-                 ft.Text("Your username, role and office are managed by the Super Admin.", size=11, color=ui.muted_color(), expand=True)],
+                 ft.Text("Your username, role and office are managed by the Administrator.", size=11, color=ui.muted_color(), expand=True)],
                 spacing=8,
             ),
             ft.Row(

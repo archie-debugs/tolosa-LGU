@@ -23,7 +23,7 @@ def client():
         for table in reversed(models.Base.metadata.sorted_tables):
             db.execute(table.delete())
         db.add_all([
-            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Administrator",
                         permissions="['*']", status="Active", is_active=True),
             models.User(username="clerk", hashed_password=get_password_hash("pw123"), role="Employee",
                         permissions="['view_documents']", status="Active", is_active=True),

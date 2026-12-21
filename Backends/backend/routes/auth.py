@@ -145,10 +145,10 @@ def validate_reset_password(password: str, username: str | None = None) -> str:
 
 
 def _check_grantable(admin: models.User, role: str, permissions, already=()) -> None:
-    """Who may give what: "*" belongs to the Super Administrator role alone, and anyone else
+    """Who may give what: "*" belongs to the Administrator role alone, and anyone else
     may only give permissions they have themselves (those the account already had are kept)."""
-    if role != "Super Administrator" and "*" in permissions:
-        raise HTTPException(status_code=400, detail="All permissions (*) come only with the Super Administrator role")
+    if role != "Administrator" and "*" in permissions:
+        raise HTTPException(status_code=400, detail="All permissions (*) come only with the Administrator role")
     beyond = sorted(set(permissions) - set(already) - {"*"})
     if beyond and not user_has_permission(admin, "manage_permissions"):
         raise HTTPException(status_code=403, detail="You need the Manage Permissions permission to give permissions")
@@ -204,7 +204,7 @@ async def register_user(
         raise HTTPException(status_code=400, detail=PHONE_HELP)
     validate_reset_password(password, username)
     normalized_role = normalize_user_role(role)
-    if normalized_role not in {"Super Administrator", "Employee", "SB Member"}:
+    if normalized_role not in {"Administrator", "Employee", "SB Member"}:
         raise HTTPException(status_code=400, detail="Invalid role")
     sb_position = _sb_position(normalized_role, data.get("sb_position"))
 
@@ -214,8 +214,8 @@ async def register_user(
 
     office = None
     if office_id not in (None, ""):
-        if normalize_user_role(current_admin.role) != "Super Administrator":
-            raise HTTPException(status_code=403, detail="Only a Super Administrator can assign an office")
+        if normalize_user_role(current_admin.role) != "Administrator":
+            raise HTTPException(status_code=403, detail="Only an Administrator can assign an office")
         try:
             office = db.query(models.Office).filter(models.Office.id == int(office_id)).first()
         except (TypeError, ValueError):
@@ -234,9 +234,9 @@ async def register_user(
         permission_list = []
     else:
         permission_list = get_default_permissions_for_role(normalized_role)
-    if normalized_role == "Super Administrator":
-        if normalize_user_role(current_admin.role) != "Super Administrator":
-            raise HTTPException(status_code=403, detail="Only a Super Administrator can create a Super Administrator")
+    if normalized_role == "Administrator":
+        if normalize_user_role(current_admin.role) != "Administrator":
+            raise HTTPException(status_code=403, detail="Only an Administrator can create an Administrator")
         permission_list = ["*"]
     elif outside_office:
         if not set(permission_list) <= OFFICE_WORKFLOW_PERMISSIONS:
@@ -244,7 +244,7 @@ async def register_user(
     elif normalized_role == "Employee" and not is_office_user(normalized_role, office_id, permission_list):
         permission_list = sorted(set(permission_list) | EMPLOYEE_BASE_PERMISSIONS)
 
-    if normalized_role != "Super Administrator" and "permissions" in data:
+    if normalized_role != "Administrator" and "permissions" in data:
         _check_grantable(current_admin, normalized_role, permission_list, already=EMPLOYEE_BASE_PERMISSIONS)
 
     try:
@@ -367,11 +367,11 @@ def update_user(
         raise HTTPException(status_code=404, detail="User not found")
 
     normalized_role = normalize_user_role(payload.role)
-    target_is_super_admin = normalize_user_role(user.role) == "Super Administrator"
-    if target_is_super_admin and normalize_user_role(current_admin.role) != "Super Administrator":
-        raise HTTPException(status_code=403, detail="Only a Super Administrator can modify a Super Administrator account")
-    if target_is_super_admin and normalized_role != "Super Administrator":
-        raise HTTPException(status_code=400, detail="A Super Administrator role cannot be removed through user editing")
+    target_is_super_admin = normalize_user_role(user.role) == "Administrator"
+    if target_is_super_admin and normalize_user_role(current_admin.role) != "Administrator":
+        raise HTTPException(status_code=403, detail="Only an Administrator can modify an Administrator account")
+    if target_is_super_admin and normalized_role != "Administrator":
+        raise HTTPException(status_code=400, detail="An Administrator role cannot be removed through user editing")
     if not target_is_super_admin and normalized_role not in {"Employee", "SB Member"}:
         raise HTTPException(status_code=400, detail="Invalid role")
     normalized_status = payload.status.strip().capitalize()
@@ -407,8 +407,8 @@ def update_user(
     office_changed = next_office_id != user.office_id
     office = user.office if not office_changed else None
     if office_changed:
-        if normalize_user_role(current_admin.role) != "Super Administrator":
-            raise HTTPException(status_code=403, detail="Only a Super Administrator can change an office assignment")
+        if normalize_user_role(current_admin.role) != "Administrator":
+            raise HTTPException(status_code=403, detail="Only an Administrator can change an office assignment")
         if next_office_id is not None:
             office = db.query(models.Office).filter(models.Office.id == next_office_id).first()
             if not office:
@@ -487,16 +487,16 @@ def delete_user(
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    if normalize_user_role(user.role) == "Super Administrator":
-        if normalize_user_role(current_admin.role) != "Super Administrator":
-            raise HTTPException(status_code=403, detail="Only a Super Administrator can delete a Super Administrator account")
+    if normalize_user_role(user.role) == "Administrator":
+        if normalize_user_role(current_admin.role) != "Administrator":
+            raise HTTPException(status_code=403, detail="Only an Administrator can delete an Administrator account")
         active_super_admins = db.query(models.User).filter(
-            models.User.role == "Super Administrator",
+            models.User.role == "Administrator",
             models.User.is_active.is_(True),
             models.User.status == "Active",
         ).count()
         if user.is_active and user.status == "Active" and active_super_admins <= 1:
-            raise HTTPException(status_code=400, detail="The final active Super Administrator cannot be deleted")
+            raise HTTPException(status_code=400, detail="The final active Administrator cannot be deleted")
 
     username = user.username
     db.query(models.UserSession).filter(models.UserSession.user_id == user_id).delete(synchronize_session=False)
@@ -528,17 +528,17 @@ def update_user_status(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     require_permission(current_admin, "activate_users" if normalized_status == "Active" else "deactivate_users")
-    if normalize_user_role(user.role) == "Super Administrator":
-        if normalize_user_role(current_admin.role) != "Super Administrator":
-            raise HTTPException(status_code=403, detail="Only a Super Administrator can modify a Super Administrator account")
-    if normalize_user_role(user.role) == "Super Administrator" and normalized_status == "Inactive":
+    if normalize_user_role(user.role) == "Administrator":
+        if normalize_user_role(current_admin.role) != "Administrator":
+            raise HTTPException(status_code=403, detail="Only an Administrator can modify an Administrator account")
+    if normalize_user_role(user.role) == "Administrator" and normalized_status == "Inactive":
         active_super_admins = db.query(models.User).filter(
-            models.User.role == "Super Administrator",
+            models.User.role == "Administrator",
             models.User.is_active.is_(True),
             models.User.status == "Active",
         ).count()
         if user.status == "Active" and user.is_active and active_super_admins <= 1:
-            raise HTTPException(status_code=400, detail="The final active Super Administrator cannot be deactivated")
+            raise HTTPException(status_code=400, detail="The final active Administrator cannot be deactivated")
 
     user.status = normalized_status
     user.is_active = normalized_status == "Active"
@@ -569,8 +569,8 @@ def reset_user_password(
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    if normalize_user_role(user.role) == "Super Administrator" and normalize_user_role(current_admin.role) != "Super Administrator":
-        raise HTTPException(status_code=403, detail="Only a Super Administrator can reset a Super Administrator password")
+    if normalize_user_role(user.role) == "Administrator" and normalize_user_role(current_admin.role) != "Administrator":
+        raise HTTPException(status_code=403, detail="Only an Administrator can reset an Administrator password")
     password = validate_reset_password(payload.new_password, user.username)
 
     user.hashed_password = get_password_hash(password)
@@ -624,7 +624,7 @@ def update_my_account(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """Change your own name, email and phone. Username, role, office and permissions stay with the Super Admin."""
+    """Change your own name, email and phone. Username, role, office and permissions stay with the Administrator."""
     full_name = (payload.full_name or "").strip()
     email = (payload.email or "").strip()
     if not full_name:
@@ -742,7 +742,7 @@ def check_user_phone(
     db: Session = Depends(get_db),
     current_admin: models.User = Depends(get_current_admin_user),
 ):
-    """A Super Administrator marks the number verified (after checking it with the user), or undoes that."""
+    """An Administrator marks the number verified (after checking it with the user), or undoes that."""
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -1036,14 +1036,14 @@ def _login_history(db, user, offset, limit):
 
 @router.get("/auth/me/logins")
 def list_my_logins(limit: int = 5, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    """Your latest sign-ins and failed attempts; a Super Administrator sees the whole list in Users & Roles."""
+    """Your latest sign-ins and failed attempts; an Administrator sees the whole list in Users & Roles."""
     return _login_history(db, current_user, 0, limit)
 
 
 @router.get("/auth/users/{user_id}/logins")
 def list_user_logins(user_id: int, offset: int = 0, limit: int = 20, db: Session = Depends(get_db),
                      current_admin: models.User = Depends(get_current_admin_user)):
-    """A user's whole login history, a page at a time, for a Super Administrator."""
+    """A user's whole login history, a page at a time, for an Administrator."""
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -1084,8 +1084,8 @@ def revoke_session(
     session = db.query(models.UserSession).filter(models.UserSession.session_id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    if session.user and normalize_user_role(session.user.role) == "Super Administrator":
-        raise HTTPException(status_code=403, detail="Super Administrator sessions cannot be revoked.")
+    if session.user and normalize_user_role(session.user.role) == "Administrator":
+        raise HTTPException(status_code=403, detail="Administrator sessions cannot be revoked.")
     if not session.revoked_at:
         session.revoked_at = datetime.now(timezone.utc)
         session.revoke_reason = "administrator_revocation"

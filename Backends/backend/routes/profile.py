@@ -102,7 +102,7 @@ def start_google_verification(current_user: models.User = Depends(get_current_us
     """The Google sign-in link that verifies your email; it works for STATE_MINUTES minutes."""
     google = _google()
     if google is None:
-        raise HTTPException(status_code=503, detail="Verifying with Google isn't set up on this server yet. Tell a Super Administrator.")
+        raise HTTPException(status_code=503, detail="Verifying with Google isn't set up on this server yet. Tell an Administrator.")
     if is_temporary_email(current_user.email) or not current_user.email:
         raise HTTPException(status_code=400, detail="First change the temporary email to your own Gmail or Google address (Edit profile).")
     if current_user.email_verified_at is not None:

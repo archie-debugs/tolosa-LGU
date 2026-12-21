@@ -21,7 +21,7 @@ def client():
             models.User(username="ana", full_name="Ana Bautista", email="ana@example.com",
                         hashed_password=get_password_hash("pw123456"), role="Employee",
                         permissions="['view_documents']", status="Active", is_active=True, office_id=treasury.id),
-            models.User(username="admin", hashed_password=get_password_hash("pw123456"), role="Super Administrator",
+            models.User(username="admin", hashed_password=get_password_hash("pw123456"), role="Administrator",
                         permissions="['*']", status="Active", is_active=True),
         ])
         db.commit()
@@ -63,7 +63,7 @@ def test_me_without_an_office_or_full_name(client):
 
     assert body["office"] is None
     assert body["full_name"] is None
-    assert body["role"] == "Super Administrator"
+    assert body["role"] == "Administrator"
 
 
 def test_me_requires_a_signed_in_user(client):
@@ -152,7 +152,7 @@ def test_update_me_validates_name_and_email(client, payload, message):
 
 def test_update_me_cannot_change_role_office_or_username(client):
     response = update_me(client, headers_for(client), full_name="Ana", email="ana@example.com",
-                         role="Super Administrator", username="boss", office_id=None, permissions=["*"])
+                         role="Administrator", username="boss", office_id=None, permissions=["*"])
 
     assert response.status_code == 200, response.text
     with SessionLocal() as db:

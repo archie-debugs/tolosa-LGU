@@ -826,7 +826,7 @@ def _duplicate_reason(documents: list[models.Document]) -> str:
 def _registration_office(db: Session, current_user: models.User, office_id=None, office_name: str | None = None) -> models.Office | None:
     """The office a new document starts in.
 
-    Employees register only into their own office. A Super Admin may choose any active
+    Employees register only into their own office. An Administrator may choose any active
     office and otherwise uses their own. Offices are never created here.
     """
     requested = None
@@ -840,9 +840,9 @@ def _registration_office(db: Session, current_user: models.User, office_id=None,
         requested = db.query(models.Office).filter(func.lower(models.Office.name) == office_name.strip().lower()).first()
 
     own_office_id = getattr(current_user, "office_id", None)
-    if normalize_user_role(getattr(current_user, "role", None)) != "Super Administrator":
+    if normalize_user_role(getattr(current_user, "role", None)) != "Administrator":
         if own_office_id is None:
-            raise HTTPException(status_code=403, detail="Your account is not assigned to an office. Ask the Super Admin to assign one before registering documents.")
+            raise HTTPException(status_code=403, detail="Your account is not assigned to an office. Ask the Administrator to assign one before registering documents.")
         if asked and (requested is None or requested.id != own_office_id):
             raise HTTPException(status_code=403, detail="You can only register documents into your own office.")
         return db.get(models.Office, own_office_id)
@@ -1033,7 +1033,7 @@ def registration_options(db: Session = Depends(get_db), current_user: models.Use
     """What the registration form may offer this user: offices, categories and document types."""
     require_permission(current_user, "register_documents")
     own_office_id = getattr(current_user, "office_id", None)
-    if normalize_user_role(getattr(current_user, "role", None)) == "Super Administrator":
+    if normalize_user_role(getattr(current_user, "role", None)) == "Administrator":
         offices = db.query(models.Office).filter(models.Office.is_active.is_(True)).order_by(models.Office.name.asc()).all()
         locked = False
     else:
@@ -1507,8 +1507,8 @@ def _office_tracking_document(doc: models.Document):
 
 def _resolve_office_monitoring_id(db: Session, current_user: models.User, requested_office_id: int | None) -> int:
     assigned_office_id = getattr(current_user, "office_id", None)
-    # A Super Administrator may monitor any active office, whether or not they have one of their own.
-    if requested_office_id is None or normalize_user_role(getattr(current_user, "role", None)) != "Super Administrator":
+    # An Administrator may monitor any active office, whether or not they have one of their own.
+    if requested_office_id is None or normalize_user_role(getattr(current_user, "role", None)) != "Administrator":
         if assigned_office_id is None:
             raise HTTPException(status_code=403, detail="Office assignment required")
         return assigned_office_id
@@ -1605,7 +1605,7 @@ def list_office_documents(
     ).all() if document_ids else []
     receipts_by_document_id = {receipt.document_id: receipt for receipt in receipts}
     items = []
-    super_admin = normalize_user_role(getattr(current_user, "role", None)) == "Super Administrator"
+    super_admin = normalize_user_role(getattr(current_user, "role", None)) == "Administrator"
     for doc in docs:
         holds = super_admin or _office_holds_document(db, doc, monitoring_office_id)
         item = _serialize_office_document(doc) if holds else {
@@ -1854,9 +1854,9 @@ def office_queue(
 
 @router.get("/office/overview")
 def office_overview(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    """Every active office's workload at a glance, for the Super Administrator's Office Dashboard."""
-    if normalize_user_role(getattr(current_user, "role", None)) != "Super Administrator":
-        raise HTTPException(status_code=403, detail="Super Administrator access required")
+    """Every active office's workload at a glance, for the Administrator's Office Dashboard."""
+    if normalize_user_role(getattr(current_user, "role", None)) != "Administrator":
+        raise HTTPException(status_code=403, detail="Administrator access required")
     now = datetime.now(timezone.utc)
     overdue_hours = transit_overdue_hours(db)
     offices = db.query(models.Office).filter(models.Office.is_active.is_(True)).order_by(models.Office.name.asc()).all()
@@ -2674,8 +2674,8 @@ def public_lookup_qr_by_value(qr_value: str, request: Request, db: Session = Dep
 
 
 def _resolve_office_qr_access(db: Session, current_user: models.User, qr_value: str):
-    # A Super Administrator may open any scanned document, whatever office it is at or they belong to.
-    super_admin = normalize_user_role(getattr(current_user, "role", None)) == "Super Administrator"
+    # An Administrator may open any scanned document, whatever office it is at or they belong to.
+    super_admin = normalize_user_role(getattr(current_user, "role", None)) == "Administrator"
     if not super_admin and getattr(current_user, "office_id", None) is None:
         raise HTTPException(status_code=403, detail="Office assignment required for QR access")
 
@@ -2704,7 +2704,7 @@ def _resolve_office_qr_access(db: Session, current_user: models.User, qr_value: 
             action="OFFICE_QR_ACCESS",
             target_type="document",
             target_id=str(doc.id),
-            details=f"Super Administrator QR access granted for {doc.tracking_number}",
+            details=f"Administrator QR access granted for {doc.tracking_number}",
         )
         return {
             "document_id": doc.id,
@@ -2852,8 +2852,8 @@ def create_document_handoff(
 ):
     if getattr(current_user, "office_id", None) is None:
         raise HTTPException(status_code=403, detail="Office assignment required")
-    if normalize_user_role(getattr(current_user, "role", None)) not in {"Employee", "Super Administrator"}:
-        raise HTTPException(status_code=403, detail="Employee or Super Administrator access required")
+    if normalize_user_role(getattr(current_user, "role", None)) not in {"Employee", "Administrator"}:
+        raise HTTPException(status_code=403, detail="Employee or Administrator access required")
     require_permission(current_user, "pass_office_documents")
 
     doc = db.query(models.Document).filter(models.Document.id == document_id).with_for_update().first()
@@ -3588,7 +3588,7 @@ def document_overview(document_id: int, db: Session = Depends(get_db), current_u
     can = {
         "receive": sent_here and office_staff and user_has_permission(current_user, "confirm_document_receipt"),
         "pass": holds
-        and normalize_user_role(getattr(current_user, "role", None)) in {"Employee", "Super Administrator"}
+        and normalize_user_role(getattr(current_user, "role", None)) in {"Employee", "Administrator"}
         and user_has_permission(current_user, "pass_office_documents"),
         # Actions belong to a receipt, so the registering office records none until it receives the document back.
         "record_action": received_here and office_staff,

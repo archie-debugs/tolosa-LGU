@@ -64,10 +64,10 @@ def test_the_profile_shows_the_phone_number_or_says_there_is_none_yet():
 
 
 def test_a_super_administrator_has_full_access_and_logs_in_with_google():
-    page = build_my_account_view(DummyPage(), profile={**ME, "role": "Super Administrator"}, pages=["Users & Roles"],
+    page = build_my_account_view(DummyPage(), profile={**ME, "role": "Administrator"}, pages=["Users & Roles"],
                                  edit_profile=lambda: None, change_password=lambda: None)
     shown = words(page)
-    assert "Super Administrator has full access to every module." in shown and "Continue with Google" in shown
+    assert "Administrator has full access to every module." in shown and "Continue with Google" in shown
     unverified = words(build_my_account_view(DummyPage(), profile={**ME, "email_verified": False}, pages=[],
                                              edit_profile=lambda: None, change_password=lambda: None))
     assert "Starts once your Gmail is verified" in unverified

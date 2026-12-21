@@ -30,7 +30,7 @@ def build_my_account_view(page, *, profile, pages, edit_profile, change_password
     heading, body, muted, line = ui.heading_color(), ui.body_color(), ui.muted_color(), ui.line_color()
     role = profile.get("role") or "Employee"
     status = (profile.get("status") or "Active").title()
-    full_access = role == "Super Administrator"
+    full_access = role == "Administrator"
 
     def card(title, controls, action=None, subtitle=None):
         head = ft.Column([ft.Text(title, size=15, weight=ft.FontWeight.BOLD, color=heading),
@@ -116,7 +116,7 @@ def build_my_account_view(page, *, profile, pages, edit_profile, change_password
             rows += [field("Office", profile.get("office") or "Not assigned"), field("Role", role)]
         return card("Personal information", [ft.ResponsiveRow(rows, spacing=16, run_spacing=14)],
                     action=pill_button("Edit", lambda _: edit_profile()),
-                    subtitle="Your username, role and office are managed by a Super Administrator." if full else None)
+                    subtitle="Your username, role and office are managed by an Administrator." if full else None)
 
     def security_card(full):
         rows = [line_row("Password", "••••••••" if not full else ft.Row([

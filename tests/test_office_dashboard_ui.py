@@ -32,7 +32,7 @@ class FakeApi:
 
 
 def build(**kwargs):
-    # The backend answers own_office=False when a Super Administrator monitors another office.
+    # The backend answers own_office=False when an Administrator monitors another office.
     api = FakeApi(own_office="office_id" not in kwargs)
     options = {"can_receive": True, "can_pass": True, **kwargs}
     view, _ = build_office_queue_view(DummyPage(), api, lambda content, padding=0: ft.Container(content), lambda *a: ft.Text(a[0]), **options)
