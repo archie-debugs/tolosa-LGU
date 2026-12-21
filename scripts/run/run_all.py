@@ -111,6 +111,10 @@ def main():
                 frontend_env["FRONTEND_PORT"] = str(frontend_port)
                 frontend_env["FRONTEND_HOST"] = frontend_host
                 start_process("frontend", FRONTEND, env=frontend_env)
+                # The System Owner app (#206), only once an owner key is set; never put its port behind the Funnel.
+                owner_port = int(os.getenv("OWNER_FRONTEND_PORT", "8560"))
+                if os.getenv("OWNER_CONSOLE_KEY", "").strip() and check_port_available("127.0.0.1", owner_port):
+                    start_process("owner app", str(REPO_ROOT / "frontend" / "owner" / "app.py"))
                 print("All processes started. Press Ctrl+C to stop.")
             else:
                 print("Backend started without frontend. Press Ctrl+C to stop.")

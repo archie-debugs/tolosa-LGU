@@ -1,4 +1,5 @@
-"""The System Owner role (#208): owners reach only their own account; Administrators can't see or manage owners."""
+"""The System Owner role (#208) and its sign-in (#209): owners reach only their own account, only from the owner app
+(which sends OWNER_CONSOLE_KEY); Administrators can't see or manage owners, and are told when one signs in."""
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -17,8 +18,13 @@ def account(username, role, permissions="[]"):
                        permissions=permissions, status="Active", is_active=True)
 
 
+KEY = "test-owner-console-key"
+CONSOLE = {"X-Owner-Console": KEY}
+
+
 @pytest.fixture(autouse=True)
-def people():
+def people(monkeypatch):
+    monkeypatch.setenv("OWNER_CONSOLE_KEY", KEY)
     with SessionLocal() as db:
         db.query(models.UserSession).delete()
         db.query(models.AuditLog).delete()
@@ -30,10 +36,16 @@ def people():
     yield
 
 
+def sign_in(username, extra=None):
+    return client.post("/auth/login", data={"username": username, "password": "pw123456"}, headers=extra or {})
+
+
 def headers(username):
-    response = client.post("/auth/login", data={"username": username, "password": "pw123456"})
+    """Signed-in headers; an owner signs in, and keeps asking, through the owner app."""
+    extra = CONSOLE if username == "owner" else {}
+    response = sign_in(username, extra)
     assert response.status_code == 200, response.text
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+    return {"Authorization": f"Bearer {response.json()['access_token']}", **extra}
 
 
 def user_id(username):
@@ -103,3 +115,40 @@ def test_the_first_owner_comes_from_the_environment_once(monkeypatch):
         owners = db.query(models.User).filter(models.User.role == "System Owner").all()
         assert [owner.username for owner in owners] == ["firstowner"]
         assert db.query(models.AuditLog).filter(models.AuditLog.action == "INITIAL_OWNER_CREATED").count() == 1
+
+
+def test_owners_sign_in_only_through_the_owner_app():
+    assert sign_in("owner").json()["detail"] == "System Owners sign in on the owner page."
+    assert sign_in("owner", {"X-Owner-Console": "a guess"}).json()["detail"] == "System Owners sign in on the owner page."
+    assert sign_in("owner", CONSOLE).status_code == 200
+
+
+def test_the_owner_app_signs_in_owners_only():
+    for username in ("boss", "clerk"):
+        response = sign_in(username, CONSOLE)
+        assert response.status_code == 403
+        assert response.json()["detail"] == "This sign-in is for System Owners only."
+    assert sign_in("boss").status_code == 200  # the staff login is unchanged
+
+
+def test_without_a_key_on_this_pc_nobody_signs_in_as_an_owner(monkeypatch):
+    monkeypatch.setenv("OWNER_CONSOLE_KEY", "")
+    assert sign_in("owner", {"X-Owner-Console": ""}).status_code == 403
+
+
+def test_an_owner_token_is_useless_without_the_owner_app():
+    owner = headers("owner")
+    token_only = {"Authorization": owner["Authorization"]}
+    assert client.get("/auth/me", headers=owner).status_code == 200
+    assert client.get("/auth/me", headers=token_only).json()["detail"] == "System Owners use the owner pages only."
+    refresh = sign_in("owner", CONSOLE).json()["refresh_token"]
+    assert client.post("/auth/refresh", data={"refresh_token": refresh}).status_code == 403
+    assert client.post("/auth/refresh", data={"refresh_token": refresh}, headers=CONSOLE).status_code == 200
+
+
+def test_administrators_are_told_when_an_owner_signs_in():
+    headers("owner")
+    titles = [item["title"] for item in client.get("/notifications", headers=headers("boss")).json()["items"]]
+    assert "A System Owner signed in" in titles
+    clerk_titles = [item["title"] for item in client.get("/notifications", headers=headers("clerk")).json()["items"]]
+    assert "A System Owner signed in" not in clerk_titles
