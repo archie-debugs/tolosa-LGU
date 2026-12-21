@@ -30,7 +30,7 @@ from ..core import (
     user_has_permission,
     is_owner,
 )
-from ..authentication import check_maintenance, end_if_idle, google_step_applies, must_verify_gmail, get_current_user, get_current_user_for_user_management, oauth2_scheme, session_user
+from ..authentication import check_maintenance, check_sign_in_door, end_if_idle, google_step_applies, must_verify_gmail, get_current_user, get_current_user_for_user_management, oauth2_scheme, session_user
 from ..auth_jwt import create_access_token, create_refresh_token, decode_access_token, decode_refresh_token
 from .council import POSITIONS as COUNCIL_POSITIONS
 
@@ -809,6 +809,7 @@ def login_user(
         user.hashed_password = get_password_hash(password)  # saved with this login
 
     _check_account_open(user)
+    check_sign_in_door(user)
 
     # A verified Gmail confirms the login with Google. Without one the session may only verify it
     # (must_verify_gmail), and verifying signs it out, so the next login has the Google step.
@@ -850,6 +851,7 @@ def finish_google_login(payload: GoogleLoginTicket, db: Session = Depends(get_db
     if login_lockout.is_username_locked(db, user.username):
         raise HTTPException(status_code=429, detail=login_lockout.lockout_message(), headers=login_lockout.retry_after_header())
     _check_account_open(user)
+    check_sign_in_door(user)
     return _start_session(db, user, device=(payload.device, payload.ip))
 
 
@@ -874,6 +876,10 @@ def _start_session(db, user, device=("", "")):
     if used_before and user_agent and user_agent not in {agent for (agent,) in used_before}:
         record_audit_log(db, actor=user.username, action="NEW_DEVICE_LOGIN", target_type="Auth", target_id=user.username,
                          details=f"Signed in from a new device: {device_name(user_agent)}" + (f" ({ip_address})" if ip_address else ""),
+                         commit=False)
+    if is_owner(user):  # every Administrator is told (notifications: OWNER_LOGIN)
+        record_audit_log(db, actor=user.username, action="OWNER_LOGIN", target_type="Auth", target_id=user.username,
+                         details=f"System Owner {user.username} signed in" + (f" from {device_name(user_agent)}" if user_agent else ""),
                          commit=False)
     record_audit_log(
         db,
@@ -947,6 +953,7 @@ def refresh_access_token(
     end_if_idle(db, session, datetime.now(timezone.utc))
     if not user or not getattr(user, "is_active", True) or getattr(user, "status", "Active") != "Active":
         raise HTTPException(status_code=401, detail="User no longer active")
+    check_sign_in_door(user)
 
     # Refresh is treated as a successful authenticated activity event. This keeps the
     # field aligned with the current rule: last authenticated activity, including
