@@ -71,12 +71,12 @@ HELP = {
             ("Export the audit log", [
                 "Set the search and filters and press Apply: Export takes every entry they match, on every page.",
                 "Press Export. Your browser downloads audit_logs.csv, which opens in Excel or Google Sheets.",
-                "No Export button? Your account needs the Download the audit log permission. Ask the Super Admin.",
+                "No Export button? Your account needs the Download the audit log permission. Ask the Administrator.",
             ]),
             ("Change your profile, picture and password", [
                 "In Settings, on the Profile tab, Upload new photo adds a JPG or PNG picture; Remove takes it off. Edit profile opens My Account to change your name and email.",
                 "Email Not verified? Press Verify with Google, sign in to Google with that email, then press Check again.",
-                "On the Security tab, Change password signs you out on every other device. Your role and office are set by a Super Administrator in Users & Roles.",
+                "On the Security tab, Change password signs you out on every other device. Your role and office are set by an Administrator in Users & Roles.",
             ]),
             ("Share the system's link", [
                 "In Settings (the About tab for Super Administrators, Share for everyone else), Share the System shows the system's link and QR code. Anyone with either can open the system.",
@@ -90,15 +90,15 @@ HELP = {
             ("Your account", [
                 "Open the menu under your name for My Account, Night mode and Log out.",
                 "After your password, staff sign in with Continue with Google using the email on their account.",
-                "Forgot your password? Use Forgot password on the login page, or ask the Super Admin to reset it.",
+                "Forgot your password? Use Forgot password on the login page, or ask the Administrator to reset it.",
             ]),
         ],
         "faq": [
-            ("I can't see a screen or a button.", "Your account doesn't have that permission. Ask the Super Admin."),
+            ("I can't see a screen or a button.", "Your account doesn't have that permission. Ask the Administrator."),
             ("The QR scan says I can't open the document.", "Only the office it was sent to can receive it. Check it was passed to your office."),
             ("A file says No PDF on file.", "The files are kept on the main office computer. Open the app through the main link, not a copy on another laptop."),
         ],
-        "contact": "For anything else, send feedback below or contact the Super Admin at the Sangguniang Bayan office.",
+        "contact": "For anything else, send feedback below or contact the Administrator at the Sangguniang Bayan office.",
     },
     "member": {
         # One article a feature, each a few steps; frontend/admin/system_help.py says which screens each belongs to.

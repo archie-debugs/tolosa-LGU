@@ -62,7 +62,7 @@ UNDER_MAINTENANCE = "The system is under maintenance. Staff logins are paused fo
 
 
 def load_homepage_announcements():
-    """The announcements a Super Administrator set in Settings, or the defaults if the backend is unreachable."""
+    """The announcements an Administrator set in Settings, or the defaults if the backend is unreachable."""
     try:
         response = requests.get(f"{BACKEND_URL}/public/announcements", timeout=5)
         response.raise_for_status()

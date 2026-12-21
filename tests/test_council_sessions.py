@@ -20,7 +20,7 @@ def client(monkeypatch):
     monkeypatch.setattr(council, "lgu_today", lambda: TODAY)
     monkeypatch.setattr(council_sessions, "lgu_today", lambda: TODAY)
     reset_db()
-    add_user("admin", "Super Administrator", ["*"])
+    add_user("admin", "Administrator", ["*"])
     add_user("clerk", "Employee", ["view_documents", "manage_sessions"])
     add_user("member", "SB Member", ["view_documents", "manage_sessions"])
     return TestClient(main.app)

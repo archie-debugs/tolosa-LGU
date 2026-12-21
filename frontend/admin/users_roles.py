@@ -131,7 +131,7 @@ def _role_badge(role):
     color = ft.Colors.BLUE_50
     border = ft.Colors.BLUE_100
     text_color = ft.Colors.BLUE_800
-    if role_text == "Super Administrator":
+    if role_text == "Administrator":
         color = ft.Colors.AMBER_50
         border = ft.Colors.AMBER_200
         text_color = ft.Colors.AMBER_900
@@ -154,7 +154,7 @@ def _role_badge(role):
 
 def _permission_summary(user):
     role = user.get("role", "Employee")
-    if role == "Super Administrator":
+    if role == "Administrator":
         return "Full Access"
     if role == "SB Member":
         return "Read Only"
@@ -200,7 +200,7 @@ def _locked_badge():
         bgcolor=ft.Colors.RED_50,
         border_radius=12,
         border=ft.border.all(1, ft.Colors.RED_200),
-        tooltip="Too many failed logins. Unlocks automatically, or a Super Administrator can unlock it now.",
+        tooltip="Too many failed logins. Unlocks automatically, or an Administrator can unlock it now.",
     )
 
 
@@ -219,10 +219,10 @@ def _user_actions_menu(user, open_view_user_dialog, open_edit_user_dialog, open_
         ft.PopupMenuItem(),
         menu_item("Reset Password", ft.Icons.LOCK_RESET, lambda _, item=user: open_reset_password_dialog(item)),
     ]
-    # Unlocking is a Super Administrator action, so callers pass unlock_user only for them.
+    # Unlocking is an Administrator action, so callers pass unlock_user only for them.
     if unlock_user is not None and user.get("locked"):
         items.append(menu_item("Unlock Login", ft.Icons.LOCK_OPEN_OUTLINED, lambda _, item=user: unlock_user(item)))
-    # A Super Administrator's: callers pass login_history only for them.
+    # An Administrator's: callers pass login_history only for them.
     if login_history is not None:
         items.append(menu_item("Login History", ft.Icons.HISTORY, lambda _, item=user: login_history(item)))
     items += [ft.PopupMenuItem(), menu_item("Delete", ft.Icons.DELETE_OUTLINE, lambda _, item=user: delete_user(item), danger=True)]
@@ -260,7 +260,7 @@ def _phone_chip(user):
 
 
 def _phone_check_cell(user, phone_check=None):
-    """The number's Verified / Not verified tag; a Super Administrator (given phone_check) also gets Verify or Undo."""
+    """The number's Verified / Not verified tag; an Administrator (given phone_check) also gets Verify or Undo."""
     action = None
     if phone_check is not None and user.get("phone"):
         if user.get("phone_verified"):

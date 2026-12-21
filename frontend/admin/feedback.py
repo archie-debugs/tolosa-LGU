@@ -1,4 +1,4 @@
-"""Feedback (Super Admin): bug reports, suggestions and questions from every app.
+"""Feedback (Administrator): bug reports, suggestions and questions from every app.
 
 Laid out like Quasi-Judicial Documents: banner, count tiles, filters, then rows that open under
 themselves. Opening a New one marks it Read; Mark resolved closes it.

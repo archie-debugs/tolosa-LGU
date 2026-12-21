@@ -156,7 +156,7 @@ def test_super_admin_handoff_uses_assigned_office_and_requires_assignment():
 
         doc = models.Document(
             tracking_number="DOC-500010",
-            title="Super Administrator Handoff",
+            title="Administrator Handoff",
             status="Approved",
             priority="Medium",
             qr_token="handoff-super-admin-token-010",
@@ -170,7 +170,7 @@ def test_super_admin_handoff_uses_assigned_office_and_requires_assignment():
         assigned_admin = models.User(
             username="assigned-super-admin",
             hashed_password=get_password_hash("pw123"),
-            role="Super Administrator",
+            role="Administrator",
             office_id=office_a.id,
             permissions="['*']",
             status="Active",
@@ -179,7 +179,7 @@ def test_super_admin_handoff_uses_assigned_office_and_requires_assignment():
         unassigned_admin = models.User(
             username="unassigned-super-admin",
             hashed_password=get_password_hash("pw123"),
-            role="Super Administrator",
+            role="Administrator",
             office_id=None,
             permissions="['*']",
             status="Active",
@@ -234,7 +234,7 @@ def test_super_admin_can_monitor_selected_office_without_changing_assignment():
         admin = models.User(
             username="monitoring-super-admin",
             hashed_password=get_password_hash("pw123"),
-            role="Super Administrator",
+            role="Administrator",
             office_id=office_a.id,
             permissions="['*']",
             status="Active",
@@ -300,7 +300,7 @@ def test_super_admin_without_an_office_can_monitor_any_office_and_open_any_scann
         db.add(models.User(
             username="officeless-super-admin",
             hashed_password=get_password_hash("pw123"),
-            role="Super Administrator",
+            role="Administrator",
             office_id=None,
             permissions="['*']",
             status="Active",

@@ -399,7 +399,7 @@ class _Form:
     def office_problem(self):
         if not self.options["offices"]:
             if self.options["office_locked"]:
-                return "Your account is not assigned to an office. Ask the Super Admin to assign one before registering documents."
+                return "Your account is not assigned to an office. Ask the Administrator to assign one before registering documents."
             return "There is no active office to register into. Add one in Offices first."
         if not self.office.value:
             return "Choose the office the document starts in."

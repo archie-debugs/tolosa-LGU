@@ -38,9 +38,9 @@ def client(tmp_path, monkeypatch):
         db.flush()
         employee_permissions = "['register_documents', 'view_documents']"
         db.add_all([
-            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Administrator",
                         permissions="['*']", status="Active", is_active=True, office_id=records.id),
-            models.User(username="loneadmin", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+            models.User(username="loneadmin", hashed_password=get_password_hash("pw123"), role="Administrator",
                         permissions="['*']", status="Active", is_active=True),
             models.User(username="clerk", hashed_password=get_password_hash("pw123"), role="Employee",
                         permissions=employee_permissions, status="Active", is_active=True, office_id=mayor.id),

@@ -395,7 +395,7 @@ class User(Base):
     full_name = Column(String, nullable=True)
     email = Column(String, nullable=True, index=True)
     phone = Column(String(30), nullable=True)
-    # When a Super Administrator called or texted this number and the user confirmed it; cleared when it changes.
+    # When an Administrator called or texted this number and the user confirmed it; cleared when it changes.
     phone_verified_at = Column(DateTime(timezone=True), nullable=True)
     # Set when the user changes their password or an administrator resets it; None for one never changed.
     password_changed_at = Column(DateTime(timezone=True), nullable=True)
@@ -738,7 +738,7 @@ class LoginTicket(Base):
 
 
 class Feedback(Base):
-    """A bug report, suggestion or question sent from any app; the Super Admin reads and resolves it.
+    """A bug report, suggestion or question sent from any app; the Administrator reads and resolves it.
 
     A logged-in sender is known by `username` and `role`; a public visitor may leave a name and contact.
     """

@@ -167,7 +167,7 @@ def test_migration_swaps_request_permissions_for_set_documents_for_sb_members(tm
             "INSERT INTO users (username, hashed_password, role, status, is_active, permissions) VALUES "
             "('employee', 'x', 'Employee', 'Active', 1, \"['view_documents', 'approve_document_requests', 'fulfill_document_requests']\"), "
             "('member', 'x', 'SB Member', 'Active', 1, \"['view_documents', 'request_documents', 'cancel_own_pending_requests']\"), "
-            "('admin', 'x', 'Super Administrator', 'Active', 1, \"['*']\")"
+            "('admin', 'x', 'Administrator', 'Active', 1, \"['*']\")"
         ))
     command.stamp(cfg, "0020_legacy_base_columns")
 

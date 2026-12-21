@@ -98,8 +98,8 @@ def test_upgrade_brings_legacy_base_tables_up_to_the_model(migration_engine):
         user_defaults = connection.execute(text("SELECT DISTINCT status, is_active, permissions FROM users")).fetchall()
         user_created_at = connection.execute(text("SELECT count(*) FROM users WHERE created_at IS NULL")).scalar_one()
         tokens = [row[0] for row in connection.execute(text("SELECT qr_token FROM documents")).fetchall()]
-    assert users == {"old-admin": "Super Administrator", "old-staff": "Employee"}
-    # The employee also gets the basic document permissions (0038); the Super Administrator needs none.
+    assert users == {"old-admin": "Administrator", "old-staff": "Employee"}
+    # The employee also gets the basic document permissions (0038); the Administrator needs none.
     assert sorted(user_defaults) == [("Active", 1, "['download_documents', 'filter_documents', 'print_documents', 'search_documents', 'view_document_details', 'view_documents']"), ("Active", 1, "[]")]
     assert user_created_at == 0
     assert all(tokens) and len(set(tokens)) == len(tokens)
@@ -168,3 +168,28 @@ def test_deleting_a_user_keeps_their_handoffs_and_receipts(migration_engine):
 
         assert db.query(models.DocumentHandoff.sending_employee_id).all() == [(None,)]
         assert db.query(models.DocumentReceipt.confirmed_by_user_id).all() == [(None,)]
+
+
+def test_super_administrator_is_renamed_to_administrator_and_back(migration_engine):
+    models.Base.metadata.create_all(bind=migration_engine)
+    command.stamp(ALEMBIC_CFG, "0049_user_preferences")
+    with Session(migration_engine) as db:
+        db.add_all([models.User(username="boss", hashed_password="x", role="Super Administrator"),
+                    models.User(username="clerk", hashed_password="x", role="Employee"),
+                    models.Role(name="Super Administrator"), models.Role(name="Administrator")])
+        db.commit()
+
+    def roles():
+        with migration_engine.connect() as connection:
+            return (dict(connection.execute(text("SELECT username, role FROM users")).fetchall()),
+                    sorted(r[0] for r in connection.execute(text("SELECT name FROM roles"))))
+
+    command.upgrade(ALEMBIC_CFG, "0050_rename_super_administrator")
+    assert roles() == ({"boss": "Administrator", "clerk": "Employee"}, ["Administrator"])
+    command.downgrade(ALEMBIC_CFG, "0049_user_preferences")
+    assert roles() == ({"boss": "Super Administrator", "clerk": "Employee"}, ["Super Administrator"])
+
+
+def test_the_old_role_name_still_means_administrator():
+    from Backends.backend.core import normalize_user_role
+    assert normalize_user_role("Super Administrator") == normalize_user_role("admin") == "Administrator"

@@ -184,7 +184,7 @@ def _temporary_items(db, today):
 
 
 def _feedback_items(db):
-    """Feedback nobody has read yet, for the Super Admin."""
+    """Feedback nobody has read yet, for the Administrator."""
     items = []
     for entry in db.query(models.Feedback).filter(models.Feedback.status == "New").order_by(models.Feedback.id.desc()).limit(MAX_ITEMS):
         sender = entry.username or entry.name or "a visitor"
@@ -244,7 +244,7 @@ def list_notifications(db: Session = Depends(get_db), current_user: models.User 
         items += _retention_items(db, now)
     if user_has_permission(current_user, "set_documents_for_sb_members"):
         items += _temporary_items(db, today)
-    if normalize_user_role(current_user.role) == "Super Administrator":
+    if normalize_user_role(current_user.role) == "Administrator":
         items += _feedback_items(db)
     items += _security_items(db, current_user, now)
     items.sort(key=lambda item: item["at"], reverse=True)

@@ -24,7 +24,7 @@ def reset_db():
         for table in reversed(models.Base.metadata.sorted_tables):
             db.execute(table.delete())
         db.add(models.Office(name="Records Office", office_code="REC", is_main=True))
-        db.add(models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+        db.add(models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Administrator",
                            permissions="['*']", status="Active", is_active=True, full_name="Admin", email="admin@example.com"))
         db.add(models.User(username="clerk", hashed_password=get_password_hash("pw123"), role="Employee", full_name="Clerk",
                            email="clerk@example.com", permissions="['view_documents', 'delete_documents']", status="Active", is_active=True))

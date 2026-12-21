@@ -28,7 +28,7 @@ def client(tmp_path, monkeypatch):
         db.add_all([records, models.DocumentType(name="Ordinance")])
         db.flush()
         db.add_all([
-            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+            models.User(username="admin", hashed_password=get_password_hash("pw123"), role="Administrator",
                         permissions="['*']", status="Active", is_active=True, office_id=records.id),
             models.User(username="clerk", hashed_password=get_password_hash("pw123"), role="Employee",
                         permissions="['register_documents', 'view_office_documents', 'view_office_document_details']",

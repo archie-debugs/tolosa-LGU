@@ -47,7 +47,7 @@ def maintenance_on(db: Session) -> bool:
 
 def check_maintenance(db: Session, user: models.User) -> None:
     # Older accounts may still say "admin" (core.LEGACY_ROLE_MAP; core imports this module, so not imported here).
-    if (user.role or "").strip().lower() not in {"super administrator", "admin"} and maintenance_on(db):
+    if (user.role or "").strip().lower() not in {"administrator", "super administrator", "admin"} and maintenance_on(db):
         raise AccountNotAuthenticated(MAINTENANCE_MESSAGE)
 
 
@@ -56,8 +56,8 @@ def check_maintenance(db: Session, user: models.User) -> None:
 request_path: ContextVar[str | None] = ContextVar("request_path", default=None)
 VERIFY_GMAIL_PATHS = {"/auth/me", "/auth/me/email/google", "/auth/logout", "/auth/refresh"}
 VERIFY_GMAIL_FIRST = "Verify your Gmail first, then log in again."
-# "admin" is the legacy name of Super Administrator (core.LEGACY_ROLE_MAP).
-GOOGLE_STEP_ROLES = {"super administrator", "admin", "employee", "sb member"}
+# "admin" and "super administrator" are older names of Administrator (core.LEGACY_ROLE_MAP).
+GOOGLE_STEP_ROLES = {"administrator", "super administrator", "admin", "employee", "sb member"}
 
 
 def google_step_applies(user) -> bool:

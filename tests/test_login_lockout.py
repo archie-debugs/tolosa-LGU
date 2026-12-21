@@ -18,7 +18,7 @@ def reset_db():
             models.User(
                 username="admin",
                 hashed_password=get_password_hash("pw123"),
-                role="Super Administrator",
+                role="Administrator",
                 permissions="['*']",
                 status="Active",
                 is_active=True,

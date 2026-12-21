@@ -51,7 +51,7 @@ def headers_for(client, username):
 
 def test_system_endpoints_refuse_an_employee_even_with_the_system_settings_permission():
     reset_db()
-    add_user("admin", "Super Administrator", ["*"])
+    add_user("admin", "Administrator", ["*"])
     add_user("clerk", "Employee", ["view_documents", "modify_system_settings"])
     add_user("member", "SB Member", ["view_documents", "modify_system_settings"])
     client = TestClient(main.app)
@@ -73,7 +73,7 @@ def test_system_endpoints_refuse_an_employee_even_with_the_system_settings_permi
 
 def test_system_health_reports_the_migration_version_key():
     reset_db()
-    add_user("admin", "Super Administrator", ["*"])
+    add_user("admin", "Administrator", ["*"])
     client = TestClient(main.app)
 
     payload = client.get("/system-health", headers=headers_for(client, "admin")).json()
@@ -131,7 +131,7 @@ class FakeApi:
     def __call__(self, method, path, **kwargs):
         self.calls.append((method, path))
         if path in self.fail:
-            raise Exception("Super Administrator access required")
+            raise Exception("Administrator access required")
         if path == "/system-link":
             return {"url": "https://sb-tolosa.example", "qr_png_base64": "iVBORw0KGgo=", "qr_image_url": "https://api.example/system-link/qr"}
         if path == "/system-settings":
@@ -158,7 +158,7 @@ def admin_view(api=None, pages=("Users & Roles", "Active Sessions", "Audit Logs"
     view = build_super_admin_settings_view(
         DummyPage(),
         api=api or FakeApi(),
-        profile={**PROFILE, "role": "Super Administrator", "office": None},
+        profile={**PROFILE, "role": "Administrator", "office": None},
         change_password=lambda: None,
         open_page=opened.append,
         pages=set(pages),
@@ -259,7 +259,7 @@ def test_settings_share_the_system_link_and_its_qr_code():
     page.set_clipboard = page.clipboard.append
     page.launch_url = page.launched.append
     for view in (
-        build_super_admin_settings_view(page, api=FakeApi(), profile={**PROFILE, "role": "Super Administrator"}, change_password=lambda: None,
+        build_super_admin_settings_view(page, api=FakeApi(), profile={**PROFILE, "role": "Administrator"}, change_password=lambda: None,
                                         open_page=lambda _: None, pages=set()),
         build_employee_settings_view(page, api=FakeApi(), profile=PROFILE, change_password=lambda: None),
     ):
@@ -308,9 +308,9 @@ def test_the_profile_shows_the_phone_number_or_says_there_is_none_yet():
 
     view, _ = employee_view(phone="0917 123 4567")
     assert "0917 123 4567" in read_only_values(view) and "Add one with Edit profile." not in words(view)
-    assert "Not verified yet. A Super Administrator will call or text it to confirm." in words(view)
+    assert "Not verified yet. An Administrator will call or text it to confirm." in words(view)
     view, _ = employee_view(phone="0917 123 4567", phone_verified=True)
-    assert "Verified by a Super Administrator." in words(view)
+    assert "Verified by an Administrator." in words(view)
 
 
 class SecurityApi(FakeApi):
@@ -433,7 +433,7 @@ def test_about_shows_name_version_support_notes_manual_privacy_and_terms_to_ever
     page.launched = []
     page.launch_url = page.launched.append
     for view in (
-        build_super_admin_settings_view(page, api=SiteApi(), profile={**PROFILE, "role": "Super Administrator"}, change_password=lambda: None,
+        build_super_admin_settings_view(page, api=SiteApi(), profile={**PROFILE, "role": "Administrator"}, change_password=lambda: None,
                                         open_page=lambda _: None, pages=set()),
         build_employee_settings_view(page, api=SiteApi(), profile=PROFILE, change_password=lambda: None),
     ):
@@ -445,7 +445,7 @@ def test_about_shows_name_version_support_notes_manual_privacy_and_terms_to_ever
         buttons(view, "Privacy notice")[0].on_click(None)
         buttons(view, "Terms of use")[0].on_click(None)
     assert [url.rsplit("/", 1)[1] for url in page.launched] == ["privacy", "terms"] * 2
-    assert "Not set yet. Ask a Super Administrator." in words(build_employee_settings_view(DummyPage(), profile=PROFILE, change_password=lambda: None))
+    assert "Not set yet. Ask an Administrator." in words(build_employee_settings_view(DummyPage(), profile=PROFILE, change_password=lambda: None))
 
 
 def test_technical_support_contact_is_saved_from_the_system_tab():

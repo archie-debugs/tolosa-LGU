@@ -12,8 +12,8 @@ router = APIRouter(prefix="/offices", tags=["offices"])
 
 
 def _require_super_admin(user):
-    if normalize_user_role(getattr(user, "role", None)) != "Super Administrator":
-        raise HTTPException(status_code=403, detail="Super Administrator access required")
+    if normalize_user_role(getattr(user, "role", None)) != "Administrator":
+        raise HTTPException(status_code=403, detail="Administrator access required")
 
 
 def _serialize_office(office, user_count=0):
@@ -77,8 +77,8 @@ def list_available_offices_for_handoff(
     if getattr(current_user, "office_id", None) is None:
         raise HTTPException(status_code=403, detail="Office assignment required")
     require_permission(current_user, "pass_office_documents")
-    if normalize_user_role(getattr(current_user, "role", None)) not in {"Employee", "Super Administrator"}:
-        raise HTTPException(status_code=403, detail="Employee or Super Administrator access required")
+    if normalize_user_role(getattr(current_user, "role", None)) not in {"Employee", "Administrator"}:
+        raise HTTPException(status_code=403, detail="Employee or Administrator access required")
 
     offices = (
         db.query(models.Office)

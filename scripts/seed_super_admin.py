@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seed a Super Administrator user into the database for testing.
+"""Seed an Administrator user into the database for testing.
 
 Usage:
     python scripts/seed_super_admin.py [username] [password]
@@ -29,7 +29,7 @@ def seed(username: str, password: str):
         user = models.User(
             username=username,
             hashed_password=get_password_hash(password),
-            role="Super Administrator",
+            role="Administrator",
             permissions=str(["*"]),
             status="Active",
             is_active=True,
@@ -37,7 +37,7 @@ def seed(username: str, password: str):
         db.add(user)
         db.commit()
         db.refresh(user)
-        print(f"Created Super Administrator: {username} (id={user.id})")
+        print(f"Created Administrator: {username} (id={user.id})")
     finally:
         db.close()
 

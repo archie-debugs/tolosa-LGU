@@ -32,7 +32,7 @@ def png():
 
 
 def test_staff_members_and_visitors_send_feedback_and_only_the_super_admin_reads_it():
-    add_user("admin", "Super Administrator", ["*"])
+    add_user("admin", "Administrator", ["*"])
     add_user("clerk", "Employee", ["view_documents"])
     add_user("member", "SB Member", ["view_documents"])
     client = TestClient(main.app)
@@ -55,7 +55,7 @@ def test_staff_members_and_visitors_send_feedback_and_only_the_super_admin_reads
         ("Suggestion", None, None, "Ana"), ("Question", "member", "SB Member", None), ("Bug", "clerk", "Employee", None)]
     assert items[0]["has_screenshot"] and items[0]["status"] == "New"
 
-    # New feedback is in the Super Admin's bell, and nobody else's.
+    # New feedback is in the Administrator's bell, and nobody else's.
     bell = client.get("/notifications", headers=admin).json()["items"]
     assert sum(item["kind"] == "feedback" for item in bell) == 3
     assert not any(item["kind"] == "feedback" for item in client.get("/notifications", headers=headers_for(client, "clerk")).json()["items"])

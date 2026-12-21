@@ -99,7 +99,7 @@ TOURS = {
         (A.bottom_center, "Passed on", "Sent and not yet received? Cancel handoff calls it back. Track shows where it went. "
                                        "Super Administrators pick any office from All offices to watch it, read-only."),
     ],
-    # The Office Dashboard before an office is picked: the Super Administrator's list of every office.
+    # The Office Dashboard before an office is picked: the Administrator's list of every office.
     ALL_OFFICES: [
         (A.center, "Every office", "Each active office with its counts: To receive (passed to it, not yet received), Hold "
                                    "(it has now) and Pending (it sent, not yet received). A red chip marks ones overdue to receive."),
@@ -171,7 +171,7 @@ TOURS = {
         (A.top_right, "Create User", "Adds an Employee or SB Member account: their name and username, a temporary password, "
                                      "and their role, office and permissions. In the form, the ? beside its title explains each "
                                      "part and has its own Show me how."),
-        (A.top_center, "User Accounts", "Every account with its Role (Super Administrator, Employee or SB Member), Office and "
+        (A.top_center, "User Accounts", "Every account with its Role (Administrator, Employee or SB Member), Office and "
                                         "Status. Search and filter to find one."),
         (A.center, "User actions", "The ⋮ on each user: View, Edit, Reset Password and Delete, plus Unlock Login "
                                    "and Login History when they apply. Edit changes their role, office, permissions and status: "
@@ -216,7 +216,7 @@ TOURS = {
                                     "and Open screenshot when they attached one."),
         (A.bottom_center, "Close it", "Mark resolved when it is handled, or Reopen it. Type and Status filters narrow the list."),
     ],
-    # A Super Administrator's Settings, in a few grouped steps that between them name every control on it.
+    # An Administrator's Settings, in a few grouped steps that between them name every control on it.
     # An Employee's Settings has fewer cards and its own tour (EMPLOYEE_SETTINGS).
     "Settings": [
         PROFILE_STEP,
@@ -234,7 +234,7 @@ TOURS = {
                             "shows whether the backend, database, document storage and backups work, and the last backup."),
     ],
     EMPLOYEE_SETTINGS: [
-        (A.center, PROFILE_STEP[1], PROFILE_STEP[2] + " Your role, office and permissions are set by a Super Administrator."),
+        (A.center, PROFILE_STEP[1], PROFILE_STEP[2] + " Your role, office and permissions are set by an Administrator."),
         SECURITY_STEP,
         PREFERENCES_STEP,
         (A.center, "About", ABOUT_TEXT + " " + SHARE_STEP[1] + ": " + SHARE_STEP[2]),
@@ -242,7 +242,7 @@ TOURS = {
 }
 TOURS["My Account"] = [
     (A.top_center, "Your account", "Edit profile changes your name, email and phone number; Change password is beside it. "
-                                   "Your role and office are set by a Super Administrator in Users & Roles."),
+                                   "Your role and office are set by an Administrator in Users & Roles."),
     (A.center, "The tabs", "Overview sums it all up. Personal info, Security (how your login is confirmed with Google) "
                            "and Access & permissions show each part in full."),
 ]
@@ -581,7 +581,7 @@ def tour_for(screen, can=None, audience="staff"):
         steps = [*steps[:-1], details_step(can, archived), steps[-1]]  # just before More pages
     if screen == "Audit Logs" and can and not can("export_audit_logs"):  # no Export button for them
         steps = [*steps[:-1], (A.top_right, "Refresh", "Loads the newest entries. Downloading the log needs the "
-                                                       "Download the audit log permission: ask the Super Admin.")]
+                                                       "Download the audit log permission: ask the Administrator.")]
     return steps
 
 
@@ -761,7 +761,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
 
     def tour_screen():
         """The open screen, telling the Office Dashboard's list of every office apart from one office's queue,
-        the list of sessions apart from one open session, and an Employee's Settings apart from a Super Administrator's."""
+        the list of sessions apart from one open session, and an Employee's Settings apart from an Administrator's."""
         name = screen()
         if audience == "member":
             opened = name == "Sessions" and not any(find_path(root, "tour-sessions-list") for root in getattr(page, "controls", []))
@@ -770,7 +770,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
             return ALL_OFFICES
         if name == "Sessions" and not any(find_path(root, "tour-sessions-list") for root in getattr(page, "controls", [])):
             return ONE_SESSION
-        # Only a Super Administrator's Settings has System Configuration: on screen, or named by the tab it is on.
+        # Only an Administrator's Settings has System Configuration: on screen, or named by the tab it is on.
         if name == "Settings" and not any(
                 find_path(root, "tour-settings-system-configuration")
                 or any(isinstance(getattr(c, "data", None), tuple) and c.data[:1] == ("tour-tab",)

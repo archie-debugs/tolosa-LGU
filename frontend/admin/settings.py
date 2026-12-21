@@ -1,7 +1,7 @@
 """Settings: one page for Super Administrators and one for Employees.
 
 The backend decides what each role may do; these pages only show the controls the role can use.
-Nobody changes their own role, office or permissions here: a Super Administrator sets those in Users & Roles.
+Nobody changes their own role, office or permissions here: an Administrator sets those in Users & Roles.
 """
 
 import inspect
@@ -20,7 +20,7 @@ from frontend.admin.tracking_ui import TrackingWidgets, local_time
 LABEL_WIDTH = 150
 # Newer Flet versions renamed the dropdown's change event to on_select.
 DROPDOWN_EVENT = "on_select" if "on_select" in inspect.signature(ft.Dropdown.__init__).parameters else "on_change"
-# What each document type is kept for after it is archived, until a Super Administrator changes it; None is permanent.
+# What each document type is kept for after it is archived, until an Administrator changes it; None is permanent.
 DEFAULT_RETENTION_MONTHS = {"Ordinance": None, "Resolution": 120, "Letter Request": 10}
 RETENTION_UNITS = ("Years", "Months", "Permanent")
 
@@ -45,7 +45,7 @@ SYSTEM_DESCRIPTION = ("Registers, routes and tracks the Sangguniang Bayan's ordi
 # PDF Upload Settings: what staff may upload besides PDF (always allowed).
 UPLOAD_TYPE_CHOICES = (("Word files (.doc, .docx)", ("doc", "docx")), ("Photos and scans (.jpg, .png)", ("jpg", "jpeg", "png")))
 
-# Pages a Super Administrator reaches from Settings: (icon, heading, what it is for, sidebar label).
+# Pages an Administrator reaches from Settings: (icon, heading, what it is for, sidebar label).
 ADMIN_PAGES = [
     (ft.Icons.PEOPLE_ALT_OUTLINED, "User & Permission Management",
      "Create employee accounts, assign roles and offices, and set permissions.", "Users & Roles"),
@@ -76,7 +76,7 @@ def build_employee_settings_view(page, *, profile, change_password, edit_profile
     ui = TrackingWidgets(page)
     return _settings_page(ui, "Manage your profile, password and preferences.", [
         ("Profile", [_profile_card(ui, profile, edit_profile,
-                                   note="Your role, office and permissions are managed by a Super Administrator.",
+                                   note="Your role, office and permissions are managed by an Administrator.",
                                    account=_Account(page, api, files, reload) if api and files and reload else None)]),
         ("Security", _security_cards(page, ui, api, profile, change_password, super_admin=False)),
         ("Preferences", [_preferences_card(page, ui, api, reload)]),
@@ -139,10 +139,10 @@ def _security_cards(page, ui, api, profile, change_password, *, super_admin, mem
         _row(ui, "Email", ft.Row([_email_status(ui, profile), *([] if profile.get("email_verified") else [
             ft.Text("Verify it in the Profile tab.", size=12, color=muted)])], spacing=10, tight=True)),
         _text_row(ui, "Account recovery", (
-            "Forgot your password? Another Super Administrator can reset it."
+            "Forgot your password? Another Administrator can reset it."
             if super_admin else
             "Forgot your password? Use Forgot password on the login page, or ask the SB Secretariat to reset it." if member else
-            "Forgot your password? A Super Administrator can reset it in Users & Roles.")),
+            "Forgot your password? An Administrator can reset it in Users & Roles.")),
         *([] if member else [_text_row(ui, "Sign-in alerts", "On: you get a notification when your account signs in from a new "
                                                              "device or is locked after failed logins.")]),
         _row(ui, "Last login", _value(ui, format_datetime(profile.get("last_login")))),
@@ -224,13 +224,13 @@ def login_row(ui, entry):
 
 
 def _login_history_card(ui, api, super_admin):
-    """The latest few logins only; the whole list is in Users & Roles, for a Super Administrator."""
+    """The latest few logins only; the whole list is in Users & Roles, for an Administrator."""
     try:
         logins, problem = (api("GET", "/auth/me/logins", params={"limit": LOGINS_SHOWN}) or {}).get("items") or [], None
     except Exception as exc:
         logins, problem = [], str(exc)
     full_list = ("See anyone's full history in Users & Roles: ⋮ → Login History." if super_admin
-                 else "A Super Administrator can see your full history.")
+                 else "An Administrator can see your full history.")
     return _card(ui, "Login History", f"Your {LOGINS_SHOWN} latest sign-ins and failed attempts.", ft.Icons.HISTORY, [
         *([login_row(ui, entry) for entry in logins] or [
             ui.empty_box(f"Couldn't load your login history: {problem}" if problem else "No logins yet.")]),
@@ -440,8 +440,8 @@ def phone_status(profile):
     if not profile.get("phone"):
         return "Add one with Edit profile."
     if profile.get("phone_verified"):
-        return "Verified by a Super Administrator."
-    return "Not verified yet. A Super Administrator will call or text it to confirm."
+        return "Verified by an Administrator."
+    return "Not verified yet. An Administrator will call or text it to confirm."
 
 
 def _profile_card(ui, profile, edit_profile, note=None, account=None, photos=True, place=None):
@@ -1035,7 +1035,7 @@ def about_card(page, ui, api=None, audience="staff"):
                 color=ui.heading_color()),
         ft.Text(SYSTEM_DESCRIPTION, size=13, color=ui.body_color()),
         _row(ui, "Version", _value(ui, VERSION)),
-        _row(ui, "Technical support", _value(ui, " · ".join(support) if support else "Not set yet. Ask a Super Administrator.")),
+        _row(ui, "Technical support", _value(ui, " · ".join(support) if support else "Not set yet. Ask an Administrator.")),
         *([] if audience != "staff" else [
             ft.Text("Release notes", size=13, weight=ft.FontWeight.W_600, color=ui.heading_color()),
             *[ft.Row([ft.Text(day, size=12, color=ui.muted_color(), width=60),

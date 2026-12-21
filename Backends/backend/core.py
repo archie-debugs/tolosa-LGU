@@ -104,9 +104,9 @@ def record_audit_log(
 
 
 def ensure_default_super_admin_account() -> None:
-    """Create the first Super Administrator from INITIAL_ADMIN_USERNAME/INITIAL_ADMIN_PASSWORD.
+    """Create the first Administrator from INITIAL_ADMIN_USERNAME/INITIAL_ADMIN_PASSWORD.
 
-    Runs only while no active Super Administrator exists, and never modifies existing
+    Runs only while no active Administrator exists, and never modifies existing
     accounts, so it cannot reset a password or re-enable a deactivated user.
     """
     from .database import SessionLocal
@@ -114,7 +114,7 @@ def ensure_default_super_admin_account() -> None:
     db = SessionLocal()
     try:
         has_active_super_admin = db.query(models.User.id).filter(
-            models.User.role == "Super Administrator",
+            models.User.role == "Administrator",
             models.User.is_active.is_(True),
             models.User.status == "Active",
         ).first() is not None
@@ -125,7 +125,7 @@ def ensure_default_super_admin_account() -> None:
         password = os.getenv("INITIAL_ADMIN_PASSWORD", "")
         if not username or not password:
             print(
-                "WARNING: No active Super Administrator exists. Set INITIAL_ADMIN_USERNAME and "
+                "WARNING: No active Administrator exists. Set INITIAL_ADMIN_USERNAME and "
                 "INITIAL_ADMIN_PASSWORD to create one at startup."
             )
             return
@@ -140,11 +140,11 @@ def ensure_default_super_admin_account() -> None:
         db.add(models.User(
             username=username,
             hashed_password=get_password_hash(password),
-            role="Super Administrator",
+            role="Administrator",
             permissions=str(["*"]),
             status="Active",
             is_active=True,
-            full_name="Initial Super Administrator",
+            full_name="Initial Administrator",
         ))
         db.commit()
         record_audit_log(
@@ -153,16 +153,17 @@ def ensure_default_super_admin_account() -> None:
             action="INITIAL_SUPER_ADMIN_CREATED",
             target_type="User",
             target_id=username,
-            details="Initial Super Administrator created from environment configuration",
+            details="Initial Administrator created from environment configuration",
         )
     finally:
         db.close()
 
 
-VALID_ROLES = {"Super Administrator", "Employee", "SB Member"}
+VALID_ROLES = {"Administrator", "Employee", "SB Member"}
 LEGACY_ROLE_MAP = {
-    "admin": "Super Administrator",
-    "super administrator": "Super Administrator",
+    "admin": "Administrator",
+    "administrator": "Administrator",
+    "super administrator": "Administrator",  # the name until #207
     "employee": "Employee",
     "sb member": "SB Member",
     "staff": "Employee",
@@ -170,7 +171,7 @@ LEGACY_ROLE_MAP = {
     "secretary": "Employee",
 }
 DEFAULT_ROLE_PERMISSIONS = {
-    "Super Administrator": ["*"],
+    "Administrator": ["*"],
     "Employee": [
         "view_dashboard",
         "view_documents",
@@ -260,7 +261,7 @@ VALID_PERMISSIONS = {
     if permission != "*"
 } | USER_MANAGEMENT_PERMISSIONS | UI_PERMISSIONS | OFFICE_WORKFLOW_PERMISSIONS
 
-# Shown on the public homepage until a Super Administrator edits them in Settings.
+# Shown on the public homepage until an Administrator edits them in Settings.
 DEFAULT_HOMEPAGE_ANNOUNCEMENTS = [
     {"category": "PUBLIC NOTICE", "title": "Public sessions and notices", "date": "", "details": ""},
     {"category": "LEGISLATIVE UPDATE", "title": "Official records and updates", "date": "", "details": ""},
@@ -415,7 +416,7 @@ def user_has_permission(user: models.User, permission: str) -> bool:
     if user is None:
         return False
     role = normalize_user_role(getattr(user, "role", None))
-    if role == "Super Administrator":
+    if role == "Administrator":
         return True
     if role not in VALID_ROLES:
         return False
@@ -437,8 +438,8 @@ def user_has_permission(user: models.User, permission: str) -> bool:
 
 
 def get_current_admin_user(current_user: models.User = Depends(get_current_user_for_user_management)):
-    if normalize_user_role(current_user.role) != "Super Administrator":
-        raise HTTPException(status_code=403, detail="Super Administrator access required")
+    if normalize_user_role(current_user.role) != "Administrator":
+        raise HTTPException(status_code=403, detail="Administrator access required")
     return current_user
 
 
@@ -453,7 +454,7 @@ def require_user_management_permission(permission: str):
 def require_user_role(user: models.User, allowed_roles: set[str]):
     if user is None:
         raise HTTPException(status_code=401, detail="Authentication required")
-    if normalize_user_role(getattr(user, "role", None)) == "Super Administrator":
+    if normalize_user_role(getattr(user, "role", None)) == "Administrator":
         return
     if normalize_user_role(getattr(user, "role", None)) not in allowed_roles:
         raise HTTPException(status_code=403, detail="Access denied")
@@ -462,7 +463,7 @@ def require_user_role(user: models.User, allowed_roles: set[str]):
 def require_permission(user: models.User, permission: str):
     if user is None:
         raise HTTPException(status_code=401, detail="Authentication required")
-    if normalize_user_role(getattr(user, "role", None)) == "Super Administrator":
+    if normalize_user_role(getattr(user, "role", None)) == "Administrator":
         return
     if not user_has_permission(user, permission):
         raise HTTPException(status_code=403, detail="Permission denied")

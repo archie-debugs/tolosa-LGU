@@ -70,7 +70,7 @@ def reset_db():
             models.User(
                 username="superuser",
                 hashed_password=get_password_hash("pw123"),
-                role="Super Administrator",
+                role="Administrator",
                 permissions="['*']",
                 status="Active",
                 is_active=True,
@@ -801,7 +801,7 @@ def test_office_workflow_permissions_require_employee_and_office_assignment():
     assigned_employee = models.User(role="Employee", office_id=12, permissions=str(office_permissions))
     unassigned_employee = models.User(role="Employee", office_id=None, permissions=str(office_permissions))
     office_assigned_sb_member = models.User(role="SB Member", office_id=12, permissions=str(office_permissions))
-    super_admin = models.User(role="Super Administrator", office_id=None, permissions="['*']")
+    super_admin = models.User(role="Administrator", office_id=None, permissions="['*']")
 
     for permission in office_permissions:
         require_permission(assigned_employee, permission)
@@ -1436,11 +1436,11 @@ def test_super_admin_can_edit_identity_and_office_but_keeps_full_access():
         f"/auth/users/{super_id}",
         headers=admin_headers,
         json={
-            "full_name": "Updated Super Administrator",
+            "full_name": "Updated Administrator",
             "username": "superuser",
             "email": "super@example.com",
             "office_id": office_id,
-            "role": "Super Administrator",
+            "role": "Administrator",
             "status": "Active",
             "permissions": [],
         },
@@ -1448,9 +1448,9 @@ def test_super_admin_can_edit_identity_and_office_but_keeps_full_access():
     assert response.status_code == 200, response.text
     with SessionLocal() as db:
         user = db.query(models.User).filter(models.User.id == super_id).one()
-        assert user.full_name == "Updated Super Administrator"
+        assert user.full_name == "Updated Administrator"
         assert user.office_id == office_id
-        assert user.role == "Super Administrator"
+        assert user.role == "Administrator"
         assert "*" in user.permissions
         audit = db.query(models.AuditLog).filter(
             models.AuditLog.action == "USER_UPDATED",
@@ -1467,7 +1467,7 @@ def test_super_admin_can_be_deactivated_or_deleted_when_another_active_admin_rem
         second_admin = models.User(
             username="secondadmin",
             hashed_password=get_password_hash("adminpass"),
-            role="Super Administrator",
+            role="Administrator",
             permissions="['*']",
             status="Active",
             is_active=True,
@@ -1563,7 +1563,7 @@ def test_super_admin_creation_requires_authenticated_super_admin():
         "full_name": "Privileged User",
         "email": "privileged@example.com",
         "phone": "0917 123 4567",
-        "role": "Super Administrator",
+        "role": "Administrator",
     }
 
     unauthorized = client.post(
@@ -1579,10 +1579,10 @@ def test_super_admin_creation_requires_authenticated_super_admin():
         json=payload,
     )
     assert authorized.status_code == 200, authorized.text
-    assert authorized.json()["role"] == "Super Administrator"
+    assert authorized.json()["role"] == "Administrator"
     with SessionLocal() as db:
         user = db.query(models.User).filter(models.User.username == "privileged-user").one()
-        assert user.role == "Super Administrator"
+        assert user.role == "Administrator"
         audit = db.query(models.AuditLog).filter(
             models.AuditLog.action == "USER_REGISTERED",
             models.AuditLog.target_id == str(user.id),
@@ -1601,7 +1601,7 @@ def test_unauthenticated_registration_cannot_create_an_account_or_assign_super_a
             "phone": "0917 123 4567",
             "username": "public-admin",
             "password": "securepass",
-            "role": "Super Administrator",
+            "role": "Administrator",
         },
     )
     assert response.status_code == 403
@@ -1665,7 +1665,7 @@ def test_employee_user_management_permissions_are_enforced_server_side():
         db.add(manager)
         db.commit()
 
-    unauthorized_headers = {"X-Admin-Username": "activeuser", "X-Admin-Role": "Super Administrator"}
+    unauthorized_headers = {"X-Admin-Username": "activeuser", "X-Admin-Role": "Administrator"}
     blocked = client.get("/auth/users", headers=unauthorized_headers)
     assert blocked.status_code == 403
 
@@ -1725,7 +1725,7 @@ def test_employee_user_management_permissions_are_enforced_server_side():
             "full_name": "Attempted Change",
             "username": "superuser",
             "email": "super@example.com",
-            "role": "Super Administrator",
+            "role": "Administrator",
             "status": "Active",
             "permissions": ["*"],
         },
@@ -1742,7 +1742,7 @@ def test_protected_user_management_requires_valid_jwt_and_rejects_forged_headers
 
     forged = client.get(
         "/auth/users",
-        headers={"X-Admin-Username": "superuser", "X-Admin-Role": "Super Administrator"},
+        headers={"X-Admin-Username": "superuser", "X-Admin-Role": "Administrator"},
     )
     assert forged.status_code == 403
 
@@ -1795,7 +1795,7 @@ def test_role_definitions_are_served_from_the_server():
     assert roles.status_code == 200, roles.text
     role_map = {item["name"]: item["permissions"] for item in roles.json()}
     assert set(role_map["SB Member"]) >= {"view_documents", "download_documents"}
-    assert role_map["Super Administrator"] == ["*"]
+    assert role_map["Administrator"] == ["*"]
 
 
 def test_role_and_permission_changes_have_dedicated_audit_events():
@@ -1875,7 +1875,7 @@ def test_system_settings_are_backend_persisted_and_super_admin_only():
         headers=employee_headers,
         json={"settings": {"maintenance_mode": False}},
     )
-    assert blocked.status_code == 403  # under maintenance, and not a Super Administrator either way
+    assert blocked.status_code == 403  # under maintenance, and not an Administrator either way
 
 
 def test_maintenance_mode_lets_only_super_administrators_in():
@@ -1890,7 +1890,7 @@ def test_maintenance_mode_lets_only_super_administrators_in():
     assert refused.status_code == 401 and "maintenance" in refused.json()["detail"]
     assert client.get("/auth/me", headers=employee_headers).status_code == 401
     assert client.get("/auth/me", headers=super_headers).status_code == 200
-    bearer_headers(client, "superuser", "pw123")  # a Super Administrator can still log in
+    bearer_headers(client, "superuser", "pw123")  # an Administrator can still log in
 
     client.put("/system-settings", headers=super_headers, json={"settings": {"maintenance_mode": False}})
     bearer_headers(client, "activeuser", "pw123")

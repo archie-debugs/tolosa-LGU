@@ -21,7 +21,7 @@ def seed_user(username, role):
             username=username,
             hashed_password=get_password_hash("pw123"),
             role=role,
-            permissions="['*']" if role == "Super Administrator" else "[]",
+            permissions="['*']" if role == "Administrator" else "[]",
             status="Active",
             is_active=True,
         ))
@@ -48,7 +48,7 @@ def test_public_announcements_start_with_the_defaults():
 
 def test_super_admin_updates_announcements_and_the_public_sees_them():
     reset_db()
-    seed_user("admin", "Super Administrator")
+    seed_user("admin", "Administrator")
     client = TestClient(main.app)
     headers = headers_for(client, "admin")
 
@@ -65,7 +65,7 @@ def test_super_admin_updates_announcements_and_the_public_sees_them():
 
 def test_announcements_can_be_cleared():
     reset_db()
-    seed_user("admin", "Super Administrator")
+    seed_user("admin", "Administrator")
     client = TestClient(main.app)
     assert save_announcements(client, headers_for(client, "admin"), []).status_code == 200
     assert client.get("/public/announcements").json()["announcements"] == []
@@ -73,7 +73,7 @@ def test_announcements_can_be_cleared():
 
 def test_invalid_announcements_are_rejected():
     reset_db()
-    seed_user("admin", "Super Administrator")
+    seed_user("admin", "Administrator")
     client = TestClient(main.app)
     headers = headers_for(client, "admin")
 

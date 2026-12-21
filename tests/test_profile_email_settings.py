@@ -30,7 +30,7 @@ def client(monkeypatch):
                         hashed_password=get_password_hash("pw123456"), role="Employee",
                         permissions="['view_documents', 'register_documents']", status="Active", is_active=True),
             models.User(username="admin", full_name="Admin", email="admin@example.com", hashed_password=get_password_hash("pw123456"),
-                        role="Super Administrator", permissions="['*']", status="Active", is_active=True),
+                        role="Administrator", permissions="['*']", status="Active", is_active=True),
         ])
         db.commit()
     return TestClient(main.app)

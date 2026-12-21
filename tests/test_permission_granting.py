@@ -26,7 +26,7 @@ def setup():
             ("manager", ["view_users", "create_users", "edit_users", "manage_permissions", "view_documents"]),
         ):
             db.add(models.User(username=username, hashed_password=get_password_hash("pw123"), status="Active", is_active=True,
-                               role="Super Administrator" if username == "admin" else "Employee", permissions=str(permissions)))
+                               role="Administrator" if username == "admin" else "Employee", permissions=str(permissions)))
         db.commit()
         return office.id
 

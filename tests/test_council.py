@@ -19,7 +19,7 @@ TERM = {"name": "13th Sangguniang Bayan", "starts_on": "2025-07-01", "ends_on": 
 def client(monkeypatch):
     monkeypatch.setattr(council, "lgu_today", lambda: TODAY)
     reset_db()
-    add_user("admin", "Super Administrator", ["*"])
+    add_user("admin", "Administrator", ["*"])
     add_user("clerk", "Employee", ["view_documents", "manage_members_and_committees"])
     add_user("reader", "Employee", ["view_documents"])
     add_user("member", "SB Member", ["view_documents", "manage_members_and_committees"])

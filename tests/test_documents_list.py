@@ -88,7 +88,7 @@ def test_list_filters_by_visibility_and_attachment():
 def test_a_document_not_for_public_is_filtered_and_can_never_be_made_public():
     _, documents = setup_documents()
     with SessionLocal() as db:
-        db.add(models.User(username="editor", hashed_password=get_password_hash("pw123"), role="Super Administrator",
+        db.add(models.User(username="editor", hashed_password=get_password_hash("pw123"), role="Administrator",
                            permissions=str(["*"]), status="Active", is_active=True))
         db.commit()
     client = TestClient(main.app)
