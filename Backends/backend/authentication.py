@@ -40,14 +40,15 @@ MAINTENANCE_MESSAGE = "The system is under maintenance. Please try again later."
 
 
 def maintenance_on(db: Session) -> bool:
-    """Maintenance Mode (Settings -> System): only Super Administrators may log in or use the system."""
+    """Maintenance Mode (Settings -> System): only System Owners and Administrators may log in or use the system."""
     raw = db.query(models.SystemSetting.value).filter(models.SystemSetting.key == "maintenance_mode").scalar()
     return str(raw).strip().lower() == "true"
 
 
 def check_maintenance(db: Session, user: models.User) -> None:
     # Older accounts may still say "admin" (core.LEGACY_ROLE_MAP; core imports this module, so not imported here).
-    if (user.role or "").strip().lower() not in {"administrator", "super administrator", "admin"} and maintenance_on(db):
+    # Administrators still get in until the switch moves to the owner's pages (#210), so turning it on can't lock them out.
+    if (user.role or "").strip().lower() not in {"system owner", "administrator", "super administrator", "admin"} and maintenance_on(db):
         raise AccountNotAuthenticated(MAINTENANCE_MESSAGE)
 
 
@@ -57,7 +58,15 @@ request_path: ContextVar[str | None] = ContextVar("request_path", default=None)
 VERIFY_GMAIL_PATHS = {"/auth/me", "/auth/me/email/google", "/auth/logout", "/auth/refresh"}
 VERIFY_GMAIL_FIRST = "Verify your Gmail first, then log in again."
 # "admin" and "super administrator" are older names of Administrator (core.LEGACY_ROLE_MAP).
-GOOGLE_STEP_ROLES = {"administrator", "super administrator", "admin", "employee", "sb member"}
+GOOGLE_STEP_ROLES = {"system owner", "administrator", "super administrator", "admin", "employee", "sb member"}
+# A System Owner (#206) reaches only their own account and the owner's routes, never the staff or SB Member ones.
+OWNER_PATHS = VERIFY_GMAIL_PATHS | {"/auth/me/password", "/auth/me/preferences", "/auth/me/sessions",
+                                    "/auth/me/sessions/sign-out-others", "/auth/me/logins"}
+OWNER_ONLY = "System Owners use the owner pages only."
+
+
+def owner_may_open(path: str) -> bool:
+    return path in OWNER_PATHS or path.startswith("/owner/")
 
 
 def google_step_applies(user) -> bool:
@@ -163,6 +172,8 @@ def authenticate_access_token(db: Session, token: str | None) -> models.User:
     validate_registered_session(db, payload, user)
     check_maintenance(db, user)  # signed out at the next click
     path = request_path.get()
+    if path is not None and (user.role or "").strip().lower() == "system owner" and not owner_may_open(path):
+        raise HTTPException(status_code=403, detail=OWNER_ONLY)
     if path is not None and path not in VERIFY_GMAIL_PATHS and must_verify_gmail(user):
         raise HTTPException(status_code=403, detail=VERIFY_GMAIL_FIRST)
     return user
