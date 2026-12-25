@@ -24,6 +24,8 @@ from ..database import get_db
 router = APIRouter()
 # Set by the System Owner (/owner/switches) once one exists; until then by Administrators here.
 OWNER_SWITCHES = ("maintenance_mode", "public_portal_enabled")
+# The same for the technical settings (/owner/settings, #212).
+OWNER_SETTINGS = ("session_timeout_minutes", "upload_max_size_mb", "allowed_file_types", "retention_months")
 
 
 # The smallest and largest value each number setting may have.
@@ -222,7 +224,7 @@ def update_system_settings(
     settings = _load_settings(db)
     owner_has_switches = owner_exists(db)
     for key, value in payload.settings.items():
-        if owner_has_switches and key in OWNER_SWITCHES:
+        if owner_has_switches and (key in OWNER_SWITCHES or key in OWNER_SETTINGS):
             continue  # the owner's now; an older Settings page still sends them
         settings[key] = store_setting(db, key, value, current_admin.username)
 

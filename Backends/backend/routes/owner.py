@@ -1,15 +1,19 @@
 """The System Owner's routes (#206). Only owners, only from the owner app (authentication.owner_may_open)."""
+import importlib.util
+import json
 import os
+import threading
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .. import login_lockout, models
-from ..core import get_current_owner, get_password_hash, is_temporary_email, normalize_user_role, record_audit_log
+from .. import backups, login_lockout, models
+from ..core import UPLOAD_DIR, get_current_owner, get_password_hash, is_temporary_email, normalize_user_role, record_audit_log
 from ..database import get_db
 from .auth import EMAIL_PATTERN, _revoke_user_sessions, validate_reset_password
-from .settings import OWNER_SWITCHES, _load_settings, store_setting
+from .settings import OWNER_SETTINGS, OWNER_SWITCHES, _load_settings, store_setting
 from .status import health_report
 
 router = APIRouter(prefix="/owner", tags=["owner"])
@@ -138,3 +142,89 @@ def enable_administrator(user_id: int, db: Session = Depends(get_db), owner: mod
     db.commit()
     _log(db, owner, "OWNER_ADMIN_ENABLED", user, f"{owner.username} enabled Administrator {user.username}")
     return _row(db, user)
+
+
+# --- Backups and technical settings (#212) ---
+
+def _backup_script():
+    """scripts/backup.py, the same code the nightly task runs (scripts is not a package)."""
+    path = Path(__file__).resolve().parents[3] / "scripts" / "backup.py"
+    spec = importlib.util.spec_from_file_location("sb_tolosa_backup_script", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_backing_up = threading.Lock()
+
+
+def _backup_row(folder, mirror):
+    try:
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    kind = "manual" if "_manual" in folder.name else "nightly" if "_nightly" in folder.name else "other"
+    return {"name": folder.name, "kind": kind, "created_at": manifest.get("created_at"),
+            "mirrored": bool(mirror) and (Path(mirror) / folder.name).is_dir(),
+            "size_bytes": (manifest.get("dump_bytes") or 0) + (manifest.get("storage_bytes") or 0),
+            "storage_files": manifest.get("storage_files"), "complete": bool(manifest)}
+
+
+@router.get("/backups")
+def list_backups(owner: models.User = Depends(get_current_owner)):
+    """Finished backup folders, newest first, and whether each was copied to the mirror."""
+    dest, mirror = backups.BACKUP_DIR, backups.BACKUP_MIRROR_DIR
+    folders = sorted((path for path in dest.iterdir() if path.is_dir() and not path.name.endswith(".partial")),
+                     key=lambda path: path.name, reverse=True) if dest.is_dir() else []
+    return {"backup_dir": str(dest), "mirror_dir": str(mirror) if mirror else None, "running": _backing_up.locked(),
+            "backups": [_backup_row(folder, mirror) for folder in folders]}
+
+
+@router.post("/backups")
+def back_up_now(db: Session = Depends(get_db), owner: models.User = Depends(get_current_owner)):
+    """Runs the nightly backup now, as a _manual folder (never removed by the nightly clean-up), then mirrors it."""
+    if not _backing_up.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="A backup is already running. Wait for it to finish.")
+    try:
+        script = _backup_script()
+        database_url = os.getenv("DATABASE_URL", "").strip()
+        try:
+            if not database_url:
+                raise script.BackupFailed("DATABASE_URL is not set in .env")
+            folder = script.run_backup(database_url, UPLOAD_DIR, backups.BACKUP_DIR, kind="manual")
+        except script.BackupFailed as exc:
+            record_audit_log(db, actor=owner.username, action="OWNER_BACKUP_FAILED", target_type="Backup",
+                             target_id="manual", details=f"Back up now failed: {exc}")
+            raise HTTPException(status_code=500, detail=f"The backup failed: {exc}") from exc
+        mirror_problem = None
+        if backups.BACKUP_MIRROR_DIR:
+            try:
+                script.mirror_backup(folder, backups.BACKUP_MIRROR_DIR)
+            except script.BackupFailed as exc:
+                mirror_problem = str(exc)
+        record_audit_log(db, actor=owner.username, action="OWNER_BACKUP_CREATED", target_type="Backup", target_id=folder.name,
+                         details=f"{owner.username} backed up now: {folder.name}"
+                                 + (f"; copying it to the mirror failed: {mirror_problem}" if mirror_problem else ""))
+        return {**_backup_row(folder, backups.BACKUP_MIRROR_DIR), "mirror_problem": mirror_problem}
+    finally:
+        _backing_up.release()
+
+
+@router.get("/settings")
+def get_owner_settings(db: Session = Depends(get_db), owner: models.User = Depends(get_current_owner)):
+    settings = _load_settings(db)
+    return {key: settings[key] for key in OWNER_SETTINGS}
+
+
+@router.put("/settings")
+def set_owner_settings(payload: dict, db: Session = Depends(get_db), owner: models.User = Depends(get_current_owner)):
+    """Session timeout, largest upload, allowed file types and retention; each change is in the owner log."""
+    unknown = set(payload) - set(OWNER_SETTINGS)
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Not an owner setting: {sorted(unknown)[0]}")
+    current = _load_settings(db)
+    for key, value in payload.items():
+        if value != current[key]:
+            store_setting(db, key, value, owner.username, action="OWNER_SETTING_CHANGED")
+    db.commit()
+    return get_owner_settings(db, owner)

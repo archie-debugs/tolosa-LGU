@@ -1,5 +1,5 @@
-"""The owner's screens (#206): a red side menu with Status (#210) and Administrators (#211). Look: prototype A
-(branch prototype/system-owner). Backups, Settings and the Owner log join the menu in #212-#214.
+"""The owner's screens (#206): a red side menu with Status (#210), Administrators (#211), Backups and Settings (#212).
+Look: prototype A (branch prototype/system-owner). The Owner log joins the menu in #214.
 
 `api(method, path, **kwargs)` returns the backend's JSON or raises with its message.
 """
@@ -18,6 +18,11 @@ SWITCHES = [
     ("public_portal_enabled", "Public portal", "The public homepage and QR tracking",
      "The public homepage and QR tracking open again.", "The public homepage and QR tracking close. Staff can still sign in."),
 ]
+
+
+# Besides PDF, which is always allowed (the backend's UPLOAD_TYPES).
+UPLOAD_CHOICES = (("Word files (.doc, .docx)", ("doc", "docx")), ("Photos and scans (.jpg, .png)", ("jpg", "jpeg", "png")))
+UNITS = ("Years", "Months", "Permanent")
 
 
 def chip(status, text=None):
@@ -44,7 +49,7 @@ def describe(key, detail):
 
 
 def build_shell(page, api, me, on_log_out):
-    state = {"screen": "Status", "report": None, "error": "", "admins": None, "notice": ""}
+    state = {"screen": "Status", "report": None, "error": "", "admins": None, "notice": "", "backups": None, "settings": None}
     body = ft.Column(spacing=14, scroll=ft.ScrollMode.AUTO, expand=True)
     side_status = ft.Text("", size=12)
 
@@ -69,6 +74,10 @@ def build_shell(page, api, me, on_log_out):
         try:
             if state["screen"] == "Administrators":
                 state["admins"] = api("GET", "/owner/administrators")
+            elif state["screen"] == "Backups":
+                state["backups"] = api("GET", "/owner/backups")
+            elif state["screen"] == "Settings":
+                state["settings"] = api("GET", "/owner/settings")
             state["report"], state["error"] = api("GET", "/owner/status"), ""
         except Exception as ex:
             state["error"] = f"Couldn't load: {ex}"
@@ -170,6 +179,108 @@ def build_shell(page, api, me, on_log_out):
             *[admin_row(user, active_count) for user in admins],
         ]
 
+    def back_up_now(_):
+        state["backups"] = {**(state["backups"] or {}), "running": True}  # redrawn below with the button off
+        state["notice"], state["error"] = "Backing up. This can take a few minutes; keep this page open.", ""
+        draw()
+        try:
+            made = api("POST", "/owner/backups", timeout=1800)
+            state["notice"] = f"Backup {made['name']} is finished" + (
+                f", but copying it to the mirror failed: {made['mirror_problem']}" if made.get("mirror_problem")
+                else (" and copied to the mirror." if made.get("mirrored") else ". No mirror is set up."))
+        except Exception as ex:
+            state["notice"], state["error"] = "", f"Not backed up: {ex}"
+        load()
+
+    def backup_row(row):
+        when = (row.get("created_at") or "")[:16].replace("T", " ") or row["name"]
+        size = f"{row['size_bytes'] / 1e6:,.1f} MB · {row['storage_files'] or 0:,} files" if row.get("complete") else "No manifest"
+        return ft.Container(ft.Row([
+            ft.Column([ft.Text(when, weight=ft.FontWeight.W_600),
+                       ft.Text(f"{row['name']} · {size}", size=12, color=ft.Colors.GREY_700)], spacing=2, expand=True),
+            chip("operational" if row["kind"] == "nightly" else "info", row["kind"].upper()),
+            chip("operational" if row["mirrored"] else "warning", "MIRRORED" if row["mirrored"] else "NOT MIRRORED"),
+        ], spacing=10), padding=14, bgcolor=ft.Colors.WHITE, border_radius=12, border=ft.border.all(1, "#e3e7ee"))
+
+    def backups_screen():
+        info = state["backups"] or {}
+        rows = info.get("backups") or []
+        running = bool(info.get("running"))
+        return [
+            ft.Row([ft.Text("Backups", size=26, weight=ft.FontWeight.BOLD, expand=True),
+                    ft.FilledButton("Backing up…" if running else "Back up now", icon=ft.Icons.BACKUP_OUTLINED,
+                                    disabled=running, style=ft.ButtonStyle(bgcolor=NAVY), on_click=back_up_now)]),
+            ft.Text(f"Saved in {info.get('backup_dir', '')}. "
+                    + (f"Each is copied to {info['mirror_dir']}." if info.get("mirror_dir") else "No mirror is set up (BACKUP_MIRROR_DIR).")
+                    + " Nightly backups are kept 14 days; Back up now backups are kept until someone deletes them.",
+                    color=ft.Colors.GREY_700),
+            *([backup_row(row) for row in rows] or [ft.Text("No backups yet.", color=ft.Colors.GREY_700)]),
+        ]
+
+    def settings_screen():
+        values = state["settings"] or {}
+        timeout = ft.TextField(label="Session timeout", value=str(values.get("session_timeout_minutes", "")),
+                               suffix_text="minutes", width=220, keyboard_type=ft.KeyboardType.NUMBER)
+        upload = ft.TextField(label="Largest upload", value=str(values.get("upload_max_size_mb", "")),
+                              suffix_text="MB", width=220, keyboard_type=ft.KeyboardType.NUMBER)
+        allowed = set(values.get("allowed_file_types") or [])
+        boxes = [(ft.Checkbox(label=label, value=all(kind in allowed for kind in kinds)), kinds) for label, kinds in UPLOAD_CHOICES]
+        retention = {}
+        rows = []
+        for doc_type, months in (values.get("retention_months") or {}).items():
+            unit_value = "Permanent" if months is None else "Years" if months % 12 == 0 else "Months"
+            amount = ft.TextField(label="Keep for", width=110, disabled=months is None, keyboard_type=ft.KeyboardType.NUMBER,
+                                  value="" if months is None else str(months // 12 if unit_value == "Years" else months))
+            unit = ft.Dropdown(value=unit_value, width=160, options=[ft.dropdown.Option(name) for name in UNITS])
+
+            def unit_changed(_, amount=amount, unit=unit):
+                amount.disabled = unit.value == "Permanent"
+                page.update()
+            unit.on_change = unit_changed
+            retention[doc_type] = (amount, unit)
+            rows.append(ft.Row([ft.Text(doc_type, width=150, weight=ft.FontWeight.W_600), amount, unit],
+                               vertical_alignment=ft.CrossAxisAlignment.CENTER))
+
+        def save(_):
+            try:
+                months = {}
+                for doc_type, (amount, unit) in retention.items():
+                    if unit.value == "Permanent":
+                        months[doc_type] = None
+                        continue
+                    value = int(str(amount.value or "").strip())
+                    months[doc_type] = value * 12 if unit.value == "Years" else value
+                payload = {"session_timeout_minutes": int(str(timeout.value).strip()),
+                           "upload_max_size_mb": int(str(upload.value).strip()),
+                           "allowed_file_types": ["pdf", *[kind for box, kinds in boxes if box.value for kind in kinds]],
+                           "retention_months": months}
+            except ValueError:
+                state["notice"], state["error"] = "", "Use whole numbers for the timeout, the upload size and how long to keep."
+                return draw()
+            try:
+                state["settings"] = api("PUT", "/owner/settings", json=payload)
+                state["notice"], state["error"] = "Settings saved.", ""
+            except Exception as ex:
+                state["notice"], state["error"] = "", f"Not saved: {ex}"
+            draw()
+
+        def card(title, controls):
+            return ft.Container(ft.Column([ft.Text(title, size=15, weight=ft.FontWeight.BOLD), *controls], spacing=10),
+                                padding=16, bgcolor=ft.Colors.WHITE, border_radius=12)
+        return [
+            ft.Text("Settings", size=26, weight=ft.FontWeight.BOLD),
+            ft.Text("Branding, offices and document types stay with the Administrators.", color=ft.Colors.GREY_700),
+            card("Sign-in", [timeout, ft.Text("Staff are signed out after this long without a click.", size=12, color=ft.Colors.GREY_700)]),
+            card("Uploads", [upload, ft.Text("Besides PDF, staff may upload:", size=13), *[box for box, _ in boxes],
+                             ft.Text("Turning a type off stops new uploads of it; files already uploaded stay.", size=12,
+                                     color=ft.Colors.GREY_700)]),
+            card("Keeping archived documents", [*rows, ft.Text(
+                "Counted from the day a document is archived. When it ends, staff are asked to delete it or keep it longer. "
+                "Nothing is deleted on its own.", size=12, color=ft.Colors.GREY_700)]),
+            ft.Row([ft.FilledButton("Save settings", icon=ft.Icons.SAVE_OUTLINED, style=ft.ButtonStyle(bgcolor=NAVY), on_click=save)],
+                   alignment=ft.MainAxisAlignment.END),
+        ]
+
     def set_switch(key, value):
         try:
             state["report"], state["error"] = api("PUT", "/owner/switches", json={key: value}), ""
@@ -219,7 +330,8 @@ def build_shell(page, api, me, on_log_out):
             if report.get("maintenance_mode") else []
         error = [ft.Text(state["error"], color=RED)] if state["error"] else []
         notice = [ft.Text(state["notice"], color=GREEN)] if state["notice"] else []
-        screen = administrators_screen() if state["screen"] == "Administrators" else (status_screen(report) if report else [])
+        screens = {"Administrators": administrators_screen, "Backups": backups_screen, "Settings": settings_screen}
+        screen = screens[state["screen"]]() if state["screen"] in screens else (status_screen(report) if report else [])
         body.controls = [*banner, *error, *notice, *screen]
         problems = report.get("status") not in (None, "operational")
         side_status.value = "Needs a look" if problems else ("All working" if report else "")
@@ -233,8 +345,8 @@ def build_shell(page, api, me, on_log_out):
                             padding=ft.Padding(14, 10, 14, 10), border_radius=10, bgcolor=DARK_RED if chosen else None,
                             data=name, on_click=lambda _: open_screen(name))
 
-    menu = ft.Column([nav("Status", ft.Icons.MONITOR_HEART_OUTLINED), nav("Administrators", ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED)],
-                     spacing=4)
+    menu = ft.Column([nav("Status", ft.Icons.MONITOR_HEART_OUTLINED), nav("Administrators", ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED),
+                      nav("Backups", ft.Icons.BACKUP_OUTLINED), nav("Settings", ft.Icons.TUNE)], spacing=4)
 
     side = ft.Container(ft.Column([
         ft.Row([ft.Icon(ft.Icons.SHIELD_OUTLINED, color=ft.Colors.WHITE),

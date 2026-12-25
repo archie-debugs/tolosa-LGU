@@ -704,7 +704,7 @@ def _system_configuration_card(page, ui, api, files=None):
     """`files` (a PickerFiles) lets the official logo be changed; without it the logo is only shown."""
     values = dict(DEFAULT_SYSTEM_SETTINGS)
     message = ft.Text("", size=12, visible=False)
-    owner_switches = False  # once a System Owner exists, they set Maintenance Mode and Public portal
+    owner_switches = False  # once a System Owner exists, they set Maintenance Mode, Public portal, uploads and session timeout
     try:
         answer = api("GET", "/system-settings")
         stored = answer.get("settings") or {}
@@ -802,10 +802,11 @@ def _system_configuration_card(page, ui, api, files=None):
                 "support_phone": (support_phone.value or "").strip(),
                 **({} if owner_switches else {"maintenance_mode": bool(maintenance.value),
                                               "public_portal_enabled": bool(public_portal.value)}),
-                "session_timeout_minutes": int(str(session_timeout.value or "60").strip() or "60"),
-                "upload_max_size_mb": int(str(upload_size.value or "25").strip() or "25"),
+                **({} if owner_switches else {
+                    "session_timeout_minutes": int(str(session_timeout.value or "60").strip() or "60"),
+                    "upload_max_size_mb": int(str(upload_size.value or "25").strip() or "25"),
+                    "allowed_file_types": ["pdf", *[kind for box, kinds in type_boxes if box.value for kind in kinds]]}),
                 "transit_overdue_hours": int(str(overdue_after.value or "24").strip() or "24"),
-                "allowed_file_types": ["pdf", *[kind for box, kinds in type_boxes if box.value for kind in kinds]],
             }})
             message.value, message.color = "System settings saved.", ft.Colors.GREEN_700
         except ValueError:
@@ -848,6 +849,7 @@ def _system_configuration_card(page, ui, api, files=None):
         ft.Row([_field(ui, "Overdue after", overdue_after, width=200)], wrap=True),
         _note(ui, "A document sent to another office and not yet received counts as overdue after this long. "
                   "It is flagged in QR Tracking, the Office Dashboard and notifications."),
+        *([] if owner_switches else [
         group("PDF Upload Settings"),
         ft.Row([_field(ui, "Max Upload Size", upload_size, width=200)], wrap=True),
         ft.Text("Besides PDF, staff may upload:", size=13, color=ui.body_color()),
@@ -855,7 +857,7 @@ def _system_configuration_card(page, ui, api, files=None):
         _note(ui, "PDF is always allowed. Photos and scans are saved as PDFs. Turning a type off stops new uploads of it; "
                   "files already uploaded stay."),
         group("Session Settings"),
-        ft.Row([_field(ui, "Session Timeout", session_timeout, width=200)], wrap=True),
+        ft.Row([_field(ui, "Session Timeout", session_timeout, width=200)], wrap=True)]),
         message,
         ft.Row([
             ft.FilledButton("Save system settings", icon=ft.Icons.SAVE_OUTLINED, on_click=save, height=44),
@@ -868,7 +870,11 @@ def _retention_card(page, ui, api):
     retention = dict(DEFAULT_RETENTION_MONTHS)
     message = ft.Text("", size=12, visible=False)
     try:
-        stored = (api("GET", "/system-settings").get("settings") or {}).get("retention_months") or {}
+        answer = api("GET", "/system-settings")
+        if answer.get("switches_with_owner"):  # the System Owner sets retention (#212)
+            return _card(ui, "Document Retention", "How long archived documents are kept before they are due for deletion.",
+                         ft.Icons.AUTO_DELETE_OUTLINED, [_note(ui, "The System Owner sets how long archived documents are kept.")])
+        stored = (answer.get("settings") or {}).get("retention_months") or {}
         retention.update({key: value for key, value in stored.items() if key in retention})
     except Exception as exc:
         message.value, message.color, message.visible = f"Unable to load retention periods: {exc}", ft.Colors.RED_700, True
