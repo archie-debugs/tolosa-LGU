@@ -176,10 +176,9 @@ def _backup_row(folder, mirror):
 def list_backups(owner: models.User = Depends(get_current_owner)):
     """Finished backup folders, newest first, and whether each was copied to the mirror."""
     dest, mirror = backups.BACKUP_DIR, backups.BACKUP_MIRROR_DIR
-    folders = sorted((path for path in dest.iterdir() if path.is_dir() and not path.name.endswith(".partial")),
-                     key=lambda path: path.name, reverse=True) if dest.is_dir() else []
-    return {"backup_dir": str(dest), "mirror_dir": str(mirror) if mirror else None, "running": _backing_up.locked(),
-            "backups": [_backup_row(folder, mirror) for folder in folders]}
+    folders = [path for path in dest.iterdir() if path.is_dir() and not path.name.endswith(".partial")] if dest.is_dir() else []
+    rows = sorted((_backup_row(folder, mirror) for folder in folders), key=lambda row: (row["created_at"] or "", row["name"]), reverse=True)
+    return {"backup_dir": str(dest), "mirror_dir": str(mirror) if mirror else None, "running": _backing_up.locked(), "backups": rows}
 
 
 @router.post("/backups")
@@ -285,6 +284,11 @@ def restore(name: str, payload: RestoreRequest, db: Session = Depends(get_db), o
             record_audit_log(db, actor=actor, action="OWNER_RESTORE_FAILED", target_type="Backup", target_id=name,
                              details=f"Not restored: the backup of the current state failed ({exc}). Nothing was changed.")
             raise HTTPException(status_code=500, detail=f"Nothing was changed: the backup of right now failed ({exc}).") from exc
+        if backups.BACKUP_MIRROR_DIR:
+            try:
+                script.mirror_backup(safety, backups.BACKUP_MIRROR_DIR)
+            except script.BackupFailed:
+                pass  # the local copy is the way back; the failure is in backup.log and on the Status screen
         db.close()
         engine.dispose()  # this process's pooled connections, so the restore isn't waiting on them
         try:

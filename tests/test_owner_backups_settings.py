@@ -105,6 +105,8 @@ def test_restore_backs_up_first_and_leaves_maintenance_on(monkeypatch):
     assert done.status_code == 200, done.text
     assert done.json()["safety_backup"].endswith("_before_restore") and migrated == [True]
     kinds = {row["name"]: row["kind"] for row in client.get("/owner/backups", headers=owner).json()["backups"]}
+    listed = client.get("/owner/backups", headers=owner).json()["backups"]
+    assert listed[0]["name"] == done.json()["safety_backup"] and listed[0]["mirrored"] is True  # newest first
     assert kinds[done.json()["safety_backup"]] == "before_restore"
     with SessionLocal() as db:
         assert db.query(models.AuditLog).filter(models.AuditLog.action == "OWNER_RESTORED").count() == 1
