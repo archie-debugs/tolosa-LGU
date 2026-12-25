@@ -853,6 +853,8 @@ def main(page: ft.Page, session=None):
         "status": "all",
     }
 
+    OWNER_ACTIONS = "__owner_actions__"  # a User filter choice, not a username
+
     def normalize_audit_filter_value(value, default="all"):
         if value is None:
             return default
@@ -914,6 +916,7 @@ def main(page: ft.Page, session=None):
             return result
 
         audit_user_filter.options = build_options(users, "All Users")
+        audit_user_filter.options.insert(1, ft.dropdown.Option(OWNER_ACTIONS, "System Owner actions"))  # the owner log (#214)
         audit_module_filter.options = build_options(modules, "All Modules")
         audit_action_filter.options = build_options(actions, "All Actions")
         if audit_user_filter.value not in [opt.key for opt in audit_user_filter.options]:
@@ -1050,6 +1053,9 @@ def main(page: ft.Page, session=None):
             value = normalize_audit_filter_value(audit_filter_state.get(key), None)
             if value:
                 filters[key] = value
+        if filters.get("user") == OWNER_ACTIONS:
+            del filters["user"]
+            filters["owner_actions"] = "true"
         return filters
 
     def load_audit_logs_view():

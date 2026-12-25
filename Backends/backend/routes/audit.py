@@ -35,9 +35,13 @@ def _derive_status_value(action: str | None) -> str:
 
 
 def _filtered_logs(db: Session, *, search=None, user=None, action=None, module=None, target_id=None, status=None,
-                   date_range=None, from_date=None, to_date=None):
-    """The audit log narrowed by the screen's search and filters; no date_range means every date."""
+                   date_range=None, from_date=None, to_date=None, owner_actions=False):
+    """The audit log narrowed by the screen's search and filters; no date_range means every date.
+    owner_actions: only what System Owner accounts did, the owner log (#214)."""
     query = db.query(models.AuditLog)
+    if owner_actions:
+        owners = db.query(models.User.username).filter(models.User.role == "System Owner")
+        query = query.filter(models.AuditLog.actor.in_(owners.scalar_subquery()))
 
     if search and search.strip():
         like = f"%{search.strip()}%"
@@ -141,12 +145,13 @@ def list_audit_logs(
     status: str | None = Query(None),
     from_date: str | None = Query(None),
     to_date: str | None = Query(None),
+    owner_actions: bool = Query(False),
 ):
     require_permission(current_user, "view_audit_logs")
 
     query, now = _filtered_logs(db, search=search, user=user, action=action, module=module,
                                 target_id=target_id or affected_document or affected_account, status=status,
-                                date_range=date_range, from_date=from_date, to_date=to_date)
+                                date_range=date_range, from_date=from_date, to_date=to_date, owner_actions=owner_actions)
 
     total = query.count()
     pages = max(1, (total + limit - 1) // limit) if total else 1
@@ -209,7 +214,7 @@ def list_audit_logs(
     }
 
 
-EXPORT_FILTERS = ("search", "user", "action", "module", "target_id", "status", "date_range", "from_date", "to_date")
+EXPORT_FILTERS = ("search", "user", "action", "module", "target_id", "status", "date_range", "from_date", "to_date", "owner_actions")
 
 
 class ExportLinkRequest(BaseModel):
@@ -223,6 +228,7 @@ class ExportLinkRequest(BaseModel):
     date_range: str | None = None
     from_date: str | None = None
     to_date: str | None = None
+    owner_actions: bool | None = None
 
 
 def _export_csv(db: Session, **filters) -> StreamingResponse:
@@ -266,10 +272,11 @@ def export_audit_logs(
     date_range: str | None = Query(None),
     from_date: str | None = Query(None),
     to_date: str | None = Query(None),
+    owner_actions: bool = Query(False),
 ):
     require_permission(current_user, "export_audit_logs")
     return _export_csv(db, search=search, user=user, action=action, module=module, target_id=target_id, status=status,
-                       date_range=date_range, from_date=from_date, to_date=to_date)
+                       date_range=date_range, from_date=from_date, to_date=to_date, owner_actions=owner_actions)
 
 
 @router.post("/audit/logs/export/link")

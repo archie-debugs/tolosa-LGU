@@ -10,8 +10,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .. import backups, login_lockout, models
-from ..core import UPLOAD_DIR, get_current_owner, get_password_hash, is_temporary_email, normalize_user_role, record_audit_log
+from ..core import UPLOAD_DIR, describe_audit_details, get_current_owner, get_password_hash, is_temporary_email, normalize_user_role, record_audit_log
 from ..database import get_db
+from .audit import _filtered_logs
 from .auth import EMAIL_PATTERN, _revoke_user_sessions, validate_reset_password
 from .settings import OWNER_SETTINGS, OWNER_SWITCHES, _load_settings, store_setting
 from .status import health_report
@@ -228,3 +229,20 @@ def set_owner_settings(payload: dict, db: Session = Depends(get_db), owner: mode
             store_setting(db, key, value, owner.username, action="OWNER_SETTING_CHANGED")
     db.commit()
     return get_owner_settings(db, owner)
+
+
+# --- Owner log (#214): what owner accounts did; Administrators read it at /audit/logs?owner_actions=true ---
+
+@router.get("/log")
+def owner_log(date_range: str = "last_30_days", action: str | None = None, from_date: str | None = None,
+              to_date: str | None = None, limit: int = 200, db: Session = Depends(get_db),
+              owner: models.User = Depends(get_current_owner)):
+    """Newest first; `actions` lists every kind in the whole owner log, for the filter."""
+    query, _ = _filtered_logs(db, owner_actions=True, action=action or None, date_range=date_range,
+                              from_date=from_date, to_date=to_date)
+    rows = query.order_by(models.AuditLog.created_at.desc()).limit(max(1, min(limit, 500))).all()
+    kinds, _ = _filtered_logs(db, owner_actions=True)
+    return {"items": [{"created_at": row.created_at.isoformat() if row.created_at else None, "actor": row.actor,
+                       "action": row.action, "target": row.target_id,
+                       "details": describe_audit_details(row.action, row.details)[1]} for row in rows],
+            "actions": sorted({row.action for row in kinds.with_entities(models.AuditLog.action).distinct()})}
