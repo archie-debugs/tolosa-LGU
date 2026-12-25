@@ -73,6 +73,8 @@ request_path: ContextVar[str | None] = ContextVar("request_path", default=None)
 owner_console: ContextVar[bool] = ContextVar("owner_console", default=False)
 VERIFY_GMAIL_PATHS = {"/auth/me", "/auth/me/email/google", "/auth/logout", "/auth/refresh"}
 VERIFY_GMAIL_FIRST = "Verify your Gmail first, then log in again."
+CHANGE_PASSWORD_FIRST = "Change your temporary password first."
+CHANGE_PASSWORD_PATHS = VERIFY_GMAIL_PATHS | {"/auth/me/password"}
 # "admin" and "super administrator" are older names of Administrator (core.LEGACY_ROLE_MAP).
 GOOGLE_STEP_ROLES = {"system owner", "administrator", "super administrator", "admin", "employee", "sb member"}
 # A System Owner (#206) reaches only their own account and the owner's routes, never the staff or SB Member ones.
@@ -211,6 +213,8 @@ def authenticate_access_token(db: Session, token: str | None) -> models.User:
         raise HTTPException(status_code=403, detail=OWNER_ONLY)
     if path is not None and path not in VERIFY_GMAIL_PATHS and must_verify_gmail(user):
         raise HTTPException(status_code=403, detail=VERIFY_GMAIL_FIRST)
+    if path is not None and path not in CHANGE_PASSWORD_PATHS and getattr(user, "must_change_password", False):
+        raise HTTPException(status_code=403, detail=CHANGE_PASSWORD_FIRST)
     return user
 
 

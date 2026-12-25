@@ -4013,17 +4013,44 @@ def main(page: ft.Page, session=None):
                             return None
                         return answer.json() if answer.status_code == 200 else login_detail(answer, "Log in again.")
 
-                    open_second_step_dialog(page, ft.AlertDialog(), res.json()["detail"], check_google=check_google, on_done=finish_login)
+                    open_second_step_dialog(page, ft.AlertDialog(), res.json()["detail"], check_google=check_google, on_done=after_login)
                     return
                 if res.status_code == 200:
                     payload = res.json()
-                    verify_gmail_first(payload) if payload.get("verify_gmail") else finish_login(payload)
+                    after_login(payload)
                 else:
                     login_error.value = login_detail(res)
                     page.update()
             except Exception as ex:
                 login_error.value = f"Connection failed: {ex}"
                 page.update()
+
+        def after_login(payload):
+            """Before the workspace: verify the Gmail, then change a temporary password (#211)."""
+            if payload.get("verify_gmail"):
+                return verify_gmail_first(payload)
+            if payload.get("change_password"):
+                return change_password_first(payload)
+            finish_login(payload)
+
+        def change_password_first(payload):
+            headers = {"Authorization": f"Bearer {payload.get('access_token')}"}
+
+            def api(method, path, **kwargs):
+                response = http.request(method, f"{BACKEND_URL}{path}", headers=headers, verify=False, timeout=15, **kwargs)
+                if response.status_code >= 400:
+                    raise Exception(login_detail(response, response.text))
+                return response.json() if response.content else {}
+
+            def logged_out():
+                try:
+                    http.post(f"{BACKEND_URL}/auth/logout", headers=headers, verify=False, timeout=10)
+                except Exception:
+                    pass
+                password_field.value = ""
+                page.update()
+
+            open_change_password_dialog(page, ft.AlertDialog(), api, on_done=lambda: finish_login(payload), on_log_out=logged_out)
 
         def verify_gmail_first(payload):
             """No workspace yet, and nothing saved for a refresh: the account verifies its Gmail, is signed

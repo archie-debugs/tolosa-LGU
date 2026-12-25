@@ -128,7 +128,8 @@ def build_shell(page, api, me, on_log_out):
         problem = ft.Text("", color=RED, size=12)
         go = ft.FilledButton("Add Administrator", style=ft.ButtonStyle(bgcolor=NAVY))
         dlg = ft.AlertDialog(modal=True, title=ft.Text("Add an Administrator"), content=ft.Column([
-            *fields.values(), ft.Text("Give them the password in person. At first sign-in they verify the Gmail with Google.",
+            *fields.values(), ft.Text("Give them the password in person. At first sign-in they verify the Gmail with Google, "
+                                      "then choose their own password.",
                                       size=12, color=ft.Colors.GREY_700, width=420), problem], tight=True, spacing=10),
             actions=[ft.TextButton("Cancel", on_click=lambda _: close(dlg)), go])
 

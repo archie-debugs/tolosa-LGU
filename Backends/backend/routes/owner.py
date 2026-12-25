@@ -100,7 +100,8 @@ class NewAdministrator(BaseModel):
 
 @router.post("/administrators")
 def add_administrator(payload: NewAdministrator, db: Session = Depends(get_db), owner: models.User = Depends(get_current_owner)):
-    """They verify the Gmail with Google at first sign-in (authentication.must_verify_gmail)."""
+    """At first sign-in they verify the Gmail with Google (authentication.must_verify_gmail), then change the
+    temporary password (must_change_password)."""
     full_name, username, email = payload.full_name.strip(), payload.username.strip(), payload.email.strip()
     if not full_name or not username:
         raise HTTPException(status_code=400, detail="Name and username are required.")
@@ -110,7 +111,8 @@ def add_administrator(payload: NewAdministrator, db: Session = Depends(get_db), 
     if db.query(models.User).filter(models.User.username == username).first():
         raise HTTPException(status_code=409, detail=f"Username '{username}' already exists")
     user = models.User(username=username, hashed_password=get_password_hash(payload.password), full_name=full_name,
-                       email=email, role="Administrator", permissions=str(["*"]), status="Active", is_active=True)
+                       email=email, role="Administrator", permissions=str(["*"]), status="Active", is_active=True,
+                       must_change_password=True)
     db.add(user)
     db.commit()
     _log(db, owner, "OWNER_ADMIN_CREATED", user, f"{owner.username} added Administrator {username}")

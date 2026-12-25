@@ -10,10 +10,12 @@ from frontend.admin.tracking_ui import TrackingWidgets
 MIN_LENGTH = 8
 
 
-def open_change_password_dialog(page, dialog, api):
+def open_change_password_dialog(page, dialog, api, *, on_done=None, on_log_out=None):
     """Fill `dialog` with the change-password form and open it.
 
     `api(method, path, **kwargs)` returns the JSON body or raises with the backend's detail.
+    With `on_log_out` it is the first sign-in's required step (#211): Log out instead of Cancel, and
+    `on_done()` runs once the password is changed.
     """
     ui = TrackingWidgets(page)
     field_style = _field_style(ui)
@@ -22,7 +24,9 @@ def open_change_password_dialog(page, dialog, api):
     new = ft.TextField(hint_text=f"At least {MIN_LENGTH} characters", password=True, can_reveal_password=True, **field_style)
     confirm = ft.TextField(hint_text="Type it again", password=True, can_reveal_password=True, **field_style)
     message = _Notice()
-    cancel_button = ft.TextButton("Cancel", on_click=lambda _: close())
+    required = on_log_out is not None
+    cancel_button = ft.TextButton("Log out" if required else "Cancel",
+                                  on_click=lambda _: (close(), on_log_out()) if required else close())
     change_button = _primary_button("Change password", ft.Icons.LOCK_RESET, lambda _: submit())
 
     def close():
@@ -56,6 +60,10 @@ def open_change_password_dialog(page, dialog, api):
         except Exception as exc:
             show_error(error_detail(exc)[0])
             return
+        if on_done:
+            close()
+            on_done()
+            return
         done = ft.Column(
             [
                 ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE_OUTLINE, color=ft.Colors.GREEN_600), ft.Text("Your password has been changed.", size=14, color=ui.heading_color())], spacing=8),
@@ -84,8 +92,10 @@ def open_change_password_dialog(page, dialog, api):
         tight=True,
         spacing=14,
     )
+    subtitle = (f"You signed in with a temporary password. Choose your own, of at least {MIN_LENGTH} characters, to continue."
+                if required else f"Choose a new password of at least {MIN_LENGTH} characters.")
     _style_dialog(dialog, ui, "Change password", content, [cancel_button, change_button], width,
-                  subtitle=f"Choose a new password of at least {MIN_LENGTH} characters.", icon=ft.Icons.LOCK_RESET, on_close=close)
+                  subtitle=subtitle, icon=ft.Icons.LOCK_RESET, on_close=(lambda: (close(), on_log_out())) if required else close)
     if dialog not in page.overlay:
         page.overlay.append(dialog)
     dialog.open = True
