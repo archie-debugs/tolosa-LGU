@@ -1,5 +1,5 @@
-"""The owner's screens (#206): a red side menu with Status (#210), Administrators (#211), Backups and Settings (#212).
-Look: prototype A (branch prototype/system-owner). The Owner log joins the menu in #214.
+"""The owner's screens (#206): a red side menu with Status (#210), Administrators (#211), Backups and Settings (#212)
+and the Owner log (#214). Look: prototype A (branch prototype/system-owner).
 
 `api(method, path, **kwargs)` returns the backend's JSON or raises with its message.
 """
@@ -23,6 +23,7 @@ SWITCHES = [
 # Besides PDF, which is always allowed (the backend's UPLOAD_TYPES).
 UPLOAD_CHOICES = (("Word files (.doc, .docx)", ("doc", "docx")), ("Photos and scans (.jpg, .png)", ("jpg", "jpeg", "png")))
 UNITS = ("Years", "Months", "Permanent")
+RANGES = (("today", "Today"), ("last_7_days", "Last 7 days"), ("last_30_days", "Last 30 days"), ("all_time", "All time"))
 
 
 def chip(status, text=None):
@@ -49,7 +50,8 @@ def describe(key, detail):
 
 
 def build_shell(page, api, me, on_log_out):
-    state = {"screen": "Status", "report": None, "error": "", "admins": None, "notice": "", "backups": None, "settings": None}
+    state = {"screen": "Status", "report": None, "error": "", "admins": None, "notice": "", "backups": None, "settings": None,
+             "log": None, "log_range": "last_30_days", "log_action": ""}
     body = ft.Column(spacing=14, scroll=ft.ScrollMode.AUTO, expand=True)
     side_status = ft.Text("", size=12)
 
@@ -78,6 +80,9 @@ def build_shell(page, api, me, on_log_out):
                 state["backups"] = api("GET", "/owner/backups")
             elif state["screen"] == "Settings":
                 state["settings"] = api("GET", "/owner/settings")
+            elif state["screen"] == "Owner log":
+                state["log"] = api("GET", "/owner/log", params={"date_range": state["log_range"],
+                                                                 **({"action": state["log_action"]} if state["log_action"] else {})})
             state["report"], state["error"] = api("GET", "/owner/status"), ""
         except Exception as ex:
             state["error"] = f"Couldn't load: {ex}"
@@ -281,6 +286,32 @@ def build_shell(page, api, me, on_log_out):
                    alignment=ft.MainAxisAlignment.END),
         ]
 
+    def log_screen():
+        log = state["log"] or {}
+
+        def pick(key):
+            def changed(e):
+                state[key] = e.control.value if e.control.value != "all" else ""
+                load()
+            return changed
+        when = ft.Dropdown(label="When", width=180, value=state["log_range"], on_change=pick("log_range"),
+                           options=[ft.dropdown.Option(key, text) for key, text in RANGES])
+        kind = ft.Dropdown(label="Kind", width=260, value=state["log_action"] or "all", on_change=pick("log_action"),
+                           options=[ft.dropdown.Option("all", "All kinds"), *[ft.dropdown.Option(a) for a in log.get("actions") or []]])
+        rows = [ft.Container(ft.Row([
+            ft.Text((item.get("created_at") or "")[:16].replace("T", " "), width=130, size=12, color=ft.Colors.GREY_700),
+            ft.Text(item.get("actor") or "", width=110, size=12, weight=ft.FontWeight.W_600),
+            ft.Text(item.get("action") or "", width=200, size=12),
+            ft.Text(item.get("details") or "", size=12, expand=True),
+        ], spacing=10), padding=10, bgcolor=ft.Colors.WHITE, border_radius=8) for item in log.get("items") or []]
+        return [
+            ft.Text("Owner log", size=26, weight=ft.FontWeight.BOLD),
+            ft.Text("Everything a System Owner did, newest first. Administrators can read it in Audit Logs; nobody can "
+                    "change or delete it.", color=ft.Colors.GREY_700),
+            ft.Row([when, kind], spacing=12),
+            *(rows or [ft.Text("Nothing in this period.", color=ft.Colors.GREY_700)]),
+        ]
+
     def set_switch(key, value):
         try:
             state["report"], state["error"] = api("PUT", "/owner/switches", json={key: value}), ""
@@ -330,7 +361,8 @@ def build_shell(page, api, me, on_log_out):
             if report.get("maintenance_mode") else []
         error = [ft.Text(state["error"], color=RED)] if state["error"] else []
         notice = [ft.Text(state["notice"], color=GREEN)] if state["notice"] else []
-        screens = {"Administrators": administrators_screen, "Backups": backups_screen, "Settings": settings_screen}
+        screens = {"Administrators": administrators_screen, "Backups": backups_screen, "Settings": settings_screen,
+                   "Owner log": log_screen}
         screen = screens[state["screen"]]() if state["screen"] in screens else (status_screen(report) if report else [])
         body.controls = [*banner, *error, *notice, *screen]
         problems = report.get("status") not in (None, "operational")
@@ -346,7 +378,8 @@ def build_shell(page, api, me, on_log_out):
                             data=name, on_click=lambda _: open_screen(name))
 
     menu = ft.Column([nav("Status", ft.Icons.MONITOR_HEART_OUTLINED), nav("Administrators", ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED),
-                      nav("Backups", ft.Icons.BACKUP_OUTLINED), nav("Settings", ft.Icons.TUNE)], spacing=4)
+                      nav("Backups", ft.Icons.BACKUP_OUTLINED), nav("Settings", ft.Icons.TUNE),
+                      nav("Owner log", ft.Icons.HISTORY)], spacing=4)
 
     side = ft.Container(ft.Column([
         ft.Row([ft.Icon(ft.Icons.SHIELD_OUTLINED, color=ft.Colors.WHITE),
