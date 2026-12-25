@@ -52,7 +52,8 @@ def main(page: ft.Page):
         headers = {"X-Owner-Console": OWNER_KEY}
         if session.get("access_token"):
             headers["Authorization"] = f"Bearer {session['access_token']}"
-        return requests.request(method, f"{BACKEND_URL}{path}", headers=headers, timeout=15, **kwargs)
+        kwargs.setdefault("timeout", 15)  # Back up now waits longer
+        return requests.request(method, f"{BACKEND_URL}{path}", headers=headers, **kwargs)
 
     def api(method, path, **kwargs):
         """For the shared Gmail dialog: raises with the backend's message."""

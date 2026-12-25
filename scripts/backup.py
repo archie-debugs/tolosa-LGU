@@ -1,6 +1,6 @@
 """Back up the database and the document storage folder.
 
-Each run writes <dest>/YYYY-MM-DD_HHMM_nightly/ with:
+Each run writes <dest>/YYYY-MM-DD_HHMM_nightly/ (or _manual, from the owner's Back up now) with:
   legi_sys.dump        pg_dump custom-format dump (restore with pg_restore), or a copy of a SQLite file
   documents_storage/   a copy of DOCUMENT_STORAGE_DIR (attachments and QR images)
   manifest.json        when, which database, file counts and the dump's SHA-256
@@ -66,8 +66,8 @@ def _sha256(path):
     return digest.hexdigest()
 
 
-def _new_folder(dest, now):
-    base = f"{now.strftime('%Y-%m-%d_%H%M')}_nightly"
+def _new_folder(dest, now, kind="nightly"):
+    base = f"{now.strftime('%Y-%m-%d_%H%M')}_{kind}"
     name, n = base, 1
     while (dest / name).exists() or (dest / f"{name}.partial").exists():
         n += 1
@@ -111,12 +111,12 @@ def _remove_old(dest, now, keep_days, keep):
     return removed
 
 
-def run_backup(database_url, storage_dir, dest, *, now=None, keep_days=14, run=subprocess.run, pg_dump=None):
+def run_backup(database_url, storage_dir, dest, *, now=None, keep_days=14, run=subprocess.run, pg_dump=None, kind="nightly"):
     """Write one backup folder under `dest` and return it; raise BackupFailed and leave nothing partial."""
     now = now or datetime.now()
     dest, storage_dir = Path(dest), Path(storage_dir)
     dest.mkdir(parents=True, exist_ok=True)
-    folder = _new_folder(dest, now)
+    folder = _new_folder(dest, now, kind)
     partial = folder.with_name(folder.name + ".partial")
     try:
         if not storage_dir.is_dir():
