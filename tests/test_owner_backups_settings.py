@@ -86,3 +86,29 @@ def test_the_owner_sets_the_technical_settings_and_administrators_cant():
     settings = client.get("/system-settings", headers=boss).json()["settings"]
     assert settings["session_timeout_minutes"] == 30 and settings["system_name"] == "Renamed"
     assert client.get("/owner/settings", headers=boss).status_code == 403
+
+
+def test_restore_needs_restore_typed_and_a_listed_backup():
+    owner = headers("owner")
+    name = client.post("/owner/backups", headers=owner).json()["name"]
+    assert client.post(f"/owner/backups/{name}/restore", json={"confirm": "restore"}, headers=owner).status_code == 400
+    assert client.post("/owner/backups/..%5Cx/restore", json={"confirm": "RESTORE"}, headers=owner).status_code == 404
+    assert client.post(f"/owner/backups/{name}/restore", json={"confirm": "RESTORE"}, headers=headers("boss")).status_code == 403
+
+
+def test_restore_backs_up_first_and_leaves_maintenance_on(monkeypatch):
+    migrated = []
+    monkeypatch.setattr(owner_routes, "run_database_migrations", lambda: migrated.append(True))
+    owner = headers("owner")
+    name = client.post("/owner/backups", headers=owner).json()["name"]
+    done = client.post(f"/owner/backups/{name}/restore", json={"confirm": "RESTORE"}, headers=owner)
+    assert done.status_code == 200, done.text
+    assert done.json()["safety_backup"].endswith("_before_restore") and migrated == [True]
+    kinds = {row["name"]: row["kind"] for row in client.get("/owner/backups", headers=owner).json()["backups"]}
+    listed = client.get("/owner/backups", headers=owner).json()["backups"]
+    assert listed[0]["name"] == done.json()["safety_backup"] and listed[0]["mirrored"] is True  # newest first
+    assert kinds[done.json()["safety_backup"]] == "before_restore"
+    with SessionLocal() as db:
+        assert db.query(models.AuditLog).filter(models.AuditLog.action == "OWNER_RESTORED").count() == 1
+        row = db.query(models.SystemSetting).filter(models.SystemSetting.key == "maintenance_mode").one()
+        assert row.value == "true"

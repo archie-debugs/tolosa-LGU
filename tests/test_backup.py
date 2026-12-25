@@ -147,3 +147,70 @@ def test_a_mirror_copy_that_does_not_match_the_manifest_is_discarded(tmp_path, s
 
     assert list((tmp_path / "mirror").iterdir()) == []
     assert "MIRROR FAILED" in (tmp_path / "backups" / "backup.log").read_text()
+
+
+# --- restore (#213) ---
+
+def _sqlite_with(path, value):
+    import sqlite3
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS t (v TEXT)")
+        db.execute("DELETE FROM t")
+        db.execute("INSERT INTO t VALUES (?)", (value,))
+
+
+def _sqlite_value(path):
+    import sqlite3
+    with sqlite3.connect(path) as db:
+        return db.execute("SELECT v FROM t").fetchone()[0]
+
+
+def test_restore_puts_back_the_database_and_exactly_the_backed_up_files(tmp_path):
+    database, storage = tmp_path / "live.db", tmp_path / "storage"
+    storage.mkdir()
+    (storage / "old.pdf").write_bytes(b"old")
+    _sqlite_with(database, "then")
+    folder = backup.run_backup(f"sqlite:///{database}", storage, tmp_path / "backups", kind="manual")
+    _sqlite_with(database, "now")
+    (storage / "new.pdf").write_bytes(b"new")
+
+    backup.restore_backup(f"sqlite:///{database}", storage, folder)
+    assert _sqlite_value(database) == "then"
+    assert sorted(p.name for p in storage.iterdir()) == ["old.pdf"]
+    assert not any(p.name.startswith("storage.") for p in tmp_path.iterdir())  # no .restoring/.before_restore left
+
+
+def test_restore_refuses_a_damaged_dump_and_changes_nothing(tmp_path):
+    database, storage = tmp_path / "live.db", tmp_path / "storage"
+    storage.mkdir()
+    _sqlite_with(database, "then")
+    folder = backup.run_backup(f"sqlite:///{database}", storage, tmp_path / "backups")
+    (folder / "live.db").write_bytes(b"damaged")
+    _sqlite_with(database, "now")
+    with pytest.raises(backup.BackupFailed, match="SHA-256"):
+        backup.restore_backup(f"sqlite:///{database}", storage, folder)
+    assert _sqlite_value(database) == "now"
+
+
+def test_postgres_restore_is_one_transaction_and_a_failure_keeps_the_files(tmp_path):
+    storage = tmp_path / "storage"
+    storage.mkdir()
+    (storage / "keep.pdf").write_bytes(b"x")
+    folder = tmp_path / "backups" / "2026-12-26_1000_manual"
+    (folder / "documents_storage").mkdir(parents=True)
+    (folder / "legi_sys.dump").write_bytes(b"dump")
+    (folder / "manifest.json").write_text(json.dumps({"dump_file": "legi_sys.dump", "storage_files": 0,
+                                                      "dump_sha256": backup._sha256(folder / "legi_sys.dump")}))
+    calls = []
+
+    class Result:
+        returncode, stderr = 1, "boom"
+
+    def run(args, **kwargs):
+        calls.append(args)
+        return Result()
+
+    with pytest.raises(backup.BackupFailed, match="unchanged: boom"):
+        backup.restore_backup("postgresql://u:p@localhost:5432/legi_sys", storage, folder, run=run, pg_restore="pg_restore")
+    assert "--single-transaction" in calls[0] and "--clean" in calls[0] and calls[0][-1].endswith("legi_sys.dump")
+    assert (storage / "keep.pdf").exists()
