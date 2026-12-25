@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from .. import backups, login_lockout, models
 from ..core import UPLOAD_DIR, describe_audit_details, get_current_owner, get_password_hash, is_temporary_email, normalize_user_role, record_audit_log
-from ..database import get_db
+from ..database import engine, get_db
+from ..schema import run_database_migrations
 from .audit import _filtered_logs
 from .auth import EMAIL_PATTERN, _revoke_user_sessions, validate_reset_password
 from .settings import OWNER_SETTINGS, OWNER_SWITCHES, _load_settings, store_setting
@@ -164,7 +165,7 @@ def _backup_row(folder, mirror):
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         manifest = {}
-    kind = "manual" if "_manual" in folder.name else "nightly" if "_nightly" in folder.name else "other"
+    kind = next((kind for kind in ("manual", "nightly", "before_restore") if f"_{kind}" in folder.name), "other")
     return {"name": folder.name, "kind": kind, "created_at": manifest.get("created_at"),
             "mirrored": bool(mirror) and (Path(mirror) / folder.name).is_dir(),
             "size_bytes": (manifest.get("dump_bytes") or 0) + (manifest.get("storage_bytes") or 0),
@@ -246,3 +247,60 @@ def owner_log(date_range: str = "last_30_days", action: str | None = None, from_
                        "action": row.action, "target": row.target_id,
                        "details": describe_audit_details(row.action, row.details)[1]} for row in rows],
             "actions": sorted({row.action for row in kinds.with_entities(models.AuditLog.action).distinct()})}
+
+
+# --- Restore (#213) ---
+
+class RestoreRequest(BaseModel):
+    confirm: str
+
+
+def _backup_folder(name):
+    folder = backups.BACKUP_DIR / name
+    if Path(name).name != name or name.endswith(".partial") or not (folder / "manifest.json").is_file():
+        raise HTTPException(status_code=404, detail="That backup isn't in the list.")
+    return folder
+
+
+@router.post("/backups/{name}/restore")
+def restore(name: str, payload: RestoreRequest, db: Session = Depends(get_db), owner: models.User = Depends(get_current_owner)):
+    """Maintenance Mode on, a _before_restore backup of right now (the way back), then the database and the
+    document files from `name`. Maintenance Mode is turned on again afterwards (the backup had its own value),
+    and the owner turns it off once they have checked the system. Everyone, the owner too, signs in again."""
+    if payload.confirm != "RESTORE":
+        raise HTTPException(status_code=400, detail="Type RESTORE to confirm.")
+    folder, actor = _backup_folder(name), owner.username  # the owner row goes stale once the database is replaced
+    if not _backing_up.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="A backup or restore is already running. Wait for it to finish.")
+    try:
+        script = _backup_script()
+        database_url = os.getenv("DATABASE_URL", "").strip()
+        store_setting(db, "maintenance_mode", True, actor, action="OWNER_SWITCH_CHANGED")
+        db.commit()
+        try:
+            if not database_url:
+                raise script.BackupFailed("DATABASE_URL is not set in .env")
+            safety = script.run_backup(database_url, UPLOAD_DIR, backups.BACKUP_DIR, kind="before_restore")
+        except script.BackupFailed as exc:
+            record_audit_log(db, actor=actor, action="OWNER_RESTORE_FAILED", target_type="Backup", target_id=name,
+                             details=f"Not restored: the backup of the current state failed ({exc}). Nothing was changed.")
+            raise HTTPException(status_code=500, detail=f"Nothing was changed: the backup of right now failed ({exc}).") from exc
+        db.close()
+        engine.dispose()  # this process's pooled connections, so the restore isn't waiting on them
+        try:
+            script.restore_backup(database_url, UPLOAD_DIR, folder)
+            run_database_migrations()  # an older backup has an older schema
+        except Exception as exc:
+            db.rollback()
+            store_setting(db, "maintenance_mode", True, actor, action="OWNER_SWITCH_CHANGED")  # in case it half-ran
+            db.commit()
+            record_audit_log(db, actor=actor, action="OWNER_RESTORE_FAILED", target_type="Backup", target_id=name,
+                             details=f"Restoring {name} failed: {exc}. The state just before is in {safety.name}.")
+            raise HTTPException(status_code=500, detail=f"The restore failed: {exc} To go back, restore {safety.name}.") from exc
+        store_setting(db, "maintenance_mode", True, actor, action="OWNER_SWITCH_CHANGED")
+        db.commit()
+        record_audit_log(db, actor=actor, action="OWNER_RESTORED", target_type="Backup", target_id=name,
+                         details=f"{actor} restored {name}; the state just before is in {safety.name}")
+        return {"restored": name, "safety_backup": safety.name}
+    finally:
+        _backing_up.release()

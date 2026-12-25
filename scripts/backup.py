@@ -1,6 +1,7 @@
 """Back up the database and the document storage folder.
 
-Each run writes <dest>/YYYY-MM-DD_HHMM_nightly/ (or _manual, from the owner's Back up now) with:
+Each run writes <dest>/YYYY-MM-DD_HHMM_nightly/ (or _manual, from the owner's Back up now;
+_before_restore, made just before a restore) with:
   legi_sys.dump        pg_dump custom-format dump (restore with pg_restore), or a copy of a SQLite file
   documents_storage/   a copy of DOCUMENT_STORAGE_DIR (attachments and QR images)
   manifest.json        when, which database, file counts and the dump's SHA-256
@@ -169,6 +170,58 @@ def mirror_backup(folder, mirror, *, now=None, keep_days=14):
     _log(folder.parent, f"MIRROR OK {folder.name}: copied to {mirror}"
                         + (f"; removed {', '.join(sorted(removed))}" if removed else ""))
     return target
+
+
+def restore_backup(database_url, storage_dir, folder, *, run=subprocess.run, pg_restore=None):
+    """Put a finished backup folder back: the database first, in one transaction (a failure changes nothing),
+    then the document storage folder, swapped in whole so it matches the database. Raise BackupFailed.
+    Callers make a backup of the current state first; that is the way back if this goes wrong."""
+    from sqlalchemy.engine import make_url
+
+    folder, storage_dir = Path(folder), Path(storage_dir)
+    try:
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise BackupFailed(f"{folder.name} has no readable manifest.json") from exc
+    dump = folder / manifest["dump_file"]
+    if not dump.is_file() or _sha256(dump) != manifest["dump_sha256"]:
+        raise BackupFailed(f"{folder.name}: the database dump is missing or does not match its SHA-256")
+    if not (folder / "documents_storage").is_dir():
+        raise BackupFailed(f"{folder.name} has no documents_storage folder")
+
+    url = make_url(database_url)
+    if url.get_backend_name() == "sqlite":
+        shutil.copy2(dump, Path(url.database))
+    elif url.get_backend_name() == "postgresql":
+        tool = pg_restore or find_pg_dump().replace("pg_dump", "pg_restore")  # installed side by side
+        args = [tool, "--clean", "--if-exists", "--no-owner", "--single-transaction", "--exit-on-error",
+                "--host", url.host or "localhost", "--port", str(url.port or 5432), "--username", url.username or "postgres",
+                "--dbname", url.database, str(dump)]
+        result = run(args, env={**os.environ, "PGPASSWORD": url.password or ""}, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise BackupFailed(f"pg_restore failed, the database is unchanged: "
+                               f"{(result.stderr or '').strip() or 'exit code ' + str(result.returncode)}")
+    else:
+        raise BackupFailed(f"Unsupported database: {url.get_backend_name()}")
+
+    incoming = storage_dir.with_name(storage_dir.name + ".restoring")
+    outgoing = storage_dir.with_name(storage_dir.name + ".before_restore")
+    try:
+        shutil.rmtree(incoming, ignore_errors=True)
+        shutil.rmtree(outgoing, ignore_errors=True)
+        shutil.copytree(folder / "documents_storage", incoming)
+        if storage_dir.exists():
+            storage_dir.rename(outgoing)
+        incoming.rename(storage_dir)
+    except OSError as exc:
+        if outgoing.exists() and not storage_dir.exists():
+            outgoing.rename(storage_dir)
+        raise BackupFailed(f"The database was restored but the document files were not ({exc}). "
+                           "Restore the backup made just before this one to undo it.") from exc
+    shutil.rmtree(outgoing, ignore_errors=True)
+    shutil.rmtree(incoming, ignore_errors=True)
+    _log(folder.parent, f"RESTORED {folder.name}: {manifest['storage_files']} files")
+    return manifest
 
 
 def main(argv=None):

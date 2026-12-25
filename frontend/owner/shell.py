@@ -197,14 +197,50 @@ def build_shell(page, api, me, on_log_out):
             state["notice"], state["error"] = "", f"Not backed up: {ex}"
         load()
 
-    def backup_row(row):
+    def ask_restore(row):
+        when = (row.get("created_at") or "")[:16].replace("T", " ") or row["name"]
+        typed = ft.TextField(label="Type RESTORE to confirm", width=460, autofocus=True)
+        go = ft.FilledButton("Restore", style=ft.ButtonStyle(bgcolor=RED))
+        dlg = ft.AlertDialog(modal=True, title=ft.Text(f"Restore the backup from {when}?"), content=ft.Column([
+            ft.Text("Everything goes back to how it was then: documents, accounts (yours too) and settings. "
+                    "Anything added or changed since is lost from the system.", width=460),
+            ft.Text("First, Maintenance Mode turns on and a backup of right now is made, so you can undo this by "
+                    "restoring that one. Close the app on the other laptops before you start.", width=460),
+            ft.Text("Afterwards everyone, you too, signs in again. Maintenance Mode stays on until you turn it off.",
+                    width=460, weight=ft.FontWeight.W_600), typed], tight=True, spacing=10),
+            actions=[ft.TextButton("Cancel", on_click=lambda _: close(dlg)), go])
+
+        def yes(_):
+            if (typed.value or "").strip() != "RESTORE":
+                typed.error_text = "Type RESTORE in capitals"
+                page.update()
+                return
+            close(dlg)
+            state["backups"] = {**(state["backups"] or {}), "running": True}
+            state["notice"], state["error"] = "Restoring. This can take several minutes; keep this page open.", ""
+            draw()
+            try:
+                done = api("POST", f"/owner/backups/{row['name']}/restore", json={"confirm": "RESTORE"}, timeout=3600)
+            except Exception as ex:
+                state["notice"], state["error"] = "", f"Not restored: {ex}"
+                return load()
+            on_log_out(notice=f"Restored {done['restored']}. The state just before is saved as {done['safety_backup']}. "
+                              "Sign in again; Maintenance Mode is on until you turn it off.")
+        go.on_click = yes
+        page.dialog = dlg
+        dlg.open = True
+        page.update()
+
+    def backup_row(row, running):
         when = (row.get("created_at") or "")[:16].replace("T", " ") or row["name"]
         size = f"{row['size_bytes'] / 1e6:,.1f} MB · {row['storage_files'] or 0:,} files" if row.get("complete") else "No manifest"
         return ft.Container(ft.Row([
             ft.Column([ft.Text(when, weight=ft.FontWeight.W_600),
                        ft.Text(f"{row['name']} · {size}", size=12, color=ft.Colors.GREY_700)], spacing=2, expand=True),
-            chip("operational" if row["kind"] == "nightly" else "info", row["kind"].upper()),
+            chip("operational" if row["kind"] == "nightly" else "info", row["kind"].replace("_", " ").upper()),
             chip("operational" if row["mirrored"] else "warning", "MIRRORED" if row["mirrored"] else "NOT MIRRORED"),
+            ft.OutlinedButton("Restore", icon=ft.Icons.RESTORE, disabled=not row.get("complete") or running,
+                              on_click=lambda _: ask_restore(row)),
         ], spacing=10), padding=14, bgcolor=ft.Colors.WHITE, border_radius=12, border=ft.border.all(1, "#e3e7ee"))
 
     def backups_screen():
@@ -219,7 +255,7 @@ def build_shell(page, api, me, on_log_out):
                     + (f"Each is copied to {info['mirror_dir']}." if info.get("mirror_dir") else "No mirror is set up (BACKUP_MIRROR_DIR).")
                     + " Nightly backups are kept 14 days; Back up now backups are kept until someone deletes them.",
                     color=ft.Colors.GREY_700),
-            *([backup_row(row) for row in rows] or [ft.Text("No backups yet.", color=ft.Colors.GREY_700)]),
+            *([backup_row(row, running) for row in rows] or [ft.Text("No backups yet.", color=ft.Colors.GREY_700)]),
         ]
 
     def settings_screen():
