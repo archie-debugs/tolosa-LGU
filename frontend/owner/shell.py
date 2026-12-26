@@ -2,6 +2,8 @@
 and the Owner log (#214). Look: prototype A (branch prototype/system-owner).
 
 `api(method, path, **kwargs)` returns the backend's JSON or raises with its message.
+Help (? or F1) and "Show me how" are the shared help layer (frontend/admin/system_help.py, audience "owner");
+the `tour-owner-*` data tags are what its tour lights up.
 """
 import flet as ft
 
@@ -93,6 +95,7 @@ def build_shell(page, api, me, on_log_out):
         for item in menu.controls:
             item.bgcolor = DARK_RED if item.data == name else None
         load()
+        help_layer["screen_changed"]()
 
     def admin_action(user, action, done):
         try:
@@ -179,10 +182,10 @@ def build_shell(page, api, me, on_log_out):
         return [
             ft.Row([ft.Text("Administrators", size=26, weight=ft.FontWeight.BOLD, expand=True),
                     ft.FilledButton("Add Administrator", icon=ft.Icons.PERSON_ADD_ALT, style=ft.ButtonStyle(bgcolor=NAVY),
-                                    on_click=lambda _: ask_add())]),
+                                    on_click=lambda _: ask_add(), data="tour-owner-add")]),
             ft.Text(f"{active_count} active of {len(admins)}. Employees and SB Members are managed by the Administrators.",
                     color=ft.Colors.GREY_700),
-            *[admin_row(user, active_count) for user in admins],
+            ft.Column([admin_row(user, active_count) for user in admins], spacing=14, data="tour-owner-admins"),
         ]
 
     def back_up_now(_):
@@ -251,12 +254,14 @@ def build_shell(page, api, me, on_log_out):
         return [
             ft.Row([ft.Text("Backups", size=26, weight=ft.FontWeight.BOLD, expand=True),
                     ft.FilledButton("Backing up…" if running else "Back up now", icon=ft.Icons.BACKUP_OUTLINED,
-                                    disabled=running, style=ft.ButtonStyle(bgcolor=NAVY), on_click=back_up_now)]),
+                                    disabled=running, style=ft.ButtonStyle(bgcolor=NAVY), on_click=back_up_now,
+                                    data="tour-owner-backup-now")]),
             ft.Text(f"Saved in {info.get('backup_dir', '')}. "
                     + (f"Each is copied to {info['mirror_dir']}." if info.get("mirror_dir") else "No mirror is set up (BACKUP_MIRROR_DIR).")
                     + " Nightly backups are kept 14 days; Back up now backups are kept until someone deletes them.",
                     color=ft.Colors.GREY_700),
-            *([backup_row(row, running) for row in rows] or [ft.Text("No backups yet.", color=ft.Colors.GREY_700)]),
+            ft.Column([backup_row(row, running) for row in rows] or [ft.Text("No backups yet.", color=ft.Colors.GREY_700)],
+                      spacing=14, data="tour-owner-backups"),
         ]
 
     def settings_screen():
@@ -306,19 +311,20 @@ def build_shell(page, api, me, on_log_out):
                 state["notice"], state["error"] = "", f"Not saved: {ex}"
             draw()
 
-        def card(title, controls):
+        def card(title, controls, tag):
             return ft.Container(ft.Column([ft.Text(title, size=15, weight=ft.FontWeight.BOLD), *controls], spacing=10),
-                                padding=16, bgcolor=ft.Colors.WHITE, border_radius=12)
+                                padding=16, bgcolor=ft.Colors.WHITE, border_radius=12, data=tag)
         return [
             ft.Text("Settings", size=26, weight=ft.FontWeight.BOLD),
             ft.Text("Branding, offices and document types stay with the Administrators.", color=ft.Colors.GREY_700),
-            card("Sign-in", [timeout, ft.Text("Staff are signed out after this long without a click.", size=12, color=ft.Colors.GREY_700)]),
+            card("Sign-in", [timeout, ft.Text("Staff are signed out after this long without a click.", size=12, color=ft.Colors.GREY_700)],
+                 "tour-owner-sign-in"),
             card("Uploads", [upload, ft.Text("Besides PDF, staff may upload:", size=13), *[box for box, _ in boxes],
                              ft.Text("Turning a type off stops new uploads of it; files already uploaded stay.", size=12,
-                                     color=ft.Colors.GREY_700)]),
+                                     color=ft.Colors.GREY_700)], "tour-owner-uploads"),
             card("Keeping archived documents", [*rows, ft.Text(
                 "Counted from the day a document is archived. When it ends, staff are asked to delete it or keep it longer. "
-                "Nothing is deleted on its own.", size=12, color=ft.Colors.GREY_700)]),
+                "Nothing is deleted on its own.", size=12, color=ft.Colors.GREY_700)], "tour-owner-retention"),
             ft.Row([ft.FilledButton("Save settings", icon=ft.Icons.SAVE_OUTLINED, style=ft.ButtonStyle(bgcolor=NAVY), on_click=save)],
                    alignment=ft.MainAxisAlignment.END),
         ]
@@ -345,8 +351,8 @@ def build_shell(page, api, me, on_log_out):
             ft.Text("Owner log", size=26, weight=ft.FontWeight.BOLD),
             ft.Text("Everything a System Owner did, newest first. Administrators can read it in Audit Logs; nobody can "
                     "change or delete it.", color=ft.Colors.GREY_700),
-            ft.Row([when, kind], spacing=12),
-            *(rows or [ft.Text("Nothing in this period.", color=ft.Colors.GREY_700)]),
+            ft.Row([when, kind], spacing=12, data="tour-owner-log-filters"),
+            ft.Column(rows or [ft.Text("Nothing in this period.", color=ft.Colors.GREY_700)], spacing=14, data="tour-owner-log-rows"),
         ]
 
     def set_switch(key, value):
@@ -382,13 +388,14 @@ def build_shell(page, api, me, on_log_out):
                   "public_portal_enabled": bool(report.get("public_portal_enabled"))}
         return [
             ft.Row([ft.Text("System status", size=26, weight=ft.FontWeight.BOLD, expand=True),
-                    ft.OutlinedButton("Check again", icon=ft.Icons.REFRESH, on_click=lambda _: load())]),
+                    ft.OutlinedButton("Check again", icon=ft.Icons.REFRESH, on_click=lambda _: load(), data="tour-owner-check")]),
             ft.Text(f"{problems} need{'s' if problems == 1 else ''} a look" if problems else "Everything is working",
                     color=AMBER if problems else GREEN),
-            ft.ResponsiveRow([tile(key, name, components.get(key)) for key, name in TILES], spacing=12, run_spacing=12),
+            ft.ResponsiveRow([tile(key, name, components.get(key)) for key, name in TILES], spacing=12, run_spacing=12,
+                             data="tour-owner-tiles"),
             ft.Container(ft.Column([switch_row(key, label, note, on, off, values[key])
                                     for key, label, note, on, off in SWITCHES], spacing=12),
-                         padding=16, bgcolor=ft.Colors.WHITE, border_radius=12),
+                         padding=16, bgcolor=ft.Colors.WHITE, border_radius=12, data="tour-owner-switches"),
         ]
 
     def draw():
@@ -416,7 +423,7 @@ def build_shell(page, api, me, on_log_out):
 
     menu = ft.Column([nav("Status", ft.Icons.MONITOR_HEART_OUTLINED), nav("Administrators", ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED),
                       nav("Backups", ft.Icons.BACKUP_OUTLINED), nav("Settings", ft.Icons.TUNE),
-                      nav("Owner log", ft.Icons.HISTORY)], spacing=4)
+                      nav("Owner log", ft.Icons.HISTORY)], spacing=4, data="tour-owner-menu")
 
     side = ft.Container(ft.Column([
         ft.Row([ft.Icon(ft.Icons.SHIELD_OUTLINED, color=ft.Colors.WHITE),
@@ -429,7 +436,17 @@ def build_shell(page, api, me, on_log_out):
         ft.TextButton("Log out", icon=ft.Icons.LOGOUT, style=ft.ButtonStyle(color=ft.Colors.WHITE), on_click=on_log_out),
     ], spacing=4, expand=True), width=230, bgcolor=RED, padding=18)
 
-    view = ft.Row([side, ft.Container(body, expand=True, padding=ft.Padding(28, 24, 28, 24))],
-                  expand=True, spacing=0, vertical_alignment=ft.CrossAxisAlignment.STRETCH)
+    from frontend.admin import system_help
+
+    help_layer = system_help.mount(page, screen=lambda: state["screen"], user=me.get("username") or "", role="System Owner",
+                                   is_dark=False, send_feedback=None, scroller=body, audience="owner")
+    page.on_keyboard_event = help_layer["keys"]
+    main = ft.Column([ft.Row([ft.Container(expand=True), ft.Container(help_layer["button"], data="tour-owner-help")]),
+                      ft.Container(body, expand=True, data="tour-screen")], spacing=0, expand=True)
+    view = ft.Stack([
+        ft.Row([side, ft.Container(main, expand=True, padding=ft.Padding(28, 12, 28, 24))],
+               expand=True, spacing=0, vertical_alignment=ft.CrossAxisAlignment.STRETCH, left=0, top=0, right=0, bottom=0),
+        help_layer["layer"],
+    ], expand=True)
     view.data = load  # the app calls it once the view is on the page
     return view

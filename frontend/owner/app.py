@@ -73,6 +73,7 @@ def main(page: ft.Page):
             except requests.RequestException:
                 pass
         session.clear()
+        page.on_keyboard_event = None  # the help layer's F1 and Esc
         page.bgcolor = "#f3eded"
         show_login(notice)
 

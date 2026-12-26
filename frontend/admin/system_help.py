@@ -372,6 +372,89 @@ MEMBER_TOUR_TARGETS = {
 }
 
 
+# The System Owner app (frontend/owner, #206): its articles, tours and What's new. No Report tab: owners run the system.
+OWNER_ARTICLES = [{"title": title, "steps": steps, "screens": screens} for title, screens, steps in [
+    ("Checking the system", {"Status"}, [
+        "Status shows a tile for the database, document storage, backups, the audit log, Google sign-in and the public portal.",
+        "Green is working. Amber needs a look: the tile says why. Red is not working. Check again reloads them.",
+    ]),
+    ("Maintenance Mode and the public portal", {"Status"}, [
+        "Maintenance Mode on: only System Owners can sign in. Everyone else, Administrators too, is signed out at their next click.",
+        "Public portal off: the public homepage and QR tracking close. Staff can still sign in.",
+        "Each switch asks you to confirm first, and every change is in the Owner log.",
+    ]),
+    ("Administrator accounts", {"Administrators"}, [
+        "Add Administrator: their name, username, own Gmail and a temporary password. Give them the password in person.",
+        "At first sign-in they verify the Gmail with Google, then choose their own password.",
+        "Unlock lets a locked-out Administrator try again. Disable (type DISABLE) signs them out everywhere; Enable lets them back.",
+        "The last active Administrator can't be disabled: add another one first. Employees and SB Members are managed by the Administrators.",
+    ]),
+    ("Backups and restoring", {"Backups"}, [
+        "Every backup is listed with its date, whether it was nightly or manual, and whether it was copied to the mirror.",
+        "Back up now makes a manual backup. Manual backups are kept until someone deletes them; nightly ones for 14 days.",
+        "Restore puts everything back as it was at that backup: documents, accounts (yours too) and settings. Type RESTORE to confirm.",
+        "Before a restore, Maintenance Mode turns on and a backup of right now is made: restoring that one undoes it. "
+        "Close the app on the other laptops first. Afterwards everyone signs in again and Maintenance Mode stays on until you turn it off.",
+    ]),
+    ("Technical settings", {"Settings"}, [
+        "Session timeout: staff are signed out after this long without a click.",
+        "Largest upload, and which file types besides PDF staff may upload. Turning a type off stops new uploads only.",
+        "Keeping archived documents: how long each type is kept after it is archived, or Permanent. Nothing is deleted on its own.",
+        "Press Save settings. Branding, offices and document types stay with the Administrators.",
+    ]),
+    ("The Owner log", {"Owner log"}, [
+        "Everything a System Owner did, newest first: sign-ins, switches, accounts, backups, restores and settings.",
+        "Choose the period and the kind to narrow it. Administrators read the same list in Audit Logs; nobody can change or delete it.",
+    ]),
+]]
+OWNER_WHATS_NEW = [
+    ("Dec 26", "Help", "Press ? or F1 on any owner screen for help about it and a guided tour."),
+    ("Dec 26", "Backups and restore", "Back up now, the list of backups, and Restore, which backs up first so it can be undone."),
+    ("Dec 26", "Owner log", "Every owner action, readable by Administrators in Audit Logs."),
+]
+OWNER_TOURS = {
+    "default": [
+        (A.center_left, "The menu", "Your screens: Status, Administrators, Backups, Settings and the Owner log. Log out is at the bottom."),
+        (A.top_right, "Help", "The ? opens help for the screen you are on."),
+    ],
+    "Status": [
+        (A.center, "Health tiles", "One tile each for the database, storage, backups, the audit log, Google sign-in and the "
+                                   "public portal. Amber or red says what needs a look."),
+        (A.center, "The two switches", "Maintenance Mode lets only System Owners in. Public portal opens or closes the homepage and "
+                                       "QR tracking. Each asks you to confirm first."),
+        (A.top_right, "Check again", "Reloads the tiles."),
+    ],
+    "Administrators": [
+        (A.top_right, "Add Administrator", "Name, username, their own Gmail and a temporary password. At first sign-in they verify "
+                                           "the Gmail, then choose their own password."),
+        (A.center, "The list", "Each Administrator with their status and last sign-in. Unlock, Disable (type DISABLE) and Enable. "
+                               "The last active one can't be disabled."),
+    ],
+    "Backups": [
+        (A.top_right, "Back up now", "Makes a manual backup and copies it to the mirror. It can take a few minutes."),
+        (A.center, "The backups", "Newest first: when, nightly or manual, whether it was mirrored. Restore puts everything back as it "
+                                  "was then, after a backup of right now so you can undo it. Type RESTORE to confirm."),
+    ],
+    "Settings": [
+        (A.center, "Sign-in", "Session timeout: staff are signed out after this long without a click."),
+        (A.center, "Uploads", "The largest file staff may upload, and which types besides PDF."),
+        (A.center, "Keeping archived documents", "How long each type is kept after it is archived. Then press Save settings."),
+    ],
+    "Owner log": [
+        (A.center, "Narrow it", "Choose the period and the kind of action."),
+        (A.center, "The entries", "Who, when and what, newest first. Administrators can read this list; nobody can change it."),
+    ],
+}
+OWNER_TOUR_TARGETS = {
+    "default": ["tour-owner-menu", "tour-owner-help"],
+    "Status": ["tour-owner-tiles", "tour-owner-switches", "tour-owner-check"],
+    "Administrators": ["tour-owner-add", "tour-owner-admins"],
+    "Backups": ["tour-owner-backup-now", "tour-owner-backups"],
+    "Settings": ["tour-owner-sign-in", "tour-owner-uploads", "tour-owner-retention"],
+    "Owner log": ["tour-owner-log-filters", "tour-owner-log-rows"],
+}
+
+
 def children(root):
     """A control's children: its .controls and .content, and a table's cells (a DataCell holds its own .content)."""
     kids = list(getattr(root, "controls", None) or [])
@@ -467,7 +550,7 @@ def system_status():
 
 
 def _articles(audience):
-    return MEMBER_ARTICLES if audience == "member" else ARTICLES
+    return {"member": MEMBER_ARTICLES, "owner": OWNER_ARTICLES}.get(audience, ARTICLES)
 
 
 def articles_for(screen, audience="staff"):
@@ -484,6 +567,8 @@ def search_articles(text, audience="staff"):
 
 
 def targets_for(screen, audience="staff"):
+    if audience == "owner":
+        return OWNER_TOUR_TARGETS.get(screen, OWNER_TOUR_TARGETS["default"])
     if audience == "member":
         return MEMBER_TOUR_TARGETS.get(screen, MEMBER_TOUR_TARGETS["default"])
     if screen in DOCUMENT_LISTS:
@@ -578,6 +663,8 @@ def details_step(can, archived):
 
 def tour_for(screen, can=None, audience="staff"):
     """`can(permission)` says whether the user has a permission; without it every step shows everything."""
+    if audience == "owner":
+        return OWNER_TOURS.get(screen, OWNER_TOURS["default"])
     if audience == "member":
         return MEMBER_TOURS.get(screen, MEMBER_TOURS["default"])
     archived = screen in ARCHIVED_LISTS or screen == "Archived"
@@ -694,7 +781,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         return ft.Column([ft.Container(ft.Column([ft.Row([chip(day), ft.Text(title, size=13, weight=ft.FontWeight.W_600, color=ink)], spacing=8),
                                                   ft.Text(text, size=12, color=body)], spacing=4),
                                        padding=10, border_radius=10, border=ft.border.all(1, line))
-                          for day, title, text in (MEMBER_WHATS_NEW if audience == "member" else WHATS_NEW)], spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)
+                          for day, title, text in {"member": MEMBER_WHATS_NEW, "owner": OWNER_WHATS_NEW}.get(audience, WHATS_NEW)], spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)
 
     def status_about():
         ok, words = system_status()
@@ -735,7 +822,7 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         ], spacing=10, scroll=ft.ScrollMode.AUTO, expand=True)
 
     tabs = [("screen", "This screen", this_screen), ("search", "Search", None), ("new", "What's new", whats_new),
-            ("status", "Status & about", status_about), ("report", "Report", report)]
+            ("status", "Status & about", status_about), *([] if audience == "owner" else [("report", "Report", report)])]
 
     def fill_drawer():
         tab_row = ft.Row([(ft.FilledTonalButton if state["tab"] == key else ft.TextButton)(label, on_click=lambda _, k=key: set_tab(k))
@@ -771,6 +858,8 @@ def mount(page, *, screen, user, role, is_dark, send_feedback, scroller=None, ca
         """The open screen, telling the Office Dashboard's list of every office apart from one office's queue,
         the list of sessions apart from one open session, and an Employee's Settings apart from an Administrator's."""
         name = screen()
+        if audience == "owner":
+            return name
         if audience == "member":
             opened = name == "Sessions" and not any(find_path(root, "tour-sessions-list") for root in getattr(page, "controls", []))
             return MEMBER_ONE_SESSION if opened else name
