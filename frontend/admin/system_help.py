@@ -225,11 +225,12 @@ TOURS = {
         (A.center, "Administration", "Shortcuts to the pages that run the system: Users & Roles (accounts, permissions and "
                                      "offices), Active Sessions, Audit Logs and Homepage Announcements. Open goes there."),
         (A.center, "System Configuration", "The System tab. Organization Name and System Name, shown on the login page and public "
-                                           "site. Maintenance Mode only marks the system as under maintenance; Public Portal Enabled "
-                                           "off closes the public site. Session Timeout signs out anyone idle that long; Max Upload "
-                                           "Size limits each file. Nothing changes until Save system settings."),
+                                           "site, the contact details, the logo and Overdue after. Nothing changes until Save system "
+                                           "settings. Once there is a System Owner, they set Maintenance Mode, Public Portal Enabled, "
+                                           "Session Timeout, Max Upload Size and the file types, and this card only shows them."),
         (A.center, "Document Retention", "Also on System: how long each type is kept after it is archived (Keep for and Unit, or "
-                                         "Permanent), then Save retention periods. Nothing is deleted on its own."),
+                                         "Permanent), then Save retention periods. Once there is a System Owner, they set it "
+                                         "instead. Nothing is deleted on its own."),
         (A.center, "About", ABOUT_TEXT + " Share the System: the system's link and QR code; Copy link or Open QR image. System Information "
                             "shows whether the backend, database, document storage and backups work, and the last backup."),
     ],
@@ -347,6 +348,12 @@ MEMBER_TOURS = {
         (A.center, "Order of business", "The items taken up, with their outcome and votes once the session is held."),
         (A.top_left, "All sessions", "Goes back to the list of sessions in the term."),
     ],
+    "Send Feedback": [
+        (A.center, "What kind", "Bug, Suggestion or Question. The line under it says what to write for that kind."),
+        (A.center, "Your message", "Write it here, up to 5000 characters. For a bug: what you did, what you expected and what happened instead."),
+        (A.center, "A screenshot", "Optional: Add a screenshot attaches a JPG or PNG of what you saw."),
+        (A.center, "Send it", "Send feedback sends it to the Sangguniang Bayan office. A thank-you line shows once it is sent."),
+    ],
     "Settings": MEMBER_SETTINGS_STEPS,
     "My Account": MEMBER_SETTINGS_STEPS,
 }
@@ -359,6 +366,7 @@ MEMBER_TOUR_TARGETS = {
     "Upcoming Documents": ["tour-member-upcoming-header", "tour-member-upcoming-days"],
     "Sessions": ["tour-sessions-term", "tour-sessions-rows", "tour-sessions-first"],
     MEMBER_ONE_SESSION: ["tour-session-status", "tour-session-attendance", "tour-session-business", "tour-session-back"],
+    "Send Feedback": ["tour-feedback-kind", "tour-feedback-message", "tour-feedback-screenshot", "tour-feedback-send"],
     "Settings": _MEMBER_SETTINGS_TARGETS,
     "My Account": _MEMBER_SETTINGS_TARGETS,
 }

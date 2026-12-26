@@ -83,9 +83,9 @@ HELP = {
                 "Copy link to paste it in a message, or Open QR image to save or print the code.",
             ]),
             ("Configure the system (Administrators)", [
-                "On the System tab, System Configuration: set the names, Maintenance Mode, Public Portal Enabled, Session Timeout and Max Upload Size, then press Save system settings.",
-                "Public Portal Enabled off closes the public site; staff login and QR scanning stay open. Maintenance Mode only marks the system as under maintenance.",
-                "Document Retention: how long each type is kept after it is archived, or Permanent. Press Save retention periods. Nothing is deleted on its own.",
+                "On the System tab, System Configuration: set the names, contact details, logo and Overdue after, then press Save system settings.",
+                "Once there is a System Owner, they set Maintenance Mode, Public Portal Enabled, Session Timeout, Max Upload Size, the allowed file types and Document Retention in the owner app. Until then those are here too.",
+                "Document Retention: how long each type is kept after it is archived, or Permanent. Nothing is deleted on its own.",
             ]),
             ("Your account", [
                 "Open the menu under your name for My Account, Night mode and Log out.",
@@ -199,9 +199,11 @@ def feedback_form(page, send, *, screen="", ask_contact=False, body_color=None, 
     files = picker_for(page)
     style = field_style or {}
     state = {"file": None, "tmp": None, "busy": False}
-    kind = ft.Dropdown(value="Bug", options=[ft.dropdown.Option(k) for k in KINDS], width=220, **style)
+    # data tags: what the SB Member app's "Show me how" lights up.
+    kind = ft.Dropdown(value="Bug", options=[ft.dropdown.Option(k) for k in KINDS], width=220, data="tour-feedback-kind", **style)
     hint = ft.Text(KIND_HINTS["Bug"], size=12, color=muted_color)
-    message = ft.TextField(hint_text="Write your feedback here", multiline=True, min_lines=5, max_length=5000, **style)
+    message = ft.TextField(hint_text="Write your feedback here", multiline=True, min_lines=5, max_length=5000,
+                           data="tour-feedback-message", **style)
     name = ft.TextField(hint_text="Your name (optional)", **style)
     contact = ft.TextField(hint_text="Email or phone, if you'd like a reply (optional)", **style)
     file_text = ft.Text("No screenshot (optional, JPG or PNG)", size=12, color=muted_color)
@@ -264,9 +266,10 @@ def feedback_form(page, send, *, screen="", ask_contact=False, body_color=None, 
         message,
         *([name, contact] if ask_contact else []),
         ft.Row([ft.OutlinedButton("Add a screenshot", icon=ft.Icons.IMAGE_OUTLINED, on_click=lambda _: files.pick(False, picked, extensions=IMAGE_EXTENSIONS)),
-                ft.Container(file_text, expand=True)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                ft.Container(file_text, expand=True)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER,
+               data="tour-feedback-screenshot"),
         notice,
-        ft.Row([send_button]),
+        ft.Row([send_button], data="tour-feedback-send"),
     ], spacing=10)
 
 
