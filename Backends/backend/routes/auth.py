@@ -630,6 +630,7 @@ def _my_account(user: models.User) -> dict:
         "last_login": user.last_login.isoformat() if user.last_login else None,
         "created_at": user.created_at.isoformat() if user.created_at else None,
         "verify_gmail": must_verify_gmail(user),
+        "change_password": bool(user.must_change_password),
         "password_changed_at": user.password_changed_at.isoformat() if user.password_changed_at else None,
         "preferences": _preferences(user),
     }
@@ -721,6 +722,7 @@ def change_my_password(
     user = db.query(models.User).filter(models.User.id == current_user.id).one()
     user.hashed_password = get_password_hash(password)
     user.password_changed_at = datetime.now(timezone.utc)
+    user.must_change_password = False
     this_session = decode_access_token(token).get("session_id")
     db.query(models.UserSession).filter(
         models.UserSession.user_id == user.id,
@@ -940,6 +942,7 @@ def _start_session(db, user, device=("", "")):
         "refresh_token": refresh_token,
         "token_type": "bearer",
         "verify_gmail": must_verify_gmail(user),  # the login screen shows only Verify your Gmail
+        "change_password": bool(user.must_change_password),  # then only Change password (#211)
     }
 
 

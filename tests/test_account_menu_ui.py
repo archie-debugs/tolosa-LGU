@@ -264,6 +264,24 @@ def test_change_password_success_posts_and_confirms():
     assert not find(dialog.content, ft.TextField)
 
 
+def test_the_first_sign_in_password_change_continues_or_logs_out():
+    """#211: a new Administrator's temporary password; Log out instead of Cancel, and no Close screen."""
+    events = []
+    api = FakeApi()
+    page = DummyPage()
+    dialog = ft.AlertDialog()
+    open_change_password_dialog(page, dialog, api, on_done=lambda: events.append("in"), on_log_out=lambda: events.append("out"))
+    assert any("temporary password" in text for text in texts(dialog.title) + texts(dialog.content))
+    current, new, confirm = find(dialog.content, ft.TextField)
+    current.value, new.value, confirm.value = "pw123456", "newpass99", "newpass99"
+    press(next(b for b in walk(dialog) if getattr(b, "text", None) == "Change password" or "Change password" in texts(b)))
+    assert events == ["in"] and dialog.open is False
+
+    open_change_password_dialog(page, dialog, api, on_done=lambda: events.append("in"), on_log_out=lambda: events.append("out"))
+    press(next(b for b in walk(dialog) if getattr(b, "text", None) == "Log out"))
+    assert events == ["in", "out"] and dialog.open is False
+
+
 class ProfileApi:
     def __init__(self, error=None):
         self.calls = []

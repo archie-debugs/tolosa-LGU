@@ -116,3 +116,19 @@ def test_without_an_owner_users_and_roles_still_manages_administrators():
         db.commit()
     boss = headers("boss")
     assert client.post(f"/auth/users/{admin_id('second')}/status", data={"status": "Inactive"}, headers=boss).status_code == 200
+
+
+def test_a_new_administrator_must_change_the_temporary_password_first():
+    add(headers("owner"), "second")
+    login = client.post("/auth/login", data={"username": "second", "password": "Strong-pass-91"})
+    assert login.json()["change_password"] is True
+    new = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert client.get("/auth/me", headers=new).json()["change_password"] is True
+    blocked = client.get("/documents", headers=new)
+    assert blocked.status_code == 403 and "temporary password" in blocked.json()["detail"]
+    changed = client.post("/auth/me/password", headers=new, json={
+        "current_password": "Strong-pass-91", "new_password": "Brand-new-pass-77", "confirm_password": "Brand-new-pass-77"})
+    assert changed.status_code == 200, changed.text
+    assert client.get("/documents", headers=new).status_code != 403  # the same session now opens the rest
+    assert client.post("/auth/login", data={"username": "second", "password": "Brand-new-pass-77"}).json()["change_password"] is False
+    assert client.post("/auth/login", data={"username": "boss", "password": "pw123456"}).json()["change_password"] is False

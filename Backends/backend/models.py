@@ -399,6 +399,8 @@ class User(Base):
     phone_verified_at = Column(DateTime(timezone=True), nullable=True)
     # Set when the user changes their password or an administrator resets it; None for one never changed.
     password_changed_at = Column(DateTime(timezone=True), nullable=True)
+    # Set when the System Owner adds an Administrator with a temporary password; cleared when they change it.
+    must_change_password = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     # Settings -> Preferences, as JSON: {"appearance": "Dark", ...}. Keys left out use the defaults.
     preferences = Column(Text, nullable=True)
     # When the user proved this email is theirs by signing in to Google with it; cleared when the email changes.
