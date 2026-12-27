@@ -39,7 +39,8 @@ def _is_disposable(url):
 
 def _test_code_loaded():
     files = (getattr(module, "__dict__", {}).get("__file__") for module in list(sys.modules.values()))
-    return any(os.path.normcase(file).startswith(TESTS_DIR) for file in files if file and "tests" in file)
+    return any(os.path.normcase(os.path.realpath(file)).startswith(TESTS_DIR)
+               for file in files if file and "tests" in file.lower())
 
 
 @event.listens_for(engine, "checkout")

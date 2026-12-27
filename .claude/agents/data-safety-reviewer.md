@@ -15,7 +15,7 @@ You only read. If the diff or the list of changed files is missing, ask for it a
 - Importing `Backends.backend.main` runs `alembic upgrade head` on whatever `DATABASE_URL` names. An import check or a restart on an unmerged branch migrates the real database.
 - `Backends/backend/database.py` loads `.env` when `DATABASE_URL` is unset, so a script that sets nothing gets the real database.
 - `frontend/admin/app.py` calls `load_dotenv(override=True)`. Importing it replaces throwaway settings with the real ones.
-- The test guard lives in `tests/conftest.py`, which only pytest loads.
+- Two guards cover tests. `tests/conftest.py` picks a throwaway database, but only pytest loads it. The engine in `Backends/backend/database.py` refuses connections when a module from this checkout's `tests/` folder is loaded, unless the database is SQLite or its name ends in `_test`. The engine guard does not cover scripts outside `tests/`, code that builds its own engine, or a laptop that has not pulled it.
 
 ## Steps
 
