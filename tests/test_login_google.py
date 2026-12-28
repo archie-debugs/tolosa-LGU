@@ -5,12 +5,15 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 import Backends.backend.main as main
 from Backends.backend import models
+from Backends.backend.authentication import CHANGE_PASSWORD_FIRST, OWNER_ONLY, OWNER_SIGN_IN_HERE, VERIFY_GMAIL_FIRST, authenticate_access_token
 from Backends.backend.core import get_password_hash
 from Backends.backend.database import SessionLocal, engine
+from Backends.backend_employee.main import app as employee_app
 from Backends.SBmem_backend.main import app as sb_member_app
 from tests.test_profile_email_settings import google_answers, google_env
 
@@ -140,6 +143,73 @@ def test_an_sb_member_verifies_first_and_cannot_open_documents_until_then(client
 
     give_email("member", "member@gmail.com")
     assert login(client, username="member").headers["X-Two-Step"] == "google"
+
+
+def on(app):
+    return TestClient(app, base_url="https://127.0.0.1")  # https: no redirect whatever FORCE_HTTPS says
+
+
+def hold(username, held_by, monkeypatch):
+    """Leave the account with only the Gmail step, or only the temporary password step, still to do."""
+    if held_by == "password":
+        monkeypatch.setenv("REQUIRE_TWO_STEP", "0")
+        with SessionLocal() as db:
+            db.query(models.User).filter_by(username=username).update({"must_change_password": True})
+            db.commit()
+    return CHANGE_PASSWORD_FIRST if held_by == "password" else VERIFY_GMAIL_FIRST
+
+
+@pytest.mark.parametrize("held_by", ["gmail", "password"])
+def test_the_employee_backend_has_the_same_checks(client, monkeypatch, held_by):
+    reason = hold("clerk", held_by, monkeypatch)
+    employee = on(employee_app)
+    headers = bearer(login(employee, username="clerk"))
+    for path in ("/documents", "/analytics/overview", "/audit/logs"):
+        refused = employee.get(path, headers=headers)
+        assert (refused.status_code, refused.json()["detail"]) == (403, reason), path
+
+
+def test_a_normal_account_still_uses_the_employee_backend(client, monkeypatch):
+    monkeypatch.setenv("REQUIRE_TWO_STEP", "0")
+    employee = on(employee_app)
+    assert employee.get("/documents", headers=bearer(login(employee, username="clerk"))).status_code == 200
+
+
+def test_the_employee_backend_refuses_system_owners(client, monkeypatch):
+    monkeypatch.setenv("OWNER_CONSOLE_KEY", "test-owner-console-key")
+    with SessionLocal() as db:
+        db.add(models.User(username="owner", hashed_password=get_password_hash("pw123"), role="System Owner",
+                           permissions="[]", status="Active", is_active=True))
+        db.commit()
+    employee = on(employee_app)
+    refused = login(employee, username="owner")
+    assert (refused.status_code, refused.json()["detail"]) == (403, OWNER_SIGN_IN_HERE)
+
+    signed_in = client.post("/auth/login", data={"username": "owner", "password": "pw123"},
+                            headers={"X-Owner-Console": "test-owner-console-key"})
+    refused = employee.get("/documents", headers=bearer(signed_in))
+    assert (refused.status_code, refused.json()["detail"]) == (403, OWNER_ONLY)
+
+
+@pytest.mark.parametrize("held_by", ["gmail", "password"])
+@pytest.mark.parametrize("host", ["127.0.0.1/auth/me?", "127.0.0.1/auth/me#"])
+@pytest.mark.parametrize("app, username, path", [
+    (main.app, "clerk", "/documents"), (employee_app, "clerk", "/documents"), (sb_member_app, "member", "/todays-documents"),
+])
+def test_a_made_up_host_header_opens_nothing_more(client, monkeypatch, app, username, path, host, held_by):
+    reason = hold(username, held_by, monkeypatch)
+    headers = bearer(login(client, username=username))
+    refused = on(app).get(path, headers={**headers, "Host": host})
+    assert (refused.status_code, refused.json()["detail"]) == (403, reason)
+
+
+@pytest.mark.parametrize("held_by", ["gmail", "password"])
+def test_the_checks_apply_when_an_app_forgets_the_middleware(client, monkeypatch, held_by):
+    reason = hold("clerk", held_by, monkeypatch)
+    token = login(client, username="clerk").json()["access_token"]
+    with SessionLocal() as db, pytest.raises(HTTPException) as refused:
+        authenticate_access_token(db, token)  # nothing set request_path
+    assert (refused.value.status_code, refused.value.detail) == (403, reason)
 
 
 def test_the_authenticator_is_gone(client):
