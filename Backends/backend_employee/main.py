@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from Backends.backend.authentication import remember_request_path
 from Backends.backend.schema import run_database_migrations
 from Backends.backend.routes.status import router as status_router
 from Backends.backend.routes.documents import router as documents_router
@@ -52,6 +53,7 @@ force_https = not dev_http and os.getenv("FORCE_HTTPS", "1").lower() not in ("0"
 if force_https:
     app.add_middleware(HTTPSRedirectMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
+app.middleware("http")(remember_request_path)  # the same Gmail, temporary password and owner checks as the main backend
 
 
 try:

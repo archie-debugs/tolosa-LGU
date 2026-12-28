@@ -66,8 +66,8 @@ def check_maintenance(db: Session, user: models.User) -> None:
 
 
 # The request's path, set by each app's middleware (remember_request_path), so a session that still has
-# to verify its Gmail reaches only the steps for that. None outside a request: no gate.
-request_path: ContextVar[str | None] = ContextVar("request_path", default=None)
+# to verify its Gmail reaches only the steps for that. Empty when an app lacks the middleware: every gate applies.
+request_path: ContextVar[str] = ContextVar("request_path", default="")
 # True when the request came from the owner app on this PC (#209): it sends OWNER_CONSOLE_KEY, which
 # nobody reaching the backend through the public Funnel knows.
 owner_console: ContextVar[bool] = ContextVar("owner_console", default=False)
@@ -93,8 +93,6 @@ def from_owner_console(headers) -> bool:
 
 def check_sign_in_door(user) -> None:
     """Owners sign in only through the owner app, and the owner app signs in only owners."""
-    if request_path.get() is None:
-        return  # outside a request
     owner = (user.role or "").strip().lower() == "system owner"
     if owner != owner_console.get():
         raise HTTPException(status_code=403, detail=OWNER_SIGN_IN_HERE if owner else OWNERS_ONLY_HERE)
@@ -120,8 +118,8 @@ def must_verify_gmail(user) -> bool:
 
 
 async def remember_request_path(request, call_next):
-    """HTTP middleware for both backends: lets authenticate_access_token see which route is asked for."""
-    token = request_path.set(request.url.path)
+    """HTTP middleware for every backend: lets authenticate_access_token see which route is asked for."""
+    token = request_path.set(request.scope["path"])  # what the router matches; request.url is built from the client's Host header
     console = owner_console.set(from_owner_console(request.headers))
     try:
         return await call_next(request)
@@ -209,11 +207,11 @@ def authenticate_access_token(db: Session, token: str | None) -> models.User:
     validate_registered_session(db, payload, user)
     check_maintenance(db, user)  # signed out at the next click
     path = request_path.get()
-    if path is not None and (user.role or "").strip().lower() == "system owner" and not (owner_console.get() and owner_may_open(path)):
+    if (user.role or "").strip().lower() == "system owner" and not (owner_console.get() and owner_may_open(path)):
         raise HTTPException(status_code=403, detail=OWNER_ONLY)
-    if path is not None and path not in VERIFY_GMAIL_PATHS and must_verify_gmail(user):
+    if path not in VERIFY_GMAIL_PATHS and must_verify_gmail(user):
         raise HTTPException(status_code=403, detail=VERIFY_GMAIL_FIRST)
-    if path is not None and path not in CHANGE_PASSWORD_PATHS and getattr(user, "must_change_password", False):
+    if path not in CHANGE_PASSWORD_PATHS and getattr(user, "must_change_password", False):
         raise HTTPException(status_code=403, detail=CHANGE_PASSWORD_FIRST)
     return user
 
